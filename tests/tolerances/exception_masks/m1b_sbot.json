@@ -1,0 +1,76 @@
+{
+ "schema": "swg-exception-masks-1",
+ "case": "m1b_sbot",
+ "sentinel": "0x7F800001",
+ "source": "SWAN 41.51 swanout2.ftn:2909 (NANVAL = 255*2**23+1), 3027-3032 (written where the value equals the exception value)",
+ "oracle": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f"
+ },
+ "fields": {
+  "m1b_sbot.mat.Depth": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 106,
+   "sha256": "90961e606f51e0adfb3546ec96a7bdfdad802eac4b7ec4724ad2a7180399ee42"
+  },
+  "m1b_sbot.mat.Hsig": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 106,
+   "sha256": "90961e606f51e0adfb3546ec96a7bdfdad802eac4b7ec4724ad2a7180399ee42"
+  },
+  "m1b_sbot.mat.Tm01": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 106,
+   "sha256": "90961e606f51e0adfb3546ec96a7bdfdad802eac4b7ec4724ad2a7180399ee42"
+  },
+  "m1b_sbot.mat.RTpeak": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 106,
+   "sha256": "90961e606f51e0adfb3546ec96a7bdfdad802eac4b7ec4724ad2a7180399ee42"
+  },
+  "m1b_sbot.mat.Dir": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 106,
+   "sha256": "90961e606f51e0adfb3546ec96a7bdfdad802eac4b7ec4724ad2a7180399ee42"
+  },
+  "m1b_sbot.mat.Dspr": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 106,
+   "sha256": "90961e606f51e0adfb3546ec96a7bdfdad802eac4b7ec4724ad2a7180399ee42"
+  },
+  "m1b_sbot.mat.Ubot": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 106,
+   "sha256": "90961e606f51e0adfb3546ec96a7bdfdad802eac4b7ec4724ad2a7180399ee42"
+  },
+  "m1b_sbot.mat.Sfric": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 106,
+   "sha256": "90961e606f51e0adfb3546ec96a7bdfdad802eac4b7ec4724ad2a7180399ee42"
+  }
+ }
+}

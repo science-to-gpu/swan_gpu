@@ -1,0 +1,100 @@
+{
+ "schema": "swg-exception-masks-1",
+ "case": "m1b_surf",
+ "sentinel": "0x7F800001",
+ "source": "SWAN 41.51 swanout2.ftn:2909 (NANVAL = 255*2**23+1), 3027-3032 (written where the value equals the exception value)",
+ "oracle": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f"
+ },
+ "fields": {
+  "m1b_surf.mat.Depth": {
+   "shape": [
+    31,
+    61
+   ],
+   "n_fill": 124,
+   "sha256": "6e6dc6fcb3038d9b940707cd2b053d3a47b4fad3e40efe27a3476f03e1150471"
+  },
+  "m1b_surf.mat.Hsig": {
+   "shape": [
+    31,
+    61
+   ],
+   "n_fill": 124,
+   "sha256": "6e6dc6fcb3038d9b940707cd2b053d3a47b4fad3e40efe27a3476f03e1150471"
+  },
+  "m1b_surf.mat.Tm01": {
+   "shape": [
+    31,
+    61
+   ],
+   "n_fill": 124,
+   "sha256": "6e6dc6fcb3038d9b940707cd2b053d3a47b4fad3e40efe27a3476f03e1150471"
+  },
+  "m1b_surf.mat.RTpeak": {
+   "shape": [
+    31,
+    61
+   ],
+   "n_fill": 124,
+   "sha256": "6e6dc6fcb3038d9b940707cd2b053d3a47b4fad3e40efe27a3476f03e1150471"
+  },
+  "m1b_surf.mat.TPsmoo": {
+   "shape": [
+    31,
+    61
+   ],
+   "n_fill": 124,
+   "sha256": "6e6dc6fcb3038d9b940707cd2b053d3a47b4fad3e40efe27a3476f03e1150471"
+  },
+  "m1b_surf.mat.Dir": {
+   "shape": [
+    31,
+    61
+   ],
+   "n_fill": 124,
+   "sha256": "6e6dc6fcb3038d9b940707cd2b053d3a47b4fad3e40efe27a3476f03e1150471"
+  },
+  "m1b_surf.mat.Dspr": {
+   "shape": [
+    31,
+    61
+   ],
+   "n_fill": 124,
+   "sha256": "6e6dc6fcb3038d9b940707cd2b053d3a47b4fad3e40efe27a3476f03e1150471"
+  },
+  "m1b_surf.mat.Qb": {
+   "shape": [
+    31,
+    61
+   ],
+   "n_fill": 124,
+   "sha256": "6e6dc6fcb3038d9b940707cd2b053d3a47b4fad3e40efe27a3476f03e1150471"
+  },
+  "m1b_surf.mat.Ssurf": {
+   "shape": [
+    31,
+    61
+   ],
+   "n_fill": 124,
+   "sha256": "6e6dc6fcb3038d9b940707cd2b053d3a47b4fad3e40efe27a3476f03e1150471"
+  },
+  "m1b_surf.mat.Ubot": {
+   "shape": [
+    31,
+    61
+   ],
+   "n_fill": 124,
+   "sha256": "6e6dc6fcb3038d9b940707cd2b053d3a47b4fad3e40efe27a3476f03e1150471"
+  },
+  "m1b_surf.mat.Sfric": {
+   "shape": [
+    31,
+    61
+   ],
+   "n_fill": 124,
+   "sha256": "6e6dc6fcb3038d9b940707cd2b053d3a47b4fad3e40efe27a3476f03e1150471"
+  }
+ }
+}

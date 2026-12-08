@@ -1,0 +1,1645 @@
+{
+ "_doc": "tests/m1b_fixtures/static_inventory.py: module / COMMON / SAVE state readable by the M1b routines, from the pristine SWAN 41.51 source (file:line); classification in docs/measurements/M1B_FIXTURES.md",
+ "routines": {
+  "SBOT": {
+   "file": "swancom2.ftn",
+   "lines": [
+    27,
+    549
+   ],
+   "uses": {
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 35,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 36,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 37,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 322
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 323
+    }
+   ]
+  },
+  "SSURF": {
+   "file": "swancom2.ftn",
+   "lines": [
+    1779,
+    2209
+   ],
+   "uses": {
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 1786,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 1787,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 1788,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    },
+    "M_WCAP": {
+     "imported": [
+      "SIGM_WAM"
+     ],
+     "use_line": 1789,
+     "module_variables_imported": [
+      "SIGM_WAM"
+     ],
+     "n_module_variables_imported": 1
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 2086
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 2087
+    }
+   ]
+  },
+  "FRABRE": {
+   "file": "swancom2.ftn",
+   "lines": [
+    1586,
+    1775
+   ],
+   "uses": {
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 1590,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 1591,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 1738
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 1739
+    }
+   ]
+  },
+  "BRKPAR": {
+   "file": "swancom2.ftn",
+   "lines": [
+    2913,
+    3341
+   ],
+   "uses": {
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 2920,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 2921,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 2922,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    },
+    "M_WCAP": {
+     "imported": [
+      "KM_WAM"
+     ],
+     "use_line": 2923,
+     "module_variables_imported": [
+      "KM_WAM"
+     ],
+     "n_module_variables_imported": 1
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 3118
+    }
+   ],
+   "data_initialised": []
+  },
+  "SWCAP": {
+   "file": "swancom2.ftn",
+   "lines": [
+    2213,
+    2689
+   ],
+   "uses": {
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 2221,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 2222,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 2223,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    },
+    "M_WCAP": {
+     "imported": "*",
+     "use_line": 2224,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 12
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 2421
+    }
+   ],
+   "data_initialised": []
+  },
+  "SWIND0": {
+   "file": "swancom3.ftn",
+   "lines": [
+    1551,
+    1863
+   ],
+   "uses": {
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 1559,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 1560,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 1561,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 1766
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 1767
+    }
+   ]
+  },
+  "WNDPAR": {
+   "file": "swancom3.ftn",
+   "lines": [
+    30,
+    545
+   ],
+   "uses": {
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 38,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 39,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 40,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 351
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 352
+    }
+   ]
+  },
+  "SWIND3": {
+   "file": "swancom3.ftn",
+   "lines": [
+    1867,
+    2115
+   ],
+   "uses": {
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 1875,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 1876,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 1877,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 2062
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 2063
+    }
+   ]
+  },
+  "SWIND4": {
+   "file": "swancom3.ftn",
+   "lines": [
+    2119,
+    2689
+   ],
+   "uses": {
+    "SWCOMM2": {
+     "imported": "*",
+     "use_line": 2128,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 56
+    },
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 2129,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 2130,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 2131,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 2335
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 2336
+    }
+   ]
+  },
+  "SWIND5": {
+   "file": "swancom3.ftn",
+   "lines": [
+    2693,
+    2928
+   ],
+   "uses": {
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 2700,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 2701,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 2702,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 2868
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 2869
+    }
+   ]
+  },
+  "SWSNL2": {
+   "file": "swancom4.ftn",
+   "lines": [
+    1184,
+    1581
+   ],
+   "uses": {
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 1193,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 1194,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 1195,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    },
+    "M_SNL4": {
+     "imported": "*",
+     "use_line": 1196,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 5
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 1363
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 1364
+    }
+   ]
+  },
+  "RANGE4": {
+   "file": "swancom4.ftn",
+   "lines": [
+    502,
+    682
+   ],
+   "uses": {
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 506,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 507,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 508,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 635
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 636
+    }
+   ]
+  },
+  "SWLTA": {
+   "file": "swancom4.ftn",
+   "lines": [
+    3711,
+    4123
+   ],
+   "uses": {
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 3718,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    },
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 3719,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 3720,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "M_SNL3": {
+     "imported": "*",
+     "use_line": 3721,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 13
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 3933
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 3934
+    }
+   ]
+  },
+  "SWDCTA": {
+   "file": "swancom4.ftn",
+   "lines": [
+    4127,
+    4404
+   ],
+   "uses": {
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 4135,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    },
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 4136,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 4137,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "M_SNL3": {
+     "imported": "*",
+     "use_line": 4138,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 13
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 4292
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 4293
+    }
+   ]
+  },
+  "SPROSD": {
+   "file": "swancom5.ftn",
+   "lines": [
+    1127,
+    1758
+   ],
+   "uses": {
+    "SWCOMM2": {
+     "imported": "*",
+     "use_line": 1140,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 56
+    },
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 1141,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 1142,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "TIMECOMM": {
+     "imported": "*",
+     "use_line": 1143,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 9
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 1144,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    },
+    "M_PARALL": {
+     "imported": "*",
+     "use_line": 1145,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 36
+    },
+    "M_DIFFR": {
+     "imported": "*",
+     "use_line": 1146,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 3
+    },
+    "SWANIEM": {
+     "imported": [
+      "NTF",
+      "DFIEM",
+      "SFLOG"
+     ],
+     "use_line": 1147,
+     "module_variables_imported": [
+      "DFIEM",
+      "NTF",
+      "SFLOG"
+     ],
+     "n_module_variables_imported": 3
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 1400
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 1401
+    }
+   ]
+  },
+  "DSPHER": {
+   "file": "swancom5.ftn",
+   "lines": [
+    1761,
+    1927
+   ],
+   "uses": {
+    "SWCOMM2": {
+     "imported": "*",
+     "use_line": 1765,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 56
+    },
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 1766,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 1767,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 1768,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 1908
+    }
+   ],
+   "data_initialised": []
+  },
+  "SINTGRL": {
+   "file": "swancom1.ftn",
+   "lines": [
+    5519,
+    6030
+   ],
+   "uses": {
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 5532,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    },
+    "SWCOMM1": {
+     "imported": "*",
+     "use_line": 5533,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 47
+    },
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 5534,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 5535,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "M_WCAP": {
+     "imported": "*",
+     "use_line": 5536,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 12
+    },
+    "M_SNL3": {
+     "imported": [
+      "BPHTMP"
+     ],
+     "use_line": 5537,
+     "module_variables_imported": [
+      "BPHTMP"
+     ],
+     "n_module_variables_imported": 1
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 5713
+    }
+   ],
+   "data_initialised": []
+  },
+  "SOURCE": {
+   "file": "swancom1.ftn",
+   "lines": [
+    6825,
+    7855
+   ],
+   "uses": {
+    "OCPCOMM1": {
+     "imported": "*",
+     "use_line": 6867,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 14
+    },
+    "OCPCOMM2": {
+     "imported": "*",
+     "use_line": 6868,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 13
+    },
+    "OCPCOMM3": {
+     "imported": "*",
+     "use_line": 6869,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 5
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 6870,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    },
+    "SWCOMM1": {
+     "imported": "*",
+     "use_line": 6871,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 47
+    },
+    "SWCOMM2": {
+     "imported": "*",
+     "use_line": 6872,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 56
+    },
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 6873,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 6874,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "M_SNL4": {
+     "imported": "*",
+     "use_line": 6875,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 5
+    },
+    "M_SNL3": {
+     "imported": "*",
+     "use_line": 6876,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 13
+    },
+    "SDSBABANIN": {
+     "imported": "*",
+     "use_line": 6877,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 0
+    },
+    "SWANBRAGGSCAT": {
+     "imported": "*",
+     "use_line": 6878,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 8
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 7287
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 7288
+    }
+   ]
+  },
+  "PHILIM": {
+   "file": "swancom1.ftn",
+   "lines": [
+    7859,
+    8003
+   ],
+   "uses": {
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 7864,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    }
+   },
+   "common_blocks": [],
+   "save": [],
+   "data_initialised": []
+  },
+  "RESCALE": {
+   "file": "swancom1.ftn",
+   "lines": [
+    8148,
+    8328
+   ],
+   "uses": {
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 8152,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 8153,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 8154,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    },
+    "M_PARALL": {
+     "imported": "*",
+     "use_line": 8155,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 36
+    }
+   },
+   "common_blocks": [],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 8282
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 8283
+    }
+   ]
+  },
+  "SWSTPC": {
+   "file": "swancom1.ftn",
+   "lines": [
+    9564,
+    9946
+   ],
+   "uses": {
+    "OCPCOMM4": {
+     "imported": "*",
+     "use_line": 9570,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 17
+    },
+    "SWCOMM3": {
+     "imported": "*",
+     "use_line": 9571,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 268
+    },
+    "SWCOMM4": {
+     "imported": "*",
+     "use_line": 9572,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 26
+    },
+    "M_GENARR": {
+     "imported": "*",
+     "use_line": 9573,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 28
+    },
+    "M_PARALL": {
+     "imported": "*",
+     "use_line": 9574,
+     "module_variables_imported": "all (see modules)",
+     "n_module_variables_imported": 36
+    }
+   },
+   "common_blocks": [
+    {
+     "block": "SWSTPC_MT_COM",
+     "members": [
+      "WETGRD",
+      "IACCUR"
+     ],
+     "line": 9707
+    }
+   ],
+   "save": [
+    {
+     "names": [
+      "IENT"
+     ],
+     "line": 9739
+    }
+   ],
+   "data_initialised": [
+    {
+     "statement": "IENT/0/",
+     "line": 9740
+    }
+   ]
+  }
+ },
+ "modules": {
+  "M_DIFFR": [
+   "DIFPARAM swmod2.ftn:1335",
+   "DIFPARDX swmod2.ftn:1336",
+   "DIFPARDY swmod2.ftn:1337"
+  ],
+  "M_GENARR": [
+   "KGRPNT swmod2.ftn:1025",
+   "KGRBND swmod2.ftn:1025",
+   "XYTST swmod2.ftn:1026",
+   "AC2 swmod2.ftn:1027",
+   "XCGRID swmod2.ftn:1028",
+   "YCGRID swmod2.ftn:1028",
+   "SPCSIG swmod2.ftn:1029",
+   "SPCDIR swmod2.ftn:1029",
+   "DEPTH swmod2.ftn:1030",
+   "FRIC swmod2.ftn:1030",
+   "UXB swmod2.ftn:1031",
+   "UYB swmod2.ftn:1031",
+   "WXI swmod2.ftn:1032",
+   "WYI swmod2.ftn:1032",
+   "WLEVL swmod2.ftn:1033",
+   "ASTDF swmod2.ftn:1033",
+   "MUDLF swmod2.ftn:1034",
+   "NPLAF swmod2.ftn:1035",
+   "TURBF swmod2.ftn:1035",
+   "AICEF swmod2.ftn:1036",
+   "HICEF swmod2.ftn:1036",
+   "LAYH swmod2.ftn:1037",
+   "VEGDIL swmod2.ftn:1037",
+   "VEGDRL swmod2.ftn:1037",
+   "VEGNSL swmod2.ftn:1037",
+   "HSSF swmod2.ftn:1039",
+   "TSSF swmod2.ftn:1039",
+   "DSSF swmod2.ftn:1039"
+  ],
+  "M_PARALL": [
+   "IHALOX swmod2.ftn:1144",
+   "IHALOY swmod2.ftn:1144",
+   "INODE swmod2.ftn:1167",
+   "NPROC swmod2.ftn:1167",
+   "SWCHAR swmod2.ftn:1168",
+   "SWINT swmod2.ftn:1168",
+   "SWREAL swmod2.ftn:1168",
+   "SWMAX swmod2.ftn:1169",
+   "SWMIN swmod2.ftn:1169",
+   "SWSUM swmod2.ftn:1169",
+   "IAMMASTER swmod2.ftn:1170",
+   "PARLL swmod2.ftn:1170",
+   "MCGRDGL swmod2.ftn:1231",
+   "MXCGL swmod2.ftn:1231",
+   "MYCGL swmod2.ftn:1231",
+   "MXF swmod2.ftn:1232",
+   "MXL swmod2.ftn:1232",
+   "MYF swmod2.ftn:1232",
+   "MYL swmod2.ftn:1232",
+   "NGRBGL swmod2.ftn:1233",
+   "NBGGL swmod2.ftn:1233",
+   "XCLMAX swmod2.ftn:1234",
+   "XCLMIN swmod2.ftn:1234",
+   "YCLMAX swmod2.ftn:1234",
+   "YCLMIN swmod2.ftn:1234",
+   "LENSPO swmod2.ftn:1236",
+   "LMXF swmod2.ftn:1238",
+   "LMXL swmod2.ftn:1238",
+   "LMYF swmod2.ftn:1238",
+   "LMYL swmod2.ftn:1238",
+   "IBLKAD swmod2.ftn:1240",
+   "IWEIG swmod2.ftn:1241",
+   "KGRPGL swmod2.ftn:1242",
+   "KGRBGL swmod2.ftn:1242",
+   "XGRDGL swmod2.ftn:1243",
+   "YGRDGL swmod2.ftn:1243"
+  ],
+  "M_SNL3": [
+   "MSC4D swmod2.ftn:539",
+   "ISM swmod2.ftn:541",
+   "ISM1 swmod2.ftn:541",
+   "ISP swmod2.ftn:541",
+   "ISP1 swmod2.ftn:541",
+   "WISM swmod2.ftn:542",
+   "WISM1 swmod2.ftn:542",
+   "WISP swmod2.ftn:542",
+   "WISP1 swmod2.ftn:542",
+   "BPHTMP swmod2.ftn:544",
+   "QTRI1 swmod2.ftn:545",
+   "QTRI2 swmod2.ftn:546",
+   "TCOLL swmod2.ftn:548"
+  ],
+  "M_SNL4": [
+   "MDIA swmod2.ftn:427",
+   "AF11 swmod2.ftn:434",
+   "CNL4_1 swmod2.ftn:435",
+   "CNL4_2 swmod2.ftn:436",
+   "LAMBDA swmod2.ftn:437"
+  ],
+  "M_WCAP": [
+   "ACTOT swmod2.ftn:89",
+   "EDRKTOT swmod2.ftn:90",
+   "EKTOT swmod2.ftn:91",
+   "ETOT1 swmod2.ftn:92",
+   "ETOT2 swmod2.ftn:93",
+   "ETOT4 swmod2.ftn:94",
+   "KM_WAM swmod2.ftn:95",
+   "KM01 swmod2.ftn:96",
+   "SIGM_WAM swmod2.ftn:97",
+   "SIGM_10 swmod2.ftn:98",
+   "SIGM01 swmod2.ftn:99",
+   "SIGPOW swmod2.ftn:108"
+  ],
+  "OCPCOMM1": [
+   "BLANK swmod1.ftn:115",
+   "COMID swmod1.ftn:116",
+   "ELTEXT swmod1.ftn:117",
+   "ELTYPE swmod1.ftn:118",
+   "KAART swmod1.ftn:119",
+   "KAR swmod1.ftn:120",
+   "KEYWRD swmod1.ftn:121",
+   "TABC swmod1.ftn:122",
+   "ELINT swmod1.ftn:136",
+   "KARNR swmod1.ftn:136",
+   "LENCST swmod1.ftn:136",
+   "ELREAL swmod1.ftn:137",
+   "CHGVAL swmod1.ftn:138",
+   "REFDAY swmod1.ftn:145"
+  ],
+  "OCPCOMM2": [
+   "DIRCH1 swmod1.ftn:258",
+   "DIRCH2 swmod1.ftn:258",
+   "FILEA swmod1.ftn:259",
+   "FILEB swmod1.ftn:259",
+   "FILENM swmod1.ftn:259",
+   "INST swmod1.ftn:260",
+   "PROJID swmod1.ftn:261",
+   "PROJNR swmod1.ftn:262",
+   "PROJT1 swmod1.ftn:263",
+   "PROJT2 swmod1.ftn:263",
+   "PROJT3 swmod1.ftn:263",
+   "PTITLE swmod1.ftn:264",
+   "VERTXT swmod1.ftn:265"
+  ],
+  "OCPCOMM3": [
+   "MXQ swmod1.ftn:365",
+   "MYQ swmod1.ftn:365",
+   "DXQ swmod1.ftn:366",
+   "DYQ swmod1.ftn:366",
+   "VERNUM swmod1.ftn:366"
+  ],
+  "OCPCOMM4": [
+   "EXPORT swmod1.ftn:485",
+   "FUNHI swmod1.ftn:485",
+   "FUNLO swmod1.ftn:485",
+   "HIOPEN swmod1.ftn:485",
+   "IMPORT swmod1.ftn:486",
+   "INPUTF swmod1.ftn:486",
+   "ITMOPT swmod1.ftn:486",
+   "IUNMAX swmod1.ftn:486",
+   "IUNMIN swmod1.ftn:487",
+   "PRINTF swmod1.ftn:487",
+   "PRTEST swmod1.ftn:487",
+   "SCREEN swmod1.ftn:487",
+   "ITEST swmod1.ftn:506",
+   "ITRACE swmod1.ftn:506",
+   "LEVERR swmod1.ftn:506",
+   "MAXERR swmod1.ftn:506",
+   "LTRACE swmod1.ftn:507"
+  ],
+  "SDSBABANIN": [],
+  "SWANBRAGGSCAT": [
+   "MKBX SwanBraggScat.ftn90:54",
+   "MKBY SwanBraggScat.ftn90:55",
+   "DKBX SwanBraggScat.ftn90:57",
+   "DKBY SwanBraggScat.ftn90:58",
+   "BOTSPC SwanBraggScat.ftn90:60",
+   "DPMEAN SwanBraggScat.ftn90:61",
+   "FB SwanBraggScat.ftn90:62",
+   "FBDXY SwanBraggScat.ftn90:63"
+  ],
+  "SWANIEM": [
+   "NF SwanIEM.ftn90:54",
+   "NFF SwanIEM.ftn90:55",
+   "NIF SwanIEM.ftn90:56",
+   "NMAX SwanIEM.ftn90:57",
+   "NTF SwanIEM.ftn90:58",
+   "ISS SwanIEM.ftn90:62",
+   "IWT SwanIEM.ftn90:63",
+   "ITT SwanIEM.ftn90:64",
+   "DFIEM SwanIEM.ftn90:66",
+   "E_TRSH SwanIEM.ftn90:67",
+   "E0 SwanIEM.ftn90:68",
+   "EBIG SwanIEM.ftn90:69",
+   "FREQ SwanIEM.ftn90:70",
+   "SFLOG SwanIEM.ftn90:72"
+  ],
+  "SWCOMM1": [
+   "CHTIME swmod1.ftn:945",
+   "FBCL swmod1.ftn:946",
+   "FBCR swmod1.ftn:946",
+   "FNEST swmod1.ftn:946",
+   "OVKEYW swmod1.ftn:947",
+   "OVLNAM swmod1.ftn:948",
+   "OVSNAM swmod1.ftn:949",
+   "OVUNIT swmod1.ftn:950",
+   "SNAME swmod1.ftn:951",
+   "UAP swmod1.ftn:952",
+   "UD swmod1.ftn:952",
+   "UDI swmod1.ftn:952",
+   "UDL swmod1.ftn:952",
+   "UET swmod1.ftn:953",
+   "UF swmod1.ftn:953",
+   "UH swmod1.ftn:953",
+   "UL swmod1.ftn:953",
+   "UP swmod1.ftn:954",
+   "UST swmod1.ftn:954",
+   "UT swmod1.ftn:954",
+   "UV swmod1.ftn:954",
+   "ERRPTS swmod1.ftn:1431",
+   "INRHOG swmod1.ftn:1432",
+   "IUBOTR swmod1.ftn:1432",
+   "OVSVTY swmod1.ftn:1433",
+   "SPCPOW swmod1.ftn:1433",
+   "AKPOWR swmod1.ftn:1434",
+   "ALCQ swmod1.ftn:1434",
+   "ALPQ swmod1.ftn:1434",
+   "COSCQ swmod1.ftn:1434",
+   "COSPQ swmod1.ftn:1435",
+   "DXK swmod1.ftn:1435",
+   "DYK swmod1.ftn:1435",
+   "OVEXCV swmod1.ftn:1436",
+   "OVLEXP swmod1.ftn:1436",
+   "OVLLIM swmod1.ftn:1437",
+   "OVHEXP swmod1.ftn:1437",
+   "OVULIM swmod1.ftn:1438",
+   "SINCQ swmod1.ftn:1438",
+   "SINPQ swmod1.ftn:1438",
+   "XPQ swmod1.ftn:1439",
+   "XQLEN swmod1.ftn:1439",
+   "XQP swmod1.ftn:1439",
+   "YPQ swmod1.ftn:1439",
+   "YQLEN swmod1.ftn:1440",
+   "YQP swmod1.ftn:1440",
+   "OUTPAR swmod1.ftn:1440"
+  ],
+  "SWCOMM2": [
+   "ICOND swmod1.ftn:1619",
+   "IGTYPE swmod1.ftn:1620",
+   "LEDS swmod1.ftn:1620",
+   "MXG swmod1.ftn:1621",
+   "MYG swmod1.ftn:1621",
+   "LWDATE swmod1.ftn:1621",
+   "OPTG swmod1.ftn:1622",
+   "NBFILS swmod1.ftn:1622",
+   "NBSPEC swmod1.ftn:1622",
+   "NBGRPT swmod1.ftn:1622",
+   "RDTIM swmod1.ftn:1623",
+   "ALPG swmod1.ftn:1624",
+   "COSPG swmod1.ftn:1624",
+   "COSVC swmod1.ftn:1625",
+   "COSWC swmod1.ftn:1625",
+   "DXG swmod1.ftn:1625",
+   "DYG swmod1.ftn:1626",
+   "EXCFLD swmod1.ftn:1626",
+   "SINPG swmod1.ftn:1627",
+   "SINVC swmod1.ftn:1628",
+   "SINWC swmod1.ftn:1628",
+   "STAGX swmod1.ftn:1628",
+   "STAGY swmod1.ftn:1629",
+   "XOFFS swmod1.ftn:1629",
+   "XPG swmod1.ftn:1630",
+   "YOFFS swmod1.ftn:1630",
+   "YPG swmod1.ftn:1630",
+   "CVLEFT swmod1.ftn:1631",
+   "LXOFFS swmod1.ftn:1631",
+   "VARFR swmod1.ftn:1631",
+   "VARWI swmod1.ftn:1632",
+   "VARWLV swmod1.ftn:1632",
+   "DYNDEP swmod1.ftn:1632",
+   "VARAST swmod1.ftn:1633",
+   "VARNPL swmod1.ftn:1634",
+   "VARTUR swmod1.ftn:1634",
+   "VARMUD swmod1.ftn:1634",
+   "CCURV swmod1.ftn:1635",
+   "VARAICE swmod1.ftn:1636",
+   "VARHICE swmod1.ftn:1636",
+   "VARHSS swmod1.ftn:1637",
+   "VARTSS swmod1.ftn:1637",
+   "VARDSS swmod1.ftn:1637",
+   "IFLDYN swmod1.ftn:1655",
+   "IFLIDL swmod1.ftn:1656",
+   "IFLIFM swmod1.ftn:1656",
+   "IFLNHF swmod1.ftn:1656",
+   "IFLNHD swmod1.ftn:1656",
+   "IFLNDS swmod1.ftn:1656",
+   "IFLNDF swmod1.ftn:1656",
+   "IFLBEG swmod1.ftn:1658",
+   "IFLINT swmod1.ftn:1658",
+   "IFLEND swmod1.ftn:1658",
+   "IFLTIM swmod1.ftn:1659",
+   "IFLFAC swmod1.ftn:1660",
+   "IFLFRM swmod1.ftn:1661"
+  ],
+  "SWCOMM3": [
+   "JABIN swmod1.ftn:1979",
+   "JABLK swmod1.ftn:1979",
+   "JAOLD swmod1.ftn:1979",
+   "JASTD2 swmod1.ftn:1980",
+   "JASTD3 swmod1.ftn:1980",
+   "JGAMMA swmod1.ftn:1980",
+   "JCDRAG swmod1.ftn:1981",
+   "JDHS swmod1.ftn:1981",
+   "JDIS0 swmod1.ftn:1981",
+   "JDIS1 swmod1.ftn:1982",
+   "JDISS swmod1.ftn:1982",
+   "JDPSAV swmod1.ftn:1982",
+   "JDP1 swmod1.ftn:1982",
+   "JDP2 swmod1.ftn:1983",
+   "JDP3 swmod1.ftn:1984",
+   "JDTM swmod1.ftn:1984",
+   "JFRC2 swmod1.ftn:1984",
+   "JFRC3 swmod1.ftn:1984",
+   "JGEN0 swmod1.ftn:1985",
+   "JGEN1 swmod1.ftn:1985",
+   "JRED0 swmod1.ftn:1985",
+   "JRED1 swmod1.ftn:1985",
+   "JTRA0 swmod1.ftn:1986",
+   "JTRA1 swmod1.ftn:1986",
+   "JDSXB swmod1.ftn:1987",
+   "JDSXL swmod1.ftn:1988",
+   "JDSXS swmod1.ftn:1989",
+   "JDSXW swmod1.ftn:1990",
+   "JDSXM swmod1.ftn:1991",
+   "JDSXV swmod1.ftn:1992",
+   "JDSXT swmod1.ftn:1992",
+   "JGSXW swmod1.ftn:1993",
+   "JGENR swmod1.ftn:1993",
+   "JRSXQ swmod1.ftn:1994",
+   "JRSXT swmod1.ftn:1994",
+   "JREDS swmod1.ftn:1994",
+   "JRADS swmod1.ftn:1994",
+   "JTSXG swmod1.ftn:1995",
+   "JTSXT swmod1.ftn:1995",
+   "JTSXS swmod1.ftn:1995",
+   "JTRAN swmod1.ftn:1995",
+   "JHS swmod1.ftn:1996",
+   "JHSIBC swmod1.ftn:1996",
+   "JLEAK swmod1.ftn:1996",
+   "JLEK1 swmod1.ftn:1997",
+   "JMAT5 swmod1.ftn:1997",
+   "JMAT6 swmod1.ftn:1997",
+   "JMATD swmod1.ftn:1997",
+   "JMATL swmod1.ftn:1998",
+   "JMATR swmod1.ftn:1998",
+   "JMATU swmod1.ftn:1998",
+   "JP4D swmod1.ftn:1999",
+   "JP4S swmod1.ftn:1999",
+   "JPBTFR swmod1.ftn:1999",
+   "JPTRI swmod1.ftn:1999",
+   "JPWBRK swmod1.ftn:2000",
+   "JPWCAP swmod1.ftn:2000",
+   "JPWNDD swmod1.ftn:2000",
+   "JPWNDS swmod1.ftn:2000",
+   "JPMUD swmod1.ftn:2001",
+   "JMUDL1 swmod1.ftn:2001",
+   "JMUDL2 swmod1.ftn:2001",
+   "JMUDL3 swmod1.ftn:2001",
+   "JPVEGT swmod1.ftn:2002",
+   "JNPLA2 swmod1.ftn:2002",
+   "JNPLA3 swmod1.ftn:2002",
+   "JPTURB swmod1.ftn:2003",
+   "JTURB2 swmod1.ftn:2003",
+   "JTURB3 swmod1.ftn:2003",
+   "JQB swmod1.ftn:2004",
+   "JSETUP swmod1.ftn:2004",
+   "JSTP swmod1.ftn:2004",
+   "JTAUW swmod1.ftn:2004",
+   "JUBOT swmod1.ftn:2005",
+   "JUSTAR swmod1.ftn:2005",
+   "JVX1 swmod1.ftn:2005",
+   "JVX2 swmod1.ftn:2005",
+   "JVX3 swmod1.ftn:2006",
+   "JVY1 swmod1.ftn:2006",
+   "JVY2 swmod1.ftn:2006",
+   "JVY3 swmod1.ftn:2006",
+   "JWLV1 swmod1.ftn:2007",
+   "JWLV2 swmod1.ftn:2007",
+   "JWLV3 swmod1.ftn:2007",
+   "JWX2 swmod1.ftn:2008",
+   "JWX3 swmod1.ftn:2008",
+   "JWY2 swmod1.ftn:2009",
+   "JWY3 swmod1.ftn:2009",
+   "JZEL swmod1.ftn:2009",
+   "JPBOT swmod1.ftn:2009",
+   "MCMVAR swmod1.ftn:2010",
+   "MTSVAR swmod1.ftn:2010",
+   "JURSEL swmod1.ftn:2010",
+   "JBIPH swmod1.ftn:2011",
+   "JBOTLV swmod1.ftn:2012",
+   "MSWMATR swmod1.ftn:2012",
+   "MLSWMAT swmod1.ftn:2012",
+   "JPSWEL swmod1.ftn:2013",
+   "JAICE2 swmod1.ftn:2014",
+   "JAICE3 swmod1.ftn:2014",
+   "JHICE2 swmod1.ftn:2014",
+   "JHICE3 swmod1.ftn:2014",
+   "JPICE swmod1.ftn:2015",
+   "JDSXI swmod1.ftn:2015",
+   "JHSS2 swmod1.ftn:2016",
+   "JHSS3 swmod1.ftn:2016",
+   "JTSS2 swmod1.ftn:2016",
+   "JTSS3 swmod1.ftn:2016",
+   "JDSS2 swmod1.ftn:2017",
+   "JDSS3 swmod1.ftn:2017",
+   "JPBRAG swmod1.ftn:2018",
+   "JRSXB swmod1.ftn:2018",
+   "JPQCS swmod1.ftn:2018",
+   "JRSXC swmod1.ftn:2018",
+   "IXCGRD swmod1.ftn:2078",
+   "IYCGRD swmod1.ftn:2078",
+   "KCGRD swmod1.ftn:2078",
+   "ICOMP swmod1.ftn:2079",
+   "MCGRD swmod1.ftn:2079",
+   "MDC swmod1.ftn:2080",
+   "MDC4MA swmod1.ftn:2080",
+   "MDC4MI swmod1.ftn:2080",
+   "MMCGR swmod1.ftn:2080",
+   "MSC swmod1.ftn:2081",
+   "MSC4MA swmod1.ftn:2081",
+   "MSC4MI swmod1.ftn:2081",
+   "MTC swmod1.ftn:2081",
+   "MXC swmod1.ftn:2082",
+   "MYC swmod1.ftn:2082",
+   "NX swmod1.ftn:2082",
+   "NY swmod1.ftn:2082",
+   "NGRBND swmod1.ftn:2083",
+   "ILMAX swmod1.ftn:2084",
+   "COSLAT swmod1.ftn:2085",
+   "RDFSIN swmod1.ftn:2086",
+   "ALCP swmod1.ftn:2087",
+   "ALPC swmod1.ftn:2087",
+   "COSPC swmod1.ftn:2087",
+   "DDIR swmod1.ftn:2087",
+   "DX swmod1.ftn:2088",
+   "DXRP swmod1.ftn:2088",
+   "DY swmod1.ftn:2088",
+   "DYRP swmod1.ftn:2088",
+   "FRINTF swmod1.ftn:2089",
+   "FRINTH swmod1.ftn:2089",
+   "SHIG swmod1.ftn:2089",
+   "SINPC swmod1.ftn:2089",
+   "SLOW swmod1.ftn:2090",
+   "SPDIR1 swmod1.ftn:2090",
+   "SPDIR2 swmod1.ftn:2090",
+   "XCLEN swmod1.ftn:2090",
+   "XCP swmod1.ftn:2091",
+   "XPC swmod1.ftn:2091",
+   "YCLEN swmod1.ftn:2091",
+   "YCP swmod1.ftn:2091",
+   "YPC swmod1.ftn:2092",
+   "XCGMIN swmod1.ftn:2093",
+   "XCGMAX swmod1.ftn:2093",
+   "YCGMIN swmod1.ftn:2093",
+   "YCGMAX swmod1.ftn:2093",
+   "FULCIR swmod1.ftn:2094",
+   "ALOCMP swmod1.ftn:2095",
+   "CASTD swmod1.ftn:2137",
+   "CDCAP swmod1.ftn:2137",
+   "USCAP swmod1.ftn:2137",
+   "DEGRAD swmod1.ftn:2138",
+   "DNORTH swmod1.ftn:2138",
+   "GRAV swmod1.ftn:2138",
+   "PI swmod1.ftn:2138",
+   "PI2 swmod1.ftn:2139",
+   "PWTAIL swmod1.ftn:2139",
+   "RHO swmod1.ftn:2139",
+   "WLEV swmod1.ftn:2139",
+   "ICEWIND swmod1.ftn:2140",
+   "DSHAPE swmod1.ftn:2680",
+   "FSHAPE swmod1.ftn:2680",
+   "ICMAX swmod1.ftn:2681",
+   "IBOT swmod1.ftn:2682",
+   "ICOR swmod1.ftn:2682",
+   "ICUR swmod1.ftn:2682",
+   "IDBR swmod1.ftn:2683",
+   "IDIF swmod1.ftn:2683",
+   "IGEN swmod1.ftn:2683",
+   "IINC swmod1.ftn:2683",
+   "IPRE swmod1.ftn:2684",
+   "IQUAD swmod1.ftn:2684",
+   "IREFR swmod1.ftn:2684",
+   "ISURF swmod1.ftn:2684",
+   "ITERMX swmod1.ftn:2685",
+   "ITFRE swmod1.ftn:2685",
+   "ITRIAD swmod1.ftn:2685",
+   "IBIPH swmod1.ftn:2685",
+   "IWCAP swmod1.ftn:2686",
+   "IWIND swmod1.ftn:2686",
+   "LSETUP swmod1.ftn:2686",
+   "IDRAG swmod1.ftn:2686",
+   "MXITST swmod1.ftn:2687",
+   "MXITNS swmod1.ftn:2687",
+   "NCOR swmod1.ftn:2687",
+   "NSTATC swmod1.ftn:2688",
+   "NSTATM swmod1.ftn:2688",
+   "NUMOBS swmod1.ftn:2688",
+   "NCOMPT swmod1.ftn:2688",
+   "IDIFFR swmod1.ftn:2689",
+   "IWCCUR swmod1.ftn:2690",
+   "IMUD swmod1.ftn:2691",
+   "IVEG swmod1.ftn:2692",
+   "ITURBV swmod1.ftn:2693",
+   "IBRAG swmod1.ftn:2694",
+   "IQCM swmod1.ftn:2695",
+   "IFRSRF swmod1.ftn:2696",
+   "IDISRF swmod1.ftn:2697",
+   "IICE swmod1.ftn:2699",
+   "DEPMIN swmod1.ftn:2700",
+   "PBOT swmod1.ftn:2700",
+   "PNUMS swmod1.ftn:2700",
+   "PSETUP swmod1.ftn:2701",
+   "PSHAPE swmod1.ftn:2701",
+   "PSURF swmod1.ftn:2702",
+   "PTRIAD swmod1.ftn:2702",
+   "PWCAP swmod1.ftn:2703",
+   "PWIND swmod1.ftn:2703",
+   "SIGMAG swmod1.ftn:2704",
+   "SPPARM swmod1.ftn:2705",
+   "SY0 swmod1.ftn:2705",
+   "U10 swmod1.ftn:2705",
+   "WDIC swmod1.ftn:2706",
+   "WDIP swmod1.ftn:2706",
+   "HSRERR swmod1.ftn:2706",
+   "PQUAD swmod1.ftn:2707",
+   "RCOMPT swmod1.ftn:2708",
+   "PDIFFR swmod1.ftn:2709",
+   "PMUD swmod1.ftn:2710",
+   "PTURBV swmod1.ftn:2711",
+   "PBRAG swmod1.ftn:2712",
+   "PSICE swmod1.ftn:2713",
+   "PICE swmod1.ftn:2714",
+   "PSCAT swmod1.ftn:2715",
+   "WBICETH swmod1.ftn:2717",
+   "ACUPDA swmod1.ftn:2718",
+   "BNDCHK swmod1.ftn:2719",
+   "BNAUT swmod1.ftn:2719",
+   "ONED swmod1.ftn:2719",
+   "BRESCL swmod1.ftn:2719",
+   "OFFSRC swmod1.ftn:2720",
+   "LADDS swmod1.ftn:2721",
+   "CSETUP swmod1.ftn:2722",
+   "LSPNAR swmod1.ftn:2723",
+   "LSRFB swmod1.ftn:2724",
+   "RUNMADE swmod1.ftn:2725",
+   "MODGAM swmod1.ftn:2726",
+   "A1SDS swmod1.ftn:2728",
+   "A2SDS swmod1.ftn:2728",
+   "P1SDS swmod1.ftn:2728",
+   "P2SDS swmod1.ftn:2728",
+   "CDSV swmod1.ftn:2728",
+   "FESWELL swmod1.ftn:2728",
+   "RDCOEF swmod1.ftn:2729",
+   "B1Z swmod1.ftn:2729",
+   "WNDSCL swmod1.ftn:2729",
+   "CDFAC swmod1.ftn:2729",
+   "UPWARDS swmod1.ftn:2730",
+   "VECTOR_TAU swmod1.ftn:2730",
+   "TRUE_U10 swmod1.ftn:2730",
+   "ROGERS swmod1.ftn:2731",
+   "ZIEGER swmod1.ftn:2731",
+   "ARDHUIN swmod1.ftn:2731",
+   "FPI swmod1.ftn:2732"
+  ],
+  "SWCOMM4": [
+   "ICOTES swmod1.ftn:2850",
+   "INTES swmod1.ftn:2850",
+   "IOUTES swmod1.ftn:2850",
+   "IPTST swmod1.ftn:2851",
+   "IFPAR swmod1.ftn:2852",
+   "IFS1D swmod1.ftn:2852",
+   "IFS2D swmod1.ftn:2852",
+   "LXDMP swmod1.ftn:2853",
+   "LYDMP swmod1.ftn:2853",
+   "MAXMES swmod1.ftn:2853",
+   "NEGMES swmod1.ftn:2853",
+   "NPTST swmod1.ftn:2854",
+   "NPTSTA swmod1.ftn:2854",
+   "UNDFLW swmod1.ftn:2855",
+   "TESTFL swmod1.ftn:2856",
+   "PROPSC swmod1.ftn:2880",
+   "KSPHER swmod1.ftn:2880",
+   "KREPTX swmod1.ftn:2880",
+   "PROPSL swmod1.ftn:2881",
+   "PROPSS swmod1.ftn:2882",
+   "PROPSN swmod1.ftn:2882",
+   "PROJ_METHOD swmod1.ftn:2882",
+   "PROPFL swmod1.ftn:2883",
+   "WAVAGE swmod1.ftn:2884",
+   "REARTH swmod1.ftn:2884",
+   "LENDEG swmod1.ftn:2884"
+  ],
+  "TIMECOMM": [
+   "TINIC swmod1.ftn:2993",
+   "DT swmod1.ftn:2993",
+   "TFINC swmod1.ftn:2993",
+   "TIMCO swmod1.ftn:2993",
+   "IFACMX swmod1.ftn:3014",
+   "IFACMY swmod1.ftn:3014",
+   "BEGBOU swmod1.ftn:3015",
+   "TIMERB swmod1.ftn:3015",
+   "TINTBO swmod1.ftn:3015"
+  ]
+ }
+}

@@ -1,0 +1,1825 @@
+{
+ "what": "serial oracle outputs, host against host, byte for byte (PRINT: rule L0012)",
+ "utc": "2026-12-05T11:58:43Z",
+ "old": "old host (Ryzen 9 9950X, glibc 2.43, conda gcc 14.3.0-19, exe af337272)",
+ "new": "qa-host (Ryzen 5 5500, glibc 2.44, conda gcc 14.3.0-20, exe bbd80445)",
+ "old_dir": "$SWG_DATA/m0-oracle/crosshost/oldhost",
+ "new_dir": "$SWG_DATA/m0-oracle/crosshost/runs",
+ "archive_sha256": "66cf263eff8a473790f46fc7eded7df9a3cfe5484b763907b29be5a8848b0350",
+ "old_exe_sha256": [
+  "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5"
+ ],
+ "new_exe_sha256": [
+  "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f"
+ ],
+ "cases": 14,
+ "cases_identical": 14,
+ "files_compared": 101,
+ "files_equal": 101,
+ "bytes_compared": 879875552,
+ "unformatted_files_compared": 18,
+ "differences": [],
+ "selftest": [
+  {
+   "check": "unmodified pair is equal",
+   "ok": true
+  },
+  {
+   "check": "one flipped bit in swg_final.hot at offset 12042339 is reported at that offset",
+   "ok": true
+  },
+  {
+   "check": "swg_final.hot shorter by 4 bytes is reported at the end of the short file",
+   "ok": true
+  },
+  {
+   "check": "swg_final.hot missing on the new side is reported",
+   "ok": true
+  },
+  {
+   "check": "one added blank in a PRINT line that is not the time stamp is reported",
+   "ok": true
+  },
+  {
+   "check": "a second 'Execution started at' line is not masked away",
+   "ok": true
+  }
+ ],
+ "selftest_pass": true,
+ "verdict": "IDENTICAL",
+ "per_case": {
+  "canairy_nest": {
+   "case": "canairy_nest",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      8583,
+      8583
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "nest_20260320_06.mat": {
+     "equal": true,
+     "bytes": [
+      4030440,
+      4030440
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      223449680,
+      223449680
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T09:59:24Z",
+    "status": "ok",
+    "iterations": 4
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:57:11Z",
+    "status": "ok",
+    "iterations": 4,
+    "wall_s": 65.327
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 5,
+   "files_equal": 5,
+   "bytes_compared": 227489663,
+   "equal": true
+  },
+  "canairy_parent": {
+   "case": "canairy_parent",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      38267,
+      38267
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "nestbnd_20260320_06": {
+     "equal": true,
+     "bytes": [
+      4023386,
+      4023386
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "parent_20260320_06.mat": {
+     "equal": true,
+     "bytes": [
+      2951752,
+      2951752
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      216156348,
+      216156348
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T09:58:48Z",
+    "status": "ok",
+    "iterations": 4
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:55:31Z",
+    "status": "ok",
+    "iterations": 4,
+    "wall_s": 29.085
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 6,
+   "files_equal": 6,
+   "bytes_compared": 223170713,
+   "equal": true
+  },
+  "f32harin": {
+   "case": "f32harin",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      6931,
+      6931
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f32har01.mat": {
+     "equal": true,
+     "bytes": [
+      143600,
+      143600
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    },
+    "f32har01.spc": {
+     "equal": true,
+     "bytes": [
+      8653,
+      8653
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f32har01.tab": {
+     "equal": true,
+     "bytes": [
+      1481,
+      1481
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f32har01.tbl": {
+     "equal": true,
+     "bytes": [
+      528,
+      528
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f32har01.vtu": {
+     "equal": true,
+     "bytes": [
+      363438,
+      363438
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      27612284,
+      27612284
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T09:58:48Z",
+    "status": "ok",
+    "iterations": 15
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:57:07Z",
+    "status": "ok",
+    "iterations": 15,
+    "wall_s": 61.269
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 9,
+   "files_equal": 9,
+   "bytes_compared": 28137875,
+   "equal": true
+  },
+  "haringvliet01": {
+   "case": "haringvliet01",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      8935,
+      8935
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f31har01.mat": {
+     "equal": true,
+     "bytes": [
+      212000,
+      212000
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    },
+    "f31har01.spc": {
+     "equal": true,
+     "bytes": [
+      8653,
+      8653
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f31har01.tab": {
+     "equal": true,
+     "bytes": [
+      1481,
+      1481
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f31har01.tbl": {
+     "equal": true,
+     "bytes": [
+      528,
+      528
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f31har01.vts": {
+     "equal": true,
+     "bytes": [
+      247635,
+      247635
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      24084672,
+      24084672
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T09:58:47Z",
+    "status": "ok",
+    "iterations": 18
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:56:46Z",
+    "status": "ok",
+    "iterations": 18,
+    "wall_s": 40.069
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 9,
+   "files_equal": 9,
+   "bytes_compared": 24564864,
+   "equal": true
+  },
+  "haringvliet02": {
+   "case": "haringvliet02",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      10925,
+      10925
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f31har02.spc": {
+     "equal": true,
+     "bytes": [
+      8653,
+      8653
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f31har02.tab": {
+     "equal": true,
+     "bytes": [
+      632,
+      632
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f31har02.tbl": {
+     "equal": true,
+     "bytes": [
+      781,
+      781
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      24084672,
+      24084672
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T09:59:32Z",
+    "status": "ok",
+    "iterations": 18
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:57:49Z",
+    "status": "ok",
+    "iterations": 18,
+    "wall_s": 41.145
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 7,
+   "files_equal": 7,
+   "bytes_compared": 24106623,
+   "equal": true
+  },
+  "haringvliet03": {
+   "case": "haringvliet03",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      11090,
+      11090
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f31har03.spc": {
+     "equal": true,
+     "bytes": [
+      8653,
+      8653
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f31har03.tab": {
+     "equal": true,
+     "bytes": [
+      632,
+      632
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f31har03.tbl": {
+     "equal": true,
+     "bytes": [
+      781,
+      781
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      24084672,
+      24084672
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T09:59:26Z",
+    "status": "ok",
+    "iterations": 19
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:57:39Z",
+    "status": "ok",
+    "iterations": 19,
+    "wall_s": 52.935
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 7,
+   "files_equal": 7,
+   "bytes_compared": 24106788,
+   "equal": true
+  },
+  "haringvliet04": {
+   "case": "haringvliet04",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      10595,
+      10595
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f31har04.spc": {
+     "equal": true,
+     "bytes": [
+      8653,
+      8653
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f31har04.tab": {
+     "equal": true,
+     "bytes": [
+      632,
+      632
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "f31har04.tbl": {
+     "equal": true,
+     "bytes": [
+      781,
+      781
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      24084672,
+      24084672
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T09:59:24Z",
+    "status": "ok",
+    "iterations": 16
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:57:55Z",
+    "status": "ok",
+    "iterations": 16,
+    "wall_s": 43.002
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 7,
+   "files_equal": 7,
+   "bytes_compared": 24106293,
+   "equal": true
+  },
+  "refrac": {
+   "case": "refrac",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      15078,
+      15078
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a11ref01.spc": {
+     "equal": true,
+     "bytes": [
+      16451,
+      16451
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a11ref01.tab": {
+     "equal": true,
+     "bytes": [
+      7979,
+      7979
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a11ref01.tbl": {
+     "equal": true,
+     "bytes": [
+      1136,
+      1136
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      43593428,
+      43593428
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T09:59:26Z",
+    "status": "ok",
+    "iterations": 2
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:55:02Z",
+    "status": "ok",
+    "iterations": 2,
+    "wall_s": 1.924
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 7,
+   "files_equal": 7,
+   "bytes_compared": 43635032,
+   "equal": true
+  },
+  "ring": {
+   "case": "ring",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      6455,
+      6455
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "interference.vts": {
+     "equal": true,
+     "bytes": [
+      418176,
+      418176
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "sectA.tab": {
+     "equal": true,
+     "bytes": [
+      3640,
+      3640
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "sectB.tab": {
+     "equal": true,
+     "bytes": [
+      3640,
+      3640
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "sectC.tab": {
+     "equal": true,
+     "bytes": [
+      3640,
+      3640
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "sectD.tab": {
+     "equal": true,
+     "bytes": [
+      3640,
+      3640
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      98851948,
+      98851948
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T10:00:47Z",
+    "status": "ok",
+    "iterations": 7
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:58:27Z",
+    "status": "ok",
+    "iterations": 7,
+    "wall_s": 140.962
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 9,
+   "files_equal": 9,
+   "bytes_compared": 99292099,
+   "equal": true
+  },
+  "shoal01": {
+   "case": "shoal01",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      19591,
+      19591
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a21sho01.spc": {
+     "equal": true,
+     "bytes": [
+      16451,
+      16451
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a21sho01.tab": {
+     "equal": true,
+     "bytes": [
+      14594,
+      14594
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a21sho01.tbl": {
+     "equal": true,
+     "bytes": [
+      1556,
+      1556
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      28253308,
+      28253308
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T09:59:27Z",
+    "status": "ok",
+    "iterations": 2
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:57:54Z",
+    "status": "ok",
+    "iterations": 2,
+    "wall_s": 2.425
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 7,
+   "files_equal": 7,
+   "bytes_compared": 28306460,
+   "equal": true
+  },
+  "shoal02": {
+   "case": "shoal02",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      19670,
+      19670
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a21sho02.spc": {
+     "equal": true,
+     "bytes": [
+      16451,
+      16451
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a21sho02.tab": {
+     "equal": true,
+     "bytes": [
+      14594,
+      14594
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a21sho02.tbl": {
+     "equal": true,
+     "bytes": [
+      1556,
+      1556
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      34762076,
+      34762076
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T09:59:28Z",
+    "status": "ok",
+    "iterations": 2
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:57:52Z",
+    "status": "ok",
+    "iterations": 2,
+    "wall_s": 3.421
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 7,
+   "files_equal": 7,
+   "bytes_compared": 34815307,
+   "equal": true
+  },
+  "shoal03": {
+   "case": "shoal03",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      19604,
+      19604
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a21sho03.spc": {
+     "equal": true,
+     "bytes": [
+      16451,
+      16451
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a21sho03.tab": {
+     "equal": true,
+     "bytes": [
+      14594,
+      14594
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a21sho03.tbl": {
+     "equal": true,
+     "bytes": [
+      1556,
+      1556
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      28253308,
+      28253308
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T09:59:29Z",
+    "status": "ok",
+    "iterations": 2
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:57:52Z",
+    "status": "ok",
+    "iterations": 2,
+    "wall_s": 3.062
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 7,
+   "files_equal": 7,
+   "bytes_compared": 28306473,
+   "equal": true
+  },
+  "shoal04": {
+   "case": "shoal04",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      19683,
+      19683
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a21sho04.spc": {
+     "equal": true,
+     "bytes": [
+      16451,
+      16451
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a21sho04.tab": {
+     "equal": true,
+     "bytes": [
+      14594,
+      14594
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a21sho04.tbl": {
+     "equal": true,
+     "bytes": [
+      1556,
+      1556
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      34762076,
+      34762076
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T09:59:31Z",
+    "status": "ok",
+    "iterations": 2
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:57:49Z",
+    "status": "ok",
+    "iterations": 2,
+    "wall_s": 5.287
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 7,
+   "files_equal": 7,
+   "bytes_compared": 34815320,
+   "equal": true
+  },
+  "slancur": {
+   "case": "slancur",
+   "files": {
+    "PRINT": {
+     "rule": "L0012: line 'Execution started at' dropped (exactly once per side), no ' SWG: ' line",
+     "stamp_lines": [
+      1,
+      1
+     ],
+     "swg_lines": [
+      0,
+      0
+     ],
+     "bytes": [
+      15608,
+      15608
+     ],
+     "first_differing_offset_after_masking": null,
+     "equal": true,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a33cur01.spc": {
+     "equal": true,
+     "bytes": [
+      16451,
+      16451
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a33cur01.tab": {
+     "equal": true,
+     "bytes": [
+      7979,
+      7979
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "a33cur01.tbl": {
+     "equal": true,
+     "bytes": [
+      1136,
+      1136
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": [
+      25,
+      25
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": [
+      935,
+      935
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": [
+      34979908,
+      34979908
+     ],
+     "first_differing_offset": null,
+     "differing_bytes": 0,
+     "old_file_is_recorded_hash": true,
+     "new_file_is_recorded_hash": true,
+     "unformatted": true
+    }
+   },
+   "notes": [],
+   "old": {
+    "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+    "utc": "2026-12-05T09:59:32Z",
+    "status": "ok",
+    "iterations": 2
+   },
+   "new": {
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+    "utc": "2026-12-05T11:57:43Z",
+    "status": "ok",
+    "iterations": 2,
+    "wall_s": 4.114
+   },
+   "missing_on_new": [],
+   "extra_on_new": [],
+   "old_equals_manifest": true,
+   "new_equals_manifest_hashes": true,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "files_compared": 7,
+   "files_equal": 7,
+   "bytes_compared": 35022042,
+   "equal": true
+  }
+ },
+ "note": "copy of $SWG_DATA/m0-oracle/crosshost/crosshost.json (2026-12-05); only old_dir/new_dir were rewritten relative to $SWG_DATA. The compared run directories and the old-host archive (sha256 in archive_sha256) were deleted after the proof."
+}

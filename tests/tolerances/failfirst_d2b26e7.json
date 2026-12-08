@@ -1,0 +1,54 @@
+{
+ "what": "fail-first evidence, sync round of the d2b26e7 clean gate: the replay report listed 8 peak-ambiguous failures (canairy_parent o0/fma PkDir/RTpeak/TPsmoo, canairy_nest fma RTpeak/TPsmoo) with location null, because twin.evidence had no entry for the reason introduced by pass-2 finding 3. The same selftest judged with tools/swgcmp/twin.py of d2b26e7 and with the fix.",
+ "old_commit": "d2b26e7",
+ "comparator_unchanged": "twin.py is not a judge file: comparator sha256 3e7295a5... unchanged, tables unchanged",
+ "replay_evidence": "$SWG_DATA/m1b-tolerances/gate/d2b26e7f54c3/replay_report.json (8 x at.peak-ambiguous = null)",
+ "old_selftest": {
+  "verdict": "FAIL",
+  "checks": 286,
+  "checks_ok": 283,
+  "failed_other_than_new_checks": []
+ },
+ "new_selftest": {
+  "verdict": "PASS",
+  "checks": 286,
+  "checks_ok": 286,
+  "mutants": 201,
+  "mutants_killed": 201
+ },
+ "results": [
+  {
+   "check": "control (fail-first, replay of d2b26e7: 8 peak-ambiguous fields listed with location null): the replay report lists the location and both winners of a peak-ambiguous failure of t.mat.PkDir",
+   "old": "FALSE",
+   "old_detail": [
+    "loc None"
+   ],
+   "new": "TRUE",
+   "new_detail": [
+    "loc {'index': [1]}"
+   ]
+  },
+  {
+   "check": "control (fail-first, replay of d2b26e7: 8 peak-ambiguous fields listed with location null): the replay report lists the location and both winners of a peak-ambiguous failure of t.mat.RTpeak",
+   "old": "FALSE",
+   "old_detail": [
+    "loc None"
+   ],
+   "new": "TRUE",
+   "new_detail": [
+    "loc {'index': [3]}"
+   ]
+  },
+  {
+   "check": "control (fail-first, replay of d2b26e7: 8 peak-ambiguous fields listed with location null): the replay report lists the location and both winners of a peak-ambiguous failure of t.mat.TPsmoo",
+   "old": "FALSE",
+   "old_detail": [
+    "loc None"
+   ],
+   "new": "TRUE",
+   "new_detail": [
+    "loc {'index': [3]}"
+   ]
+  }
+ ]
+}

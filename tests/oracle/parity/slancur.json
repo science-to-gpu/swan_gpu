@@ -1,0 +1,280 @@
+{
+ "case": "slancur",
+ "utc": "2026-12-05T13:35:31Z",
+ "host": {
+  "node": "fedora",
+  "cpu": "AMD Ryzen 5 5500",
+  "libc": "glibc 2.44",
+  "kernel": "7.3.4-300.fc45.x86_64"
+ },
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "iterations": 2,
+  "status": "ok",
+  "exit_code": 0,
+  "run_ok": true
+ },
+ "candidate": {
+  "variant": "inst",
+  "exe_sha256": "11366d7018f01aa965aadf0ccb98dd7e6901b0108f8a8bba0185b303bf0282f7",
+  "fingerprint": {
+   "variant": "inst",
+   "flags": "-O",
+   "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+   "tarball_sha256": "325c229f3dde0b812db4ec9ae6fa1cd4086d2109562c389576590ce8f94b26bb",
+   "patches_sha256": "895b08d9dbba8a24d5da4b6105b9d041b3da64288c8938b4d1e26cdba29a1002",
+   "compile_lines": "74",
+   "exe_sha256": "11366d7018f01aa965aadf0ccb98dd7e6901b0108f8a8bba0185b303bf0282f7"
+  }
+ },
+ "deck_sha256": "f1f9533fb5046598bf0aacf99a5585189a14f5219dc5ef45f24823a4868d0f39",
+ "selection_on": {
+  "SWG_SP_FILE": "sp.swgsp",
+  "SWG_SP_SWEEPSTATE": "1:2",
+  "SWG_SP_ITERSTATE": "all",
+  "SWG_SP_VISIT": "all",
+  "SWG_SP_EVERY": "499,7",
+  "SWG_SP_PT_ITERS": "1:2",
+  "SWG_SP_PT_SWEEPS": "all"
+ },
+ "modes": {
+  "off": {
+   "files": {
+    "PRINT": {
+     "equal": true,
+     "bytes": 15608,
+     "ref_sha256": "ec9823319d8ac370bcfe5dde506dbd068fb1a6440606f944b86fe6d59d0c34c9",
+     "bit_preserving": false,
+     "note": "time-stamp line 'Execution started at' masked"
+    },
+    "a33cur01.spc": {
+     "equal": true,
+     "bytes": 16451,
+     "ref_sha256": "8f19fec0e9be0af394237f30b1fa50ec22c136d0da6f33e9963f66ef4142900d",
+     "bit_preserving": false
+    },
+    "a33cur01.tab": {
+     "equal": true,
+     "bytes": 7979,
+     "ref_sha256": "1ce19a52af52e2a1db8fef7b094e997e4d40a7817089d007d9f72defdf3219a4",
+     "bit_preserving": false
+    },
+    "a33cur01.tbl": {
+     "equal": true,
+     "bytes": 1136,
+     "ref_sha256": "bedc63ea9cf5154fb731ea51073802c1ad22211969388f8a98151901d3e03cba",
+     "bit_preserving": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": 25,
+     "ref_sha256": "4be1703f5d1e73cf4a66fece6897e3c8246a964d57a3b20c41b94bf36bcaa674",
+     "bit_preserving": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": 935,
+     "ref_sha256": "71e4263799386bf36f5d18e38bfaea4b0daede5355fae4cbe6cd2c4eaee48f34",
+     "bit_preserving": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": 34979908,
+     "ref_sha256": "6c29d5b23f95f8d4d33bf17ce6ff5aadaa4f69b6325413f467f974f992043c79",
+     "bit_preserving": true
+    }
+   },
+   "missing": [],
+   "extra": [],
+   "outputs_equal": true,
+   "files_compared": 7,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "wall_s": 3.617,
+   "status": "ok",
+   "exit_code": 0,
+   "iterations": 2,
+   "run_ok": true,
+   "savepoint_file_written": false,
+   "records": 0,
+   "verdict": "PASS"
+  },
+  "on": {
+   "files": {
+    "PRINT": {
+     "equal": true,
+     "bytes": 15608,
+     "ref_sha256": "ec9823319d8ac370bcfe5dde506dbd068fb1a6440606f944b86fe6d59d0c34c9",
+     "bit_preserving": false,
+     "note": "time-stamp line 'Execution started at' masked"
+    },
+    "a33cur01.spc": {
+     "equal": true,
+     "bytes": 16451,
+     "ref_sha256": "8f19fec0e9be0af394237f30b1fa50ec22c136d0da6f33e9963f66ef4142900d",
+     "bit_preserving": false
+    },
+    "a33cur01.tab": {
+     "equal": true,
+     "bytes": 7979,
+     "ref_sha256": "1ce19a52af52e2a1db8fef7b094e997e4d40a7817089d007d9f72defdf3219a4",
+     "bit_preserving": false
+    },
+    "a33cur01.tbl": {
+     "equal": true,
+     "bytes": 1136,
+     "ref_sha256": "bedc63ea9cf5154fb731ea51073802c1ad22211969388f8a98151901d3e03cba",
+     "bit_preserving": false
+    },
+    "norm_end": {
+     "equal": true,
+     "bytes": 25,
+     "ref_sha256": "4be1703f5d1e73cf4a66fece6897e3c8246a964d57a3b20c41b94bf36bcaa674",
+     "bit_preserving": false
+    },
+    "swaninit": {
+     "equal": true,
+     "bytes": 935,
+     "ref_sha256": "71e4263799386bf36f5d18e38bfaea4b0daede5355fae4cbe6cd2c4eaee48f34",
+     "bit_preserving": false
+    },
+    "swg_final.hot": {
+     "equal": true,
+     "bytes": 34979908,
+     "ref_sha256": "6c29d5b23f95f8d4d33bf17ce6ff5aadaa4f69b6325413f467f974f992043c79",
+     "bit_preserving": true
+    }
+   },
+   "missing": [],
+   "extra": [],
+   "outputs_equal": true,
+   "files_compared": 7,
+   "bit_preserving_compared": [
+    "swg_final.hot"
+   ],
+   "wall_s": 3.674,
+   "status": "ok",
+   "exit_code": 0,
+   "iterations": 2,
+   "run_ok": true,
+   "census": {
+    "expected": {
+     "iter.log": 2,
+     "iter.opt": 2,
+     "iter.conv": 2,
+     "iter.pnums": 2,
+     "iter.AC2": 2,
+     "iter.COMPDA": 2,
+     "visit": 8,
+     "sweep.ntask": 8,
+     "sweep.AC2": 8,
+     "sweep.COMPDA": 8,
+     "pt.entry.stencil": 40,
+     "pt.entry.AC2": 40,
+     "pt.entry.COMPDA": 40,
+     "pt.exit.AC2": 40
+    },
+    "got": {
+     "iter.log": 2,
+     "iter.opt": 2,
+     "iter.conv": 2,
+     "iter.pnums": 2,
+     "iter.AC2": 2,
+     "iter.COMPDA": 2,
+     "visit": 8,
+     "sweep.ntask": 8,
+     "sweep.AC2": 8,
+     "sweep.COMPDA": 8,
+     "pt.entry.stencil": 40,
+     "pt.entry.AC2": 40,
+     "pt.entry.COMPDA": 40,
+     "pt.exit.AC2": 40
+    },
+    "tasks_visited": 20000,
+    "point_tasks": 40,
+    "records_total": 1658,
+    "payload_bytes": 420090186,
+    "notes": [],
+    "ok": true
+   },
+   "records": 1658,
+   "savepoint_sha256": "98249489f6273ac62814bc6cb8d9a67a0a562e572673fa68bd0e4132c7ceb35f",
+   "savepoint_sha256_defined": "ed552f956bb4cedabcb51f7075adcfeffa53c7abdef9aa2e496b6737dd931f09",
+   "undefined_values_zeroed_for_that_hash": {
+    "Q1": {
+     "records": 260,
+     "elements": 26760
+    }
+   },
+   "branch_census": {
+    "tasks": 40,
+    "early_return": 0,
+    "no_bin_in_sweep": 20,
+    "computed": 20,
+    "optional_phases": {
+     "pred": 10,
+     "obst": 0
+    },
+    "phase_tasks": {
+     "action": 20,
+     "adddis": 20,
+     "entry": 40,
+     "exit": 40,
+     "intgrl": 20,
+     "limiter": 20,
+     "pred": 10,
+     "prosd": 40,
+     "psel": 40,
+     "rescale": 20,
+     "solpre": 20,
+     "solve": 20,
+     "source": 20,
+     "wind": 20
+    },
+    "conditional_records": {},
+    "paths": {
+     "entry+psel+prosd+exit": 20,
+     "entry+psel+prosd+wind+intgrl+source+action+solpre+solve+rescale+adddis+limiter+exit": 10,
+     "entry+psel+prosd+wind+pred+intgrl+source+action+solpre+solve+rescale+adddis+limiter+exit": 10
+    },
+    "per_iteration": {
+     "1": {
+      "computed": 10,
+      "no-bin-in-sweep": 10,
+      "pred": 10
+     },
+     "2": {
+      "computed": 10,
+      "no-bin-in-sweep": 10
+     }
+    },
+    "notes": [],
+    "ok": true
+   },
+   "determinism": {
+    "second_run_savepoint_sha256": "98249489f6273ac62814bc6cb8d9a67a0a562e572673fa68bd0e4132c7ceb35f",
+    "savepoint_files_identical": true,
+    "identical_outside_undefined_oracle_values": true,
+    "second_run_outputs_equal": true
+   },
+   "verdict": "PASS"
+  }
+ },
+ "verdict": "PASS",
+ "previous_proof": {
+  "utc": "2026-12-05T08:16:12Z",
+  "host": null,
+  "verdict": "PASS",
+  "reference_exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+  "candidate_exe_sha256": "7e9177de926ba15703ab349d1a801e245d5cef9d3ebe85259363857180aa5d5b",
+  "candidate_compiler": "GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0",
+  "records": 1658,
+  "savepoint_sha256": "60b5fd04c58a453c8ef82e3cd366966981569623667c3081fb1202ad34c9cd60",
+  "savepoint_sha256_defined": null,
+  "savepoint_file_hash_reproduced_by_this_proof": false,
+  "defined_hash_reproduced_by_this_proof": null,
+  "earlier": null
+ }
+}

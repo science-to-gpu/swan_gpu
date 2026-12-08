@@ -1,0 +1,233 @@
+{
+ "schema": "swg-cp2-manifest/1",
+ "title": "RTX 5090 Checkpoint 2 (sm_120) — pre-registered stages, budgets and pass predicates",
+ "authority": [
+  "docs/consortium/roadmap_review2_astra.md §P1 (RTX 5090 Checkpoint 2 command order)",
+  "dev-record (pre-registered gate)",
+  "docs/adr/ADR-0003-dev-host-roofline-gates.md, docs/adr/ADR-0004-roofline-fp-and-host-fixes.md (Q <= 1.25 x Q_arch)",
+  "dev-record (built-in P2 --profile-iter driver, P3 --smem-cap contract, P5 scripts/gate_v4_prod.sh adapter, kit stager)",
+  "dev-record (built-in P4: tests/perf/cp2_p4_runner.py on batch_fp_tool over the staged inverse_profiles)"
+ ],
+ "card": {
+  "arch": "sm_120",
+  "compute_cap": "12.0",
+  "swg_cuda_arch": "120",
+  "name_contains": "RTX 5090",
+  "sms": 170,
+  "vram_bytes_min": 32000000000,
+  "smem_optin_nominal_bytes": 101376,
+  "smem_default_limit_bytes": 49152
+ },
+ "host": {
+  "name": "sm120-host",
+  "serial_pin_exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "serial_pin_note": "qa-host pin (cmake/oracle_pin.txt). Another host's serial binary is expected to differ; its outputs must then reproduce every reference output hash of tests/cases/<case>/case.json byte-for-byte (FINDINGS E16)."
+ },
+ "env": {
+  "CUDA_DISABLE_PTX_JIT": "1",
+  "SWG_CUDA_ARCH": "120"
+ },
+ "total_budget_s": 2280,
+ "total_budget_max_s": 2400,
+ "bundle_max_bytes": 20971520,
+ "idle_preflight": {
+  "max_gpu_util_percent": 5,
+  "max_foreign_compute_apps": 0,
+  "max_used_vram_bytes": 1073741824
+ },
+ "stages": [
+  {
+   "id": "P0",
+   "title": "clean sm_120 build + zero-PTX / zero-spill audit + serial attestation",
+   "budget_s": 360,
+   "gpu": false,
+   "off_slot": "run `--stages P0` before the slot; in the slot P0 with --reuse-build takes < 2 min (budget = audit + attestation + reuse)",
+   "commands": [
+    {"name": "build", "timeout_s": 1200, "cmd": "SWG_CUDA_ARCH=120 scripts/build.sh cuda --clean (--reuse-build skips it when build/cuda/build_time.json names HEAD and CMakeCache targets 120-real)"},
+    {"name": "cuobjdump_audit", "timeout_s": 60, "cmd": "cuobjdump -lelf / -lptx / -res-usage (exit codes recorded, never swallowed) on every required CUDA artifact; cuobjdump -lptx on every required host executable"},
+    {"name": "serial_attest", "timeout_s": 30, "cmd": "python3 -I tests/perf/cp2_score.py serial-attest $KIT/serial <cases> (hashes vs case.json reference)"}
+   ],
+   "artifact_paths_source": "build/cuda/<path>: CMakeLists.txt:117,132-140,142 (swg_host, val/swg_host, swg-replay), cmake/tmpl_targets.cmake:69-102 (swg_host_prod, val/swg_host_prod), src/batch/batch.cmake:25, src/roi/roi.cmake:26, cmake/m1pos_targets.cmake:155 (m1pos_vram), tests/perf/CMakeLists.txt:5-14 (bench_speed, bench_speed_prod: the P2 / P3 drivers), src/batch/batch.cmake:72-77 (batch_fp_tool: the P4 full-physics driver, top-level build dir), CMakeLists.txt:189-207 + host/build_host.sh (Fortran swangpu linked to -lswg_host)",
+   "required_cuda_artifacts": ["libswg_host.so", "val/libswg_host.so", "libswg_host_prod.so", "val/libswg_host_prod.so", "libswg_batch.so", "libswg_roi.so", "swg-replay", "m1pos_vram", "tests/perf/bench_speed", "tests/perf/bench_speed_prod", "batch_fp_tool", "batch_fp_tool_val"],
+   "required_host_executables": ["host/swangpu", "val/host/swangpu"],
+   "excluded_from_cubin_audit": ["tests/tmpl/libtest_dep_strict.so", "tests/tmpl/libtest_dep_prod.so"],
+   "predicates": {
+    "build_rc": 0,
+    "cuobjdump_rc_each": 0,
+    "elf_count_min_each": 1,
+    "functions_min_each": 1,
+    "ptx_count_each": 0,
+    "elf_arch_each": "sm_120",
+    "spill_stack_lmem_bytes_each": 0,
+    "host_executables": "present, executable, 0 PTX (pure-host Fortran: no cubin required)",
+    "serial_cases": ["haringvliet01", "canairy_parent", "canairy_nest"],
+    "serial_outputs_match_reference": true
+   }
+  },
+  {
+   "id": "P1",
+   "title": "M1-POS strict hosted Har 11/11 + Canairy parent 7/7 + e2e nest 7/7 (fed by this parent) + R1 10^6-pt DCTA VRAM",
+   "budget_s": 360,
+   "gpu": true,
+   "commands": [
+    {"name": "haringvliet01", "timeout_s": 75, "cmd": "SWG_ADMIT=implemented SWG_FALLBACK=none SWG_BACKEND=cuda tests/m1a/run_host.sh build/cuda/val/host/swangpu haringvliet01 $OUT/P1/haringvliet01"},
+    {"name": "canairy_parent", "timeout_s": 75, "cmd": "same, case canairy_parent"},
+    {"name": "canairy_nest", "timeout_s": 75, "cmd": "caseman stage canairy_nest; nestbnd_20260320_06 := this run's parent output; swangpu"},
+    {"name": "cmp", "timeout_s": 60, "cmd": "python3 tests/m1a/cmp_run.py $KIT/serial/<case> $OUT/P1/<case> --backend cuda --json"},
+    {"name": "r1_vram", "timeout_s": 60, "cmd": "build/cuda/m1pos_vram --backend cuda --json $OUT/P1/r1_vram.json"}
+   ],
+   "predicates": {
+    "cases": {
+     "haringvliet01": {"identical": 11, "iterations": 18},
+     "canairy_parent": {"identical": 7, "iterations": 4},
+     "canairy_nest": {"identical": 7, "iterations": 4}
+    },
+    "backend_each_dispatch": "cuda",
+    "nest_fed_by_parent": true,
+    "r1_budget_bytes": 7200000000,
+    "r1_shapes": ["dcta_36x32", "dcta_36x31"],
+    "r1_qtl2_diffs": 0
+   }
+  },
+  {
+   "id": "P2",
+   "title": "ncu HW DRAM bytes of one steady iteration vs 1.25 x Q_arch — certifies the measured card (sm_120) ONLY",
+   "budget_s": 540,
+   "gpu": true,
+   "iters": 3,
+   "profile_iter": 2,
+   "driver_search": ["build/cuda/tests/perf/<driver>", "$KIT/bin/<driver>"],
+   "driver_note": "tests/perf/bench_speed.cpp --profile-iter k: cudaDeviceSynchronize + cudaProfilerStart before solver iteration k, cudaDeviceSynchronize + cudaProfilerStop after it (iteration 1 = predictor, k = 2 = first steady iteration)",
+   "commands": [
+    {"name": "capture", "timeout_s": 60, "cmd": "ncu --replay-mode app-range --cache-control none --metrics dram__bytes_read.sum,dram__bytes_write.sum --export $OUT/P2/<tag> <driver> --mode transport --capsule $KIT/sordup.swgc --executor <ex> --mapping <map> --layout freq --batch <b> --iters 3 --profile-iter 2 [--enable-ab-split]; <driver> = build/cuda/tests/perf/<row.driver> (fresh P0 build), else $KIT/bin/<row.driver>"},
+    {"name": "import", "timeout_s": 15, "cmd": "ncu --import $OUT/P2/<tag>.ncu-rep --page raw --csv --print-units base > $OUT/P2/<tag>.csv"},
+    {"name": "parse", "timeout_s": 10, "cmd": "cp2_score.py receipt P2 -> parse_ncu_csv($OUT/P2/<tag>.csv) (same parser as cp2_score.py ncu-csv)"}
+   ],
+   "ncu_metrics": ["dram__bytes_read.sum", "dram__bytes_write.sum"],
+   "ncu_flags": ["--replay-mode", "app-range", "--cache-control", "none"],
+   "ncu_flags_note": "E40a (L0275): no --profile-from-start off: CUDA 13.x ncu refuses it under app-range replay; app-range profiles exactly the cudaProfilerStart/Stop range of the driver",
+   "q_source": "[I] transport estimates 143.57128 MB (B1) / 1,148.57 MB (B8), roadmap_review2_astra.md §P1; Q is taken from THIS manifest, never from a receipt",
+   "rows": [
+    {"tag": "strict-b1-levels-cta", "driver": "bench_speed", "batch": 1, "executor": "levels", "mapping": "cta", "split": false, "q_arch_bytes": 143571280},
+    {"tag": "strict-b1-levels-cta-split", "driver": "bench_speed", "batch": 1, "executor": "levels", "mapping": "cta", "split": true, "q_arch_bytes": 143571280},
+    {"tag": "strict-b8-queue-warp", "driver": "bench_speed", "batch": 8, "executor": "queue", "mapping": "warp", "split": false, "q_arch_bytes": 1148570240},
+    {"tag": "strict-b8-queue-warp-split", "driver": "bench_speed", "batch": 8, "executor": "queue", "mapping": "warp", "split": true, "q_arch_bytes": 1148570240}
+   ],
+   "predicates": {
+    "max_ratio": 1.25,
+    "min_total_bytes": 1,
+    "driver_iters": 3,
+    "driver_profile_iter": 2,
+    "certifies_exactly_measured_arch": true,
+    "measured_arch": "sm_120",
+    "never_certifies": ["sm_61"]
+   }
+  },
+  {
+   "id": "P3",
+   "title": ">48 KiB opt-in shared-memory deck probe (opt-in vs 48 KiB cap, identical all-slot CRC = staged strict serial CRC)",
+   "budget_s": 240,
+   "gpu": true,
+   "iters": 3,
+   "commands": [
+    {"name": "optin", "timeout_s": 100, "cmd": "<bench_speed> --capsule $KIT/optin.swgc --executor levels --mapping cta --iters 3 > $OUT/P3/optin.json; <bench_speed> = build/cuda/tests/perf/bench_speed, else $KIT/bin/bench_speed"},
+    {"name": "cap48", "timeout_s": 100, "cmd": "same + --smem-cap 49152 > $OUT/P3/cap48.json"}
+   ],
+   "predicates": {
+    "optin_smem_bytes_gt": 49152,
+    "optin_smem_bytes_le": "card.smem_optin_nominal_bytes",
+    "cap48_smem_bytes_le": 49152,
+    "crc_equal_optin_cap48": true,
+    "crc_equal_expected": true,
+    "optin_smem_cap_echo": 0,
+    "cap48_smem_cap_echo": 49152,
+    "driver_profile": "strict",
+    "driver_iters": 3,
+    "global_slots": "== slots; 0 only when shared-memory resident (smem_bytes > 0)"
+   },
+   "optin_deck": "m1a_refrac (tests/cases; SECTOR 80-130 deg, 100 directional bins, 41 frequencies): dispatch-1 capsule of the strict validation host (SWG_BACKEND=cpu), expected CRC from bench_speed --backend cpu; scripts/cp2_stage_kit.sh refuses a deck whose predicted cta SMEM request is not in (49152, 101376]"
+  },
+  {
+   "id": "P4",
+   "title": "Tenerife inverse throughput & bitwise parity (full M1-POS physics): FIX-WD-5 B=64, TNF-MART-5 B=100",
+   "budget_s": 600,
+   "gpu": true,
+   "commands": [
+    {"name": "FIX-WD-5", "timeout_s": 170, "cmd": "python3 -I tests/perf/cp2_p4_runner.py run --profile FIX-WD-5 --batch 64 --kit $KIT --tool <batch_fp_tool> --json $OUT/P4/FIX-WD-5.json --work $OUT/P4/FIX-WD-5.work (built-in, $KIT/inverse_profiles staged); legacy: $KIT/inverse FIX-WD-5 64 $OUT/P4/FIX-WD-5.json"},
+    {"name": "TNF-MART-5", "timeout_s": 360, "cmd": "same with --profile TNF-MART-5 --batch 100; legacy: $KIT/inverse TNF-MART-5 100 $OUT/P4/TNF-MART-5.json"}
+   ],
+   "mode_order": "legacy $KIT/inverse (executable) > built-in $KIT/inverse_profiles + batch_fp_tool > $KIT/coastal_work fallback (INCOMPLETE at best); cp2_score.py p4-mode",
+   "builtin": {
+    "runner": "tests/perf/cp2_p4_runner.py",
+    "tool_search": ["build/cuda/batch_fp_tool_val", "$KIT/bin/batch_fp_tool_val"],
+    "tool": "batch_fp_tool_val",
+    "tool_kind": "val",
+    "release_tool": "batch_fp_tool",
+    "release_tool_search": ["build/cuda/batch_fp_tool", "$KIT/bin/batch_fp_tool"],
+    "admit_env": "SWG_ADMIT=implemented SWG_FALLBACK=none SWG_BACKEND=cuda",
+    "tool_note": "E40 / E37 / R2 (Merge #37): sm_120 is not in SWG_VALIDATED_CUDA_ARCHS, so FullPhysEngine::create() of the release batch_fp_tool refuses every row there; the solve runs on the validation build batch_fp_tool_val under SWG_ADMIT=implemented (as P1 val/host/swangpu; gate mutant arms compiled in, plan mutant 0, create reports mutants_compiled true) and the runner proves the release tool still refuses the same deck (release_negative.refused, rc 3) in the same environment",
+    "engine": "src/batch/batch_fullphys.{h,cpp} FullPhysEngine (validation tool batch_fp_tool_val under SWG_ADMIT=implemented, release tool batch_fp_tool = negative probe), strict FP, executor levels, G = 2 (base / variant b bathymetry)",
+    "vram_headroom": 0.85,
+    "vram_note": "solve_tiled VRAM cap = vram_headroom x device free VRAM (batch_fp_tool meminfo = cudaMemGetInfo) measured before create",
+    "host_ram_cap_default_bytes": 8589934592,
+    "host_ram_fraction": 0.5,
+    "host_ram_note": "per-slot host bytes = the engine's own exact FullPhysEngine::host_bytes_per_slot / host_bytes_fixed from a probe create (Merge #37: 1 host AC2 per slot; TNF-MART-5 ~203.8 MB -> 3 waves of B=100 under 8 GiB); a tool without them falls back to the pre-#37 [I] 3 x MCGRD x nbins x 4 B estimate (host_bytes_source estimate_3ac2): the B variants run in waves of W = min(B, (cap - fixed) / per-slot) slots; cap = --host-ram-cap (scripts/cp2_sm120.sh: CP2_P4_HOST_RAM_BYTES), else min(default, fraction x MemAvailable). qa-host rule: > 8 GB RAM needs the manager.",
+    "vramwatch_period_us": 2000,
+    "bndscale_lo": 0.85,
+    "bndscale_hi": 1.15,
+    "receipt_fields": ["pass", "fails", "source", "profile", "batch", "parity", "groups", "tiles", "tile_sizes", "waves", "wave_capacity", "update_s", "update2_s", "cold_s", "warm_s", "roi_s", "cold_finalist_s", "warm_case_it_ms", "free_vram_bytes", "total_vram_bytes", "vram_cap_bytes", "vram_samples", "peak_vram_delta_bytes", "max_tile_budget_bytes", "arena_bytes_max", "host_ram_cap_bytes", "host_bytes_per_slot_est", "host_bytes_fixed", "host_bytes_source", "tool_kind", "swg_admit", "release_negative", "tool_peak_rss_bytes", "iterations_cold", "iterations_warm", "case_its", "distinct_ac2", "finalists", "capsule_b_sha256", "serial_ref_sha256", "serial_exe_sha256", "tool_sha256", "roi_fields", "roi_fields_unverified", "executor", "backend", "tool_rc", "wall_s"],
+    "profiles": {
+     "FIX-WD-5": {"base_case": "fix_v0", "variant_b_case": "fix_v2", "variant_b_note": "bottom - 0.35 m: drying at the shore (tests/batch/gate_m2fp.py variant_bot)", "grid": [80, 64], "bnaut": 1,
+                  "serial_timeout_s": 900, "capsule_timeout_s": 900,
+                  "roi_fields": ["Hsig", "Tm01", "RTpeak", "TPsmoo", "Dir", "Dspr", "Qb", "Ubot", "PkDir", "Depth", "Urms"],
+                  "roi_fields_unverified": ["Ssurf: DISSURF sets LADDS = 1 (ADDDIS), refused on main by m1pos_admissible for SBOT+SURF+WIND+QUAD+DCTA (Sol #4, lane m1b-admit-promote)"]},
+     "TNF-MART-5": {"base_case": "mart_v0", "variant_b_case": "mart_v1", "variant_b_note": "bottom + 0.4 m: rewetting; real 204 x 223 dx 5 m geometry with a SYNTHETIC seabed (hashed canAIry_waves bathymetry not on this host)", "grid": [204, 223], "bnaut": 1,
+                    "serial_timeout_s": 1800, "capsule_timeout_s": 1800,
+                    "roi_fields": ["Hsig", "Tm01", "RTpeak", "TPsmoo", "Dir", "Dspr", "Qb", "Ubot", "PkDir", "Depth", "Urms"],
+                    "roi_fields_unverified": ["Ssurf: DISSURF sets LADDS = 1 (ADDDIS), refused on main by m1pos_admissible for SBOT+SURF+WIND+QUAD+DCTA (Sol #4, lane m1b-admit-promote)"]}
+    }
+   },
+   "runs": [
+    {"profile": "FIX-WD-5", "batch": 64},
+    {"profile": "TNF-MART-5", "batch": 100}
+   ],
+   "predicates": {
+    "pass": true,
+    "profile_and_batch_echoed": true,
+    "parity_compared_min": 1,
+    "parity_mismatches": 0,
+    "required_fields": ["input_sha256", "physics", "fp_profile", "case_it_ms", "peak_vram_bytes", "variants_ok", "cold_finalist_identical"],
+    "cold_finalist_identical": true,
+    "coastal_fallback_counts_as": "INCOMPLETE",
+    "builtin_int_fields": ["batch", "groups", "tiles", "waves", "wave_capacity", "variants_ok", "peak_vram_bytes", "free_vram_bytes", "total_vram_bytes", "vram_cap_bytes", "case_its", "distinct_ac2"],
+    "builtin_num_fields": ["case_it_ms", "cold_s", "warm_s", "update_s", "roi_s"],
+    "builtin_physics": "M1-POS",
+    "builtin_fp_profile": "strict",
+    "builtin_bindings": "input_sha256 / capsule_b_sha256 / serial_ref_sha256 == the kit's inverse_profiles re-hashed at receipt time; tool_sha256 == P4/driver.json sha256 (batch_fp_tool_val, tool_kind val, swg_admit implemented); release_negative.refused true with tool_sha256 == P4/release_driver.json sha256 (batch_fp_tool); host_bytes_source tool | estimate_3ac2; parity mismatches == 0 over the two serial anchors; both cold finalists identical"
+   }
+  },
+  {
+   "id": "P5",
+   "title": "V4-PROD GPU hook (4 frozen layers + 4 mutants) + summary.json bundle <= 20 MB with scratch pruned",
+   "budget_s": 180,
+   "gpu": true,
+   "commands": [
+    {"name": "v4_prod", "timeout_s": 179, "cmd": "$KIT/v4-prod $KIT/v4-manifest.json $OUT/P5/v4.json (legacy kit runner; used only when $KIT/v4-prod exists)"},
+    {"name": "v4_gate", "timeout_s": 900, "cmd": "SWG_GATE_ROOT=$SWG_DATA/cp2/v4-gate/gate scripts/gate_v4_prod.sh --mode gpu --bin build/cuda (default; its CPU chain prewarmed off-slot, runbook §2.4; not wrapped in gpu_run.sh: the gate takes the GPU lock per command itself)"},
+    {"name": "v4_adapt", "timeout_s": 30, "cmd": "python3 -I tests/perf/cp2_score.py v4-gate $OUT/P5/gate_gpu.json $OUT/P5/gate_cpu_chain.json --commit <sha> --exe build/cuda/val_prod/host/swangpu --json $OUT/P5/v4.json"}
+   ],
+   "gate_note": "gate --mode gpu on sm_61: 426 s wall incl. 191.2 s GPU (docs/measurements/V4_PROD_GPU.md, CPU chain resumed); over the 180 s budget it is listed in over_budget, which is not a predicate. The gate exits 1 for every verdict but PASS: that exit is tolerated only with a fresh, strictly valid gate_gpu.json whose verdict is FAIL / INCOMPLETE, and that verdict is then scored.",
+   "predicates": {
+    "pass": true,
+    "layers_complete": 4,
+    "mutants_killed": 4,
+    "subset_counts_as": "INCOMPLETE",
+    "gate_machinery_true": ["g0_gpu_receipts", "g1_cpu_chain_pass", "g2_attestation", "g3_every_gpu_run_attested", "g4_evidence_complete", "g5_hygiene"],
+    "gate_physics": "g6_physics_all_layers true, else FAIL (literal physics, never softened)",
+    "gate_binding": "commit == bundle commit, dirty false, evidence_verdict COMPLETE, gpu_commands >= 1, gpu_exec_wall_s > 0, within_budget, every run attested (libswg == commit, no +dirty), exe == build/cuda/val_prod/host/swangpu, CPU chain PASS c0..c7 with 0 GPU commands, 4/4 mutant families killed",
+    "gate_incomplete_counts_as": "INCOMPLETE",
+    "bundle_max_bytes": 20971520
+   }
+  }
+ ]
+}

@@ -1,0 +1,162 @@
+{
+ "accuracy_log_last": [
+  72.6,
+  99.5
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m3_ext_triad_spb.mat",
+  "m3_ext_triad_spb.tab",
+  "m3_ext_triad_spb.spc"
+ ],
+ "case": "m3_ext_triad_spb",
+ "deck": "INPUT.swn",
+ "deck_origin": {
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ],
+  "path": "tests/m3_ext_phys/mk_fixtures.py",
+  "sha256": "d0a93e6ac8c723985604c5958008ad5f487750e36cbeb14e8d619dba009bd8b9"
+ },
+ "deck_sha256": "a29717ad835fa0e573f068d7b91dc3ff72cb13d7022c769598ebf41d2d4f433b",
+ "effective_options": {
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "ALPHA": 1.0,
+  "ALPHA#2": 0.01,
+  "CDD": 0.5,
+  "CDRAG": 0.00123,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "CSS": 0.5,
+  "CURVAT": 0.005,
+  "DDIR": 10.0,
+  "DEPMIN": 0.05,
+  "DHABS": 0.005,
+  "DIR": 0.0,
+  "DREL": 0.01,
+  "DX": 40.0,
+  "DY": 40.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "EDMLPM": 0.0036,
+  "GAMMA": 0.73,
+  "GRAV": 9.81,
+  "GRWMX": 1e+20,
+  "IBOT": 0,
+  "IBRAG": 0,
+  "ICEWIND": 0.0,
+  "ICMAX": 7,
+  "IICE": 0,
+  "IMUD": 0,
+  "IQCM": 0,
+  "IQUAD": 0,
+  "IREFR": 1,
+  "ISURF": 1,
+  "ITERMX": 10,
+  "ITFRE": 1,
+  "ITRIAD": 2,
+  "ITURBV": 0,
+  "IVEG": 0,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "KAPPA": 0.41,
+  "LEVEL": 0.0,
+  "LIM_PM": 0.13,
+  "MCGRD": 417,
+  "MDC": 36,
+  "MSC": 26,
+  "MTC": 1,
+  "MXC": 26,
+  "MYC": 16,
+  "NPNTS": 99.5,
+  "NSTATC": 0,
+  "PROPSC": 2,
+  "RHO": 1025.0,
+  "RHOA": 1.28,
+  "RHOAW": 0.001249,
+  "RHOW": 1025.0,
+  "TRFAC": 0.9,
+  "UMIN": 1.0,
+  "WSPEED": 0.0,
+  "df/f": 0.1273
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Quadruplets is off",
+  "SPB (Becq-Girard et al, 1999) is employed",
+  "Transfer function based on Madsen and Sorensen (1993)",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "grid": {
+  "mcgrd": 417,
+  "mdc": 36,
+  "msc": 26,
+  "mxc": 26,
+  "myc": 16,
+  "type": "structured"
+ },
+ "inputs": [
+  {
+   "name": "m3_ext_triad_spb.bot",
+   "sha256": "26ded3ab6ae58cd3a8a8613ba9ec23a47b5423683de8a21b55c9e8b0da910072",
+   "src": "tests/cases/m3_ext_triad_spb/m3_ext_triad_spb.bot"
+  }
+ ],
+ "iteration_option_switch": [],
+ "iterations": 10,
+ "kind": "structured",
+ "m3_ext_phys": {
+  "branches_targeted": [
+   "TCOEF ITRF=2",
+   "FAC3WW SPB",
+   "SWFTIM ITRIAD=2"
+  ]
+ },
+ "reference": {
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "host": {
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44",
+   "node": "fedora"
+  },
+  "label": "[M] single run, nice 19, taskset 3,9, shared host (not a benchmark timing)",
+  "outputs": {
+   "m3_ext_triad_spb.mat": "eade4ec5ca65793bdaa16539b3eccd7669d331e8e3afd4e0d433f25f0fc8cf2b",
+   "m3_ext_triad_spb.spc": "b97e30b2f765f6a559460a6f6da039ef5d165cf035ad77b4f1e5a3f5adf59e64",
+   "m3_ext_triad_spb.tab": "fbcecc35e55d34c597ecff0556c9fc0a67a63a1a90808d891731191eb55e85e3",
+   "swg_final.hot": "b5189ec354f54781b6b0021b30078dd31b1ff795c966aeddb1b701055aa6b9d2"
+  },
+  "utc": "2026-12-08T10:16:25Z",
+  "variant": "serial",
+  "wall_s": 1.17
+ },
+ "source": "lane m3-ext-phys-pack synthetic deck (tests/m3_ext_phys/mk_fixtures.py): analytic bathymetry/forcing",
+ "timeout_s": 120,
+ "title": "ITRIAD=2 SPB (Becq-Girard 1999) + ITRF=2 Madsen-Sorensen over submerged shoaling bar",
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ]
+}

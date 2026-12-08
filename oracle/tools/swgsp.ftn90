@@ -1,0 +1,705 @@
+!
+!   SWGSP -- savepoint runtime of the SWAN_GPU instrumented oracle (variants inst, inst0, inst64, audit)
+!
+!   Project file, not part of SWAN.  Added to a COPY of the pristine SWAN 41.51 source by
+!   oracle/patches/0001-swgsp-runtime.patch; the savepoint calls are inserted by 0002-savepoints.patch.
+!
+!   Contract: a savepoint never changes the computation.  Every routine here only READS its arguments
+!   and SWAN module data and writes to its own stream file.  With SWG_SP_FILE unset nothing is opened,
+!   nothing is written and every entry returns after one test.  The proof is the parity gate
+!   (tests/oracle/parity/*.json): inst == serial byte for byte, savepoints off and on.
+!
+!   File format SWGSP v1 (native byte order, stream access).  Sequence of records:
+!     char(4)  'SWGR'
+!     int32    format version (1)
+!     char(32) name (blank padded)
+!     int32    dtype    1 integer  2 real  3 logical  4 character
+!     int32    element size in bytes (4 or 8; 1 for character)
+!     int32    rank (1..3) = number of extents up to the last one that is not 1
+!     int32    n1, n2, n3  (unused dimensions = 1; Fortran order, first index fastest)
+!     int32    key(8) = isolve, it, iter, sweep, ix, iy, rank, class
+!                 isolve  1.. counter of solver entries (SWCOMP / SwanCompUnstruc calls)
+!                 it      time step            iter   iteration (0 before the loop)
+!                 sweep   1..4 (0 outside)     ix,iy  task (structured: IX,IY; mesh: ivert,0), 0 outside
+!                 rank    serial visitation rank of the task inside its sweep (1..), 0 outside
+!                 class   0 file/solve  1 state  2 point phase  3 visitation  4 iteration log  5 options
+!     int64    sequence number of the record (1..)
+!     int64    payload bytes = element size * n1*n2*n3
+!     payload
+!
+!   Selection (environment, read once at the first call):
+!     SWG_SP_FILE        output file; unset/empty = everything disabled, zero records
+!     SWG_SP_SWEEPSTATE  lo:hi | all   iterations whose state is written after EVERY sweep  (default none)
+!     SWG_SP_ITERSTATE   lo:hi | all   iterations whose state is written at iteration end   (default none)
+!     SWG_SP_VISIT       lo:hi | all | none   iterations whose visitation order is written  (default all)
+!     SWG_SP_POINTS      ix,iy;ix,iy;...  tasks with point-phase records (mesh: ivert,0)    (default none)
+!     SWG_SP_EVERY       n[,off]     additionally every task with mod(rank-off,n)==0        (default off)
+!     SWG_SP_PT_ITERS    lo:hi | all   iterations with point-phase records                  (default 1:2)
+!     SWG_SP_PT_SWEEPS   lo:hi | all   sweeps with point-phase records                      (default all)
+!     SWG_SP_SRCPHASE    0 | 1   opt-in sub-source records (unset = OFF; when set it must be exactly the one byte
+!                        '0' or '1' -- anything else, also without SWG_SP_FILE, stops with 97):
+!                        pt.src.<term>.IMATRA/.IMATDA + term scalars inside SOURCE, pt.dspher.CADIN, and
+!                        iter.stpc.in.* (convergence-routine inputs, with SWG_SP_ITERSTATE).  With 0/unset the
+!                        file is byte-identical to the one of the pre-m1b-fixtures runtime (lane m1b-fixtures).
+!
+module SWGSPM
+  implicit none
+  integer, parameter :: MAXSEL = 256
+  integer, parameter :: I8 = selected_int_kind(18)
+  logical :: INITD = .false.
+  logical :: ON    = .false.            ! a savepoint file is open
+  logical :: SEL   = .false.            ! the current task writes point-phase records
+  logical :: INTSK = .false.            ! inside a task
+  logical :: SRCPH = .false.            ! SWG_SP_SRCPHASE=1: sub-source records (lane m1b-fixtures)
+  integer :: LUN = -1
+  integer :: SWLO = 1, SWHI = 0         ! per-sweep state iterations
+  integer :: ITLO = 1, ITHI = 0         ! end-of-iteration state iterations
+  integer :: VILO = 1, VIHI = huge(1)   ! visitation iterations
+  integer :: PTLO = 1, PTHI = 2         ! point-record iterations
+  integer :: PSLO = 1, PSHI = huge(1)   ! point-record sweeps
+  integer :: NSEL = 0, SELIX(MAXSEL) = 0, SELIY(MAXSEL) = 0
+  integer :: EVERY = 0, EVOFF = 0
+  integer :: KEY(8) = 0
+  integer :: NSOLVE = 0
+  integer(kind=I8) :: NREC = 0
+  integer :: NVIS = 0
+  integer, allocatable :: VIS(:,:)
+  real    :: CNV(6) = 0.                ! last convergence record of the iteration
+  logical :: HAVCNV = .false.
+contains
+
+  subroutine SWGINI
+    character(len=1024) :: v
+    integer :: ln, st, ios
+    if ( INITD ) return
+    INITD = .true.
+    ! SWG_SP_SRCPHASE is validated FIRST, with or without a savepoint file (fail closed, lane m1b-fixtures Pass 1
+    ! finding 4): unset (status 1) = OFF; when set, the value must be exactly one byte '0' or '1' -- an empty, padded
+    ! ('1 '), overlong (status -1 = truncated) or any other value stops with 97 before anything is written.
+    call get_environment_variable('SWG_SP_SRCPHASE', v, ln, st)
+    if ( st /= 1 ) then
+       if ( st /= 0 .or. ln /= 1 ) then
+          write (0,*) 'SWGSP: SWG_SP_SRCPHASE must be exactly 0 or 1 (status ', st, ', length ', ln, ')'
+          stop 97
+       endif
+       if ( v(1:1) == '1' ) then
+          SRCPH = .true.
+       elseif ( v(1:1) /= '0' ) then
+          write (0,*) 'SWGSP: SWG_SP_SRCPHASE must be exactly 0 or 1: ', v(1:1)
+          stop 97
+       endif
+    endif
+    call get_environment_variable('SWG_SP_FILE', v, ln, st)
+    if ( st /= 0 .or. ln <= 0 ) return
+    open (newunit=LUN, file=v(1:ln), access='stream', form='unformatted', status='replace', iostat=ios)
+    if ( ios /= 0 ) then
+       write (0,*) 'SWGSP: cannot open ', v(1:ln)
+       stop 97
+    endif
+    ON = .true.
+    call rng('SWG_SP_SWEEPSTATE', SWLO, SWHI)
+    call rng('SWG_SP_ITERSTATE' , ITLO, ITHI)
+    call rng('SWG_SP_VISIT'     , VILO, VIHI)
+    call rng('SWG_SP_PT_ITERS'  , PTLO, PTHI)
+    call rng('SWG_SP_PT_SWEEPS' , PSLO, PSHI)
+    call get_environment_variable('SWG_SP_EVERY', v, ln, st)
+    if ( st == 0 .and. ln > 0 ) then
+       read (v(1:ln), *, iostat=ios) EVERY, EVOFF
+       if ( ios /= 0 ) then
+          EVOFF = 0
+          read (v(1:ln), *, iostat=ios) EVERY
+          if ( ios /= 0 ) EVERY = 0
+       endif
+    endif
+    call get_environment_variable('SWG_SP_POINTS', v, ln, st)
+    if ( st == 0 .and. ln > 0 ) call pts(v(1:ln))
+    KEY = 0
+    call hdr('file.header', 1, 4, 1, 4, 1, 1, 0)
+    write (LUN) int(1,4), int(storage_size(1.)/8,4), int(storage_size(1)/8,4), int(storage_size(.true.)/8,4)
+  end subroutine SWGINI
+
+  subroutine rng ( name, lo, hi )
+    character(len=*), intent(in) :: name
+    integer, intent(inout) :: lo, hi
+    character(len=64) :: v
+    integer :: ln, st, ic, ios
+    call get_environment_variable(name, v, ln, st)
+    if ( st /= 0 .or. ln <= 0 ) return
+    if ( v(1:ln) == 'all' ) then
+       lo = 1
+       hi = huge(1)
+    elseif ( v(1:ln) == 'none' ) then
+       lo = 1
+       hi = 0
+    else
+       ic = index(v(1:ln), ':')
+       if ( ic > 1 .and. ic < ln ) then
+          read (v(1:ic-1), *, iostat=ios) lo
+          if ( ios == 0 ) read (v(ic+1:ln), *, iostat=ios) hi
+       else
+          read (v(1:ln), *, iostat=ios) lo
+          hi = lo
+       endif
+       if ( ios /= 0 ) then
+          write (0,*) 'SWGSP: bad range in ', name, ': ', v(1:ln)
+          stop 97
+       endif
+    endif
+  end subroutine rng
+
+  subroutine pts ( v )
+    character(len=*), intent(in) :: v
+    integer :: i0, i1, ios, n
+    n  = len(v)
+    i0 = 1
+    do while ( i0 <= n )
+       i1 = index(v(i0:n), ';')
+       if ( i1 == 0 ) then
+          i1 = n + 1
+       else
+          i1 = i0 + i1 - 1
+       endif
+       if ( i1 > i0 ) then
+          if ( NSEL >= MAXSEL ) then
+             write (0,*) 'SWGSP: too many points in SWG_SP_POINTS'
+             stop 97
+          endif
+          NSEL = NSEL + 1
+          read (v(i0:i1-1), *, iostat=ios) SELIX(NSEL), SELIY(NSEL)
+          if ( ios /= 0 ) then
+             write (0,*) 'SWGSP: bad point in SWG_SP_POINTS: ', v(i0:i1-1)
+             stop 97
+          endif
+       endif
+       i0 = i1 + 1
+    enddo
+  end subroutine pts
+
+  subroutine hdr ( name, dtype, elsz, rnk, n1, n2, n3, cls )
+    character(len=*), intent(in) :: name
+    integer, intent(in) :: dtype, elsz, rnk, n1, n2, n3, cls
+    character(len=32) :: nm
+    integer(kind=4) :: k(8)
+    nm   = name
+    NREC = NREC + 1
+    k    = int(KEY,4)
+    k(8) = int(cls,4)
+    write (LUN) 'SWGR', int(1,4), nm, int(dtype,4), int(elsz,4), int(rnk,4), &
+                int(n1,4), int(n2,4), int(n3,4), k, NREC,                     &
+                int(elsz,I8)*int(n1,I8)*int(n2,I8)*int(n3,I8)
+  end subroutine hdr
+
+  subroutine wr ( name, a, n1, n2, n3, cls )         ! real
+    character(len=*), intent(in) :: name
+    integer, intent(in) :: n1, n2, n3, cls
+    real, intent(in) :: a(*)
+    call hdr(name, 2, storage_size(a(1))/8, rk(n2,n3), n1, n2, n3, cls)
+    write (LUN) a(1:n1*n2*n3)
+  end subroutine wr
+
+  subroutine wi ( name, a, n1, n2, n3, cls )         ! integer
+    character(len=*), intent(in) :: name
+    integer, intent(in) :: n1, n2, n3, cls
+    integer, intent(in) :: a(*)
+    call hdr(name, 1, storage_size(a(1))/8, rk(n2,n3), n1, n2, n3, cls)
+    write (LUN) a(1:n1*n2*n3)
+  end subroutine wi
+
+  subroutine wl ( name, a, n1, n2, n3, cls )         ! logical
+    character(len=*), intent(in) :: name
+    integer, intent(in) :: n1, n2, n3, cls
+    logical, intent(in) :: a(*)
+    call hdr(name, 3, storage_size(a(1))/8, rk(n2,n3), n1, n2, n3, cls)
+    write (LUN) a(1:n1*n2*n3)
+  end subroutine wl
+
+  subroutine wd ( name, a, n1, n2, n3, cls )         ! double precision
+    character(len=*), intent(in) :: name
+    integer, intent(in) :: n1, n2, n3, cls
+    double precision, intent(in) :: a(*)
+    call hdr(name, 2, storage_size(a(1))/8, rk(n2,n3), n1, n2, n3, cls)
+    write (LUN) a(1:n1*n2*n3)
+  end subroutine wd
+
+  subroutine wc ( name, s, cls )                     ! character
+    character(len=*), intent(in) :: name, s
+    integer, intent(in) :: cls
+    call hdr(name, 4, 1, 1, len(s), 1, 1, cls)
+    write (LUN) s
+  end subroutine wc
+
+  integer function rk ( n2, n3 )
+    ! rank of a record: number of extents up to the last one that is not 1
+    integer, intent(in) :: n2, n3
+    rk = 1
+    if ( n2 /= 1 ) rk = 2
+    if ( n3 /= 1 ) rk = 3
+  end function rk
+
+  logical function inr ( i, lo, hi )
+    integer, intent(in) :: i, lo, hi
+    inr = ( i >= lo .and. i <= hi )
+  end function inr
+
+  subroutine common_solve ( SPCSIG, SPCDIR )
+    ! dimensions, column maps and option names: everything a reader needs to interpret the records
+    use SWCOMM1
+    use SWCOMM2
+    use SWCOMM3
+    use SWCOMM4
+    use OCPCOMM4
+    real, intent(in) :: SPCSIG(*), SPCDIR(*)
+    integer :: ia(96), n
+    integer :: i1d
+    i1d = 0
+    if ( ONED ) i1d = 1
+    ia(1:22) = (/ OPTG, MXC, MYC, MCGRD, MDC, MSC, MCMVAR, MSWMATR, MLSWMAT, MICMAX, NSTATC, NSTATM, &
+                  ICOND, KSPHER, KREPTX, i1d, PROPSC, NUMOBS, MXITST, MXITNS, MNUMS, MTC /)
+    call wc('solve.dims.names', 'OPTG,MXC,MYC,MCGRD,MDC,MSC,MCMVAR,MSWMATR,MLSWMAT,MICMAX,NSTATC,NSTATM,'// &
+            'ICOND,KSPHER,KREPTX,ONED,PROPSC,NUMOBS,MXITST,MXITNS,MNUMS,MTC', 0)
+    call wi('solve.dims', ia, 22, 1, 1, 0)
+    n = 85
+    ia(1:n) = (/ JDP1, JDP2, JDP3, JVX1, JVX2, JVX3, JVY1, JVY2, JVY3, JWX2, JWX3, JWY2, JWY3,          &
+                 JWLV1, JWLV2, JWLV3, JFRC2, JFRC3, JUBOT, JUSTAR, JZEL, JTAUW, JCDRAG, JHS, JHSIBC,    &
+                 JQB, JSETUP, JDPSAV, JSTP, JDHS, JDTM, JURSEL, JBIPH, JBOTLV, JGAMMA, JPBOT,           &
+                 JDISS, JLEAK, JDSXB, JDSXS, JDSXW, JDSXM, JDSXV, JDSXT, JDSXL, JDSXI,                  &
+                 JGENR, JGSXW, JREDS, JRSXQ, JRSXT, JRSXB, JRSXC, JTRAN, JTSXG, JTSXT, JTSXS, JRADS,    &
+                 JASTD2, JASTD3, JNPLA2, JNPLA3, JTURB2, JTURB3, JMUDL1, JMUDL2, JMUDL3,                &
+                 JAICE2, JAICE3, JHICE2, JHICE3, JHSS2, JHSS3, JTSS2, JTSS3, JDSS2, JDSS3,              &
+                 0, 0, 0, 0, 0, 0, 0, 0 /)
+    n = 77
+    call wc('solve.compda.names', 'JDP1,JDP2,JDP3,JVX1,JVX2,JVX3,JVY1,JVY2,JVY3,JWX2,JWX3,JWY2,JWY3,'// &
+            'JWLV1,JWLV2,JWLV3,JFRC2,JFRC3,JUBOT,JUSTAR,JZEL,JTAUW,JCDRAG,JHS,JHSIBC,'//               &
+            'JQB,JSETUP,JDPSAV,JSTP,JDHS,JDTM,JURSEL,JBIPH,JBOTLV,JGAMMA,JPBOT,'//                     &
+            'JDISS,JLEAK,JDSXB,JDSXS,JDSXW,JDSXM,JDSXV,JDSXT,JDSXL,JDSXI,'//                           &
+            'JGENR,JGSXW,JREDS,JRSXQ,JRSXT,JRSXB,JRSXC,JTRAN,JTSXG,JTSXT,JTSXS,JRADS,'//               &
+            'JASTD2,JASTD3,JNPLA2,JNPLA3,JTURB2,JTURB3,JMUDL1,JMUDL2,JMUDL3,'//                        &
+            'JAICE2,JAICE3,JHICE2,JHICE3,JHSS2,JHSS3,JTSS2,JTSS3,JDSS2,JDSS3', 0)
+    call wi('solve.compda.cols', ia, n, 1, 1, 0)
+    ia(1:16) = (/ JMATD, JMATR, JMATL, JMATU, JMAT5, JMAT6, JDIS0, JDIS1, JGEN0, JGEN1, JRED0, JRED1, &
+                  JTRA0, JTRA1, JLEK1, JAOLD /)
+    call wc('solve.swmatr.names', 'JMATD,JMATR,JMATL,JMATU,JMAT5,JMAT6,JDIS0,JDIS1,JGEN0,JGEN1,'// &
+            'JRED0,JRED1,JTRA0,JTRA1,JLEK1,JAOLD', 0)
+    call wi('solve.swmatr.cols', ia, 16, 1, 1, 0)
+    ia(1:2) = (/ JABIN, JABLK /)
+    call wc('solve.lswmat.names', 'JABIN,JABLK', 0)
+    call wi('solve.lswmat.cols', ia, 2, 1, 1, 0)
+    call wc('iter.opt.names', 'IWIND,IWCAP,IQUAD,ITRIAD,IBOT,ISURF,IVEG,ITURBV,IMUD,IBRAG,IICE,IGEN,'// &
+            'IQCM,IDIFFR,IREFR,ITFRE,ICUR,PROPSC,IBIPH,LSETUP,BRESCL,DYNDEP,ACUPDA,LADDS,ITEST', 0)
+    call wr('solve.SPCSIG', SPCSIG, MSC, 1, 1, 0)
+    call wr('solve.SPCDIR', SPCDIR, MDC, 6, 1, 0)
+    call wr('solve.scalars', (/ DEPMIN, DDIR, FRINTF, DX, DY, GRAV, PI /), 7, 1, 1, 0)
+    call wc('solve.scalars.names', 'DEPMIN,DDIR,FRINTF,DX,DY,GRAV,PI', 0)
+  end subroutine common_solve
+
+  subroutine itopt ( ITER )
+    use SWCOMM1
+    use SWCOMM2
+    use SWCOMM3
+    use SWCOMM4
+    use OCPCOMM4
+    integer, intent(in) :: ITER
+    integer :: ia(25)
+    ia = 0
+    ia(1:20) = (/ IWIND, IWCAP, IQUAD, ITRIAD, IBOT, ISURF, IVEG, ITURBV, IMUD, IBRAG, IICE, IGEN, &
+                  IQCM, IDIFFR, IREFR, ITFRE, ICUR, PROPSC, IBIPH, LSETUP /)
+    if ( BRESCL ) ia(21) = 1
+    if ( DYNDEP ) ia(22) = 1
+    if ( ACUPDA ) ia(23) = 1
+    if ( LADDS  ) ia(24) = 1
+    ia(25) = ITEST
+    call wi('iter.opt', ia, 25, 1, 1, 5)
+    call wr('iter.pnums', PNUMS, MNUMS, 1, 1, 5)
+  end subroutine itopt
+
+  subroutine flushvis
+    if ( NVIS > 0 .and. inr(KEY(3), VILO, VIHI) ) then
+       call hdr('visit', 1, storage_size(1)/8, 2, 2, NVIS, 1, 3)
+       write (LUN) VIS(1:2,1:NVIS)
+    endif
+    NVIS = 0
+  end subroutine flushvis
+
+end module SWGSPM
+!
+!   ---- entry points called from the patched SWAN source (external, implicit interface) ----
+!
+subroutine SWGSLV ( IT, KGRPNT, SPCSIG, SPCDIR, XCGRID, YCGRID, AC2, COMPDA )
+  ! structured solver entry (SWCOMP, before the iteration loop)
+  use SWGSPM
+  use SWCOMM3
+  implicit none
+  integer, intent(in) :: IT, KGRPNT(*)
+  real, intent(in)    :: SPCSIG(*), SPCDIR(*), XCGRID(*), YCGRID(*), AC2(*), COMPDA(*)
+  call SWGINI
+  NSOLVE = NSOLVE + 1
+  KEY    = 0
+  KEY(1) = NSOLVE
+  KEY(2) = IT
+  call SWGAUS(NSOLVE, IT)
+  call SWGAUR('AC2'   , AC2   , storage_size(AC2(1))/8   , MDC*MSC, MCGRD , 1)
+  call SWGAUR('COMPDA', COMPDA, storage_size(COMPDA(1))/8, 1      , MCGRD , MCMVAR)
+  call SWGAUR('KGRPNT', KGRPNT, storage_size(KGRPNT(1))/8, 1      , MXC   , MYC)
+  if ( .not.ON ) return
+  call common_solve(SPCSIG, SPCDIR)
+  call wi('solve.KGRPNT', KGRPNT, MXC, MYC, 1, 0)
+  call wr('solve.XCGRID', XCGRID, MXC, MYC, 1, 0)
+  call wr('solve.YCGRID', YCGRID, MXC, MYC, 1, 0)
+  if ( allocated(VIS) ) deallocate(VIS)
+  allocate(VIS(2,MXC*MYC+1))
+  NVIS = 0
+end subroutine SWGSLV
+
+subroutine SWGSLU ( IT, SPCSIG, SPCDIR, AC2, COMPDA )
+  ! unstructured solver entry (SwanCompUnstruc, before the iteration loop)
+  use SWGSPM
+  use SWCOMM3
+  use SwanGriddata
+  use SwanCompdata
+  implicit none
+  integer, intent(in) :: IT
+  real, intent(in)    :: SPCSIG(*), SPCDIR(*), AC2(*), COMPDA(*)
+  integer :: ns, mf
+  call SWGINI
+  NSOLVE = NSOLVE + 1
+  KEY    = 0
+  KEY(1) = NSOLVE
+  KEY(2) = IT
+  call SWGAUS(NSOLVE, IT)
+  call SWGAUR('AC2'   , AC2   , storage_size(AC2(1))/8   , MDC*MSC, nverts, 1)
+  call SWGAUR('COMPDA', COMPDA, storage_size(COMPDA(1))/8, 1      , nverts, MCMVAR)
+  if ( .not.ON ) return
+  call common_solve(SPCSIG, SPCDIR)
+  ns = size(nfront)
+  mf = size(fptr,1)
+  call wi('unstr.dims'  , (/ nverts, ncells, ns, mf /), 4, 1, 1, 0)
+  call wi('unstr.nfront', nfront, ns, 1, 1, 0)
+  call wi('unstr.fptr'  , fptr  , mf, ns, 1, 0)
+  call wi('unstr.flist' , flist , nverts, ns, 1, 0)
+  if ( allocated(vlist) ) call wi('unstr.vlist', vlist, size(vlist,1), size(vlist,2), 1, 0)
+  if ( allocated(VIS) ) deallocate(VIS)
+  allocate(VIS(2,nverts+1))
+  NVIS = 0
+end subroutine SWGSLU
+
+subroutine SWGITB ( ITER )
+  ! iteration begin, after the first-guess (PRECOR) option switch
+  use SWGSPM
+  implicit none
+  integer, intent(in) :: ITER
+  KEY(3)   = ITER
+  KEY(4:7) = 0
+  HAVCNV   = .false.
+  call SWGAUI(ITER)
+  if ( .not.ON ) return
+  call itopt(ITER)
+end subroutine SWGITB
+
+subroutine SWGSWB ( SWPDIR )
+  ! sweep begin
+  use SWGSPM
+  implicit none
+  integer, intent(in) :: SWPDIR
+  KEY(4)   = SWPDIR
+  KEY(5:7) = 0
+  NVIS     = 0
+  call SWGAUW(SWPDIR)
+end subroutine SWGSWB
+
+subroutine SWGTKB ( IX, IY )
+  ! task begin: next serial rank; decides whether this task writes point-phase records
+  use SWGSPM
+  implicit none
+  integer, intent(in) :: IX, IY
+  integer :: i
+  KEY(5) = IX
+  KEY(6) = IY
+  KEY(7) = KEY(7) + 1
+  INTSK  = .true.
+  call SWGAUB(IX, IY, KEY(7))
+  if ( .not.ON ) return
+  NVIS = NVIS + 1
+  if ( NVIS <= size(VIS,2) ) then
+     VIS(1,NVIS) = IX
+     VIS(2,NVIS) = IY
+  else
+     write (0,*) 'SWGSP: visitation buffer overflow'
+     stop 97
+  endif
+  SEL = .false.
+  if ( inr(KEY(3), PTLO, PTHI) .and. inr(KEY(4), PSLO, PSHI) ) then
+     do i = 1, NSEL
+        if ( SELIX(i) == IX .and. SELIY(i) == IY ) SEL = .true.
+     enddo
+     if ( EVERY > 0 ) then
+        if ( mod(KEY(7)-EVOFF, EVERY) == 0 ) SEL = .true.
+     endif
+  endif
+end subroutine SWGTKB
+
+subroutine SWGTKE
+  ! task end
+  use SWGSPM
+  implicit none
+  call SWGAUE
+  SEL    = .false.
+  INTSK  = .false.
+  KEY(5) = 0
+  KEY(6) = 0
+end subroutine SWGTKE
+
+subroutine SWGSWE ( AC2, COMPDA, NP )
+  ! sweep end: visitation order of the sweep and, if selected, the full state
+  use SWGSPM
+  use SWCOMM3
+  implicit none
+  integer, intent(in) :: NP
+  real, intent(in)    :: AC2(*), COMPDA(*)
+  integer :: krank
+  if ( .not.ON ) return
+  krank    = KEY(7)
+  KEY(5:7) = 0
+  call flushvis
+  call wi('sweep.ntask', (/ krank /), 1, 1, 1, 3)
+  if ( inr(KEY(3), SWLO, SWHI) ) then
+     call wr('sweep.AC2'   , AC2   , MDC, MSC, NP    , 1)
+     call wr('sweep.COMPDA', COMPDA, NP , MCMVAR, 1  , 1)
+  endif
+end subroutine SWGSWE
+
+subroutine SWGCNV ( KIND, RNUM, RDEN, ACCUR )
+  ! convergence record, called inside the convergence routine with its numerator and denominator
+  !   KIND 1 SWSTPC  2 SACCUR  3 SwanConvStopc  4 SwanConvAccur
+  use SWGSPM
+  use SWCOMM3
+  implicit none
+  integer, intent(in) :: KIND
+  real, intent(in)    :: RNUM, RDEN, ACCUR
+  if ( .not.ON ) return
+  CNV(1) = real(KIND)
+  CNV(2) = RNUM
+  CNV(3) = RDEN
+  CNV(4) = 0.
+  if ( RDEN /= 0. ) then
+     if ( KIND == 2 ) then
+        CNV(4) = RNUM * 100. / RDEN
+     else
+        CNV(4) = RNUM * 10000. / RDEN
+     endif
+  endif
+  CNV(5) = ACCUR
+  CNV(6) = PNUMS(4)
+  HAVCNV = .true.
+end subroutine SWGCNV
+
+subroutine SWGITE ( AC2, COMPDA, NP, ACCUR, INOCNV )
+  ! iteration end, after the convergence check and all between-sweep operators
+  use SWGSPM
+  use SWCOMM3
+  implicit none
+  integer, intent(in) :: NP, INOCNV
+  real, intent(in)    :: AC2(*), COMPDA(*), ACCUR
+  if ( .not.ON ) return
+  KEY(4:7) = 0
+  call wr('iter.log', (/ real(KEY(3)), ACCUR, PNUMS(4), PNUMS(21), real(INOCNV) /), 5, 1, 1, 4)
+  if ( HAVCNV ) call wr('iter.conv', CNV, 6, 1, 1, 4)
+  if ( inr(KEY(3), ITLO, ITHI) ) then
+     call wr('iter.AC2'   , AC2   , MDC, MSC, NP    , 1)
+     call wr('iter.COMPDA', COMPDA, NP , MCMVAR, 1  , 1)
+  endif
+  flush (LUN)
+end subroutine SWGITE
+
+subroutine SWGITH ( NAME, A, N )
+  ! extra end-of-iteration state vector (convergence history), written with the iteration state
+  use SWGSPM
+  implicit none
+  character(len=*), intent(in) :: NAME
+  integer, intent(in) :: N
+  real, intent(in)    :: A(*)
+  if ( .not.ON ) return
+  if ( inr(KEY(3), ITLO, ITHI) ) call wr(NAME, A, N, 1, 1, 1)
+end subroutine SWGITH
+
+subroutine SWGENT ( AC2, AC1, COMPDA, NP )
+  ! entry versions of everything a structured point task reads from other tasks:
+  ! stencil indices, the spectra and the COMPDA rows at the stencil points (design 7: point replay)
+  use SWGSPM
+  use SWCOMM3
+  use SWCOMM4
+  implicit none
+  integer, intent(in) :: NP
+  real, intent(in)    :: AC2(MDC*MSC,*), AC1(MDC*MSC,*), COMPDA(NP,*)
+  integer :: nic, ic, j, ia(3*MICMAX+4)
+  if ( .not.SEL ) return
+  nic = 1
+  if ( KCGRD(1) > 1 ) then
+     nic = 5
+     if ( PROPSC == 2 ) nic = 7
+     if ( PROPSC == 3 ) nic = 13
+  endif
+  ia = 0
+  ia(1) = ICMAX
+  ia(2) = PROPSL
+  ia(3) = nic
+  ia(4) = PROPSC
+  do ic = 1, nic
+     ia(4+ic)          = KCGRD(ic)
+     ia(4+MICMAX+ic)   = IXCGRD(ic)
+     ia(4+2*MICMAX+ic) = IYCGRD(ic)
+  enddo
+  call wi('pt.entry.stencil', ia, 3*MICMAX+4, 1, 1, 2)
+  call hdr('pt.entry.AC2', 2, storage_size(AC2(1,1))/8, 3, MDC, MSC, nic, 2)
+  write (LUN) ( AC2(1:MDC*MSC,KCGRD(ic)), ic = 1, nic )
+  call hdr('pt.entry.COMPDA', 2, storage_size(COMPDA(1,1))/8, 2, MCMVAR, nic, 1, 2)
+  write (LUN) ( ( COMPDA(KCGRD(ic),j), j = 1, MCMVAR ), ic = 1, nic )
+  if ( ( NSTATM == 1 .and. MXITNS > 1 ) .or. PROPSC == 3 ) then
+     call hdr('pt.entry.AC1', 2, storage_size(AC1(1,1))/8, 3, MDC, MSC, nic, 2)
+     write (LUN) ( AC1(1:MDC*MSC,KCGRD(ic)), ic = 1, nic )
+  endif
+end subroutine SWGENT
+
+subroutine SWGPTX ( NAME, AC2, COMPDA, NP )
+  ! point-phase record of the target point: its spectrum and COMPDA row
+  use SWGSPM
+  use SWCOMM3
+  implicit none
+  character(len=*), intent(in) :: NAME
+  integer, intent(in) :: NP
+  real, intent(in)    :: AC2(MDC*MSC,*), COMPDA(NP,*)
+  integer :: j
+  if ( .not.SEL ) return
+  call hdr(NAME//'.AC2', 2, storage_size(AC2(1,1))/8, 2, MDC, MSC, 1, 2)
+  write (LUN) AC2(1:MDC*MSC,KCGRD(1))
+  call hdr(NAME//'.COMPDA', 2, storage_size(COMPDA(1,1))/8, 1, MCMVAR, 1, 1, 2)
+  write (LUN) ( COMPDA(KCGRD(1),j), j = 1, MCMVAR )
+end subroutine SWGPTX
+
+subroutine SWGSPR ( NAME, A, N1, N2, N3 )
+  use SWGSPM
+  implicit none
+  character(len=*), intent(in) :: NAME
+  integer, intent(in) :: N1, N2, N3
+  real, intent(in)    :: A(*)
+  if ( .not.SEL ) return
+  call wr(NAME, A, N1, N2, N3, 2)
+end subroutine SWGSPR
+
+subroutine SWGSPI ( NAME, A, N1, N2, N3 )
+  use SWGSPM
+  implicit none
+  character(len=*), intent(in) :: NAME
+  integer, intent(in) :: N1, N2, N3
+  integer, intent(in) :: A(*)
+  if ( .not.SEL ) return
+  call wi(NAME, A, N1, N2, N3, 2)
+end subroutine SWGSPI
+
+subroutine SWGSPL ( NAME, A, N1, N2, N3 )
+  use SWGSPM
+  implicit none
+  character(len=*), intent(in) :: NAME
+  integer, intent(in) :: N1, N2, N3
+  logical, intent(in) :: A(*)
+  if ( .not.SEL ) return
+  call wl(NAME, A, N1, N2, N3, 2)
+end subroutine SWGSPL
+
+subroutine SWGSPD ( NAME, A, N1, N2, N3 )
+  use SWGSPM
+  implicit none
+  character(len=*), intent(in) :: NAME
+  integer, intent(in) :: N1, N2, N3
+  double precision, intent(in) :: A(*)
+  if ( .not.SEL ) return
+  call wd(NAME, A, N1, N2, N3, 2)
+end subroutine SWGSPD
+
+subroutine SWGSRC ( PH, IMATRA, IMATDA )
+  ! opt-in sub-source record (SWG_SP_SRCPHASE=1): cumulative IMATRA / IMATDA of SOURCE after one source-term stage
+  use SWGSPM
+  use SWCOMM3
+  implicit none
+  character(len=*), intent(in) :: PH
+  real, intent(in) :: IMATRA(*), IMATDA(*)
+  if ( .not.SEL .or. .not.SRCPH ) return
+  call wr('pt.src.'//PH//'.IMATRA', IMATRA, MDC, MSC, 1, 2)
+  call wr('pt.src.'//PH//'.IMATDA', IMATDA, MDC, MSC, 1, 2)
+end subroutine SWGSRC
+
+subroutine SWGSRR ( NAME, A, N1, N2, N3 )
+  ! opt-in sub-source real record of the selected task (SWG_SP_SRCPHASE=1)
+  use SWGSPM
+  implicit none
+  character(len=*), intent(in) :: NAME
+  integer, intent(in) :: N1, N2, N3
+  real, intent(in)    :: A(*)
+  if ( .not.SEL .or. .not.SRCPH ) return
+  call wr(NAME, A, N1, N2, N3, 2)
+end subroutine SWGSRR
+
+subroutine SWGMWC ( NAME, ETOT )
+  ! opt-in: the M_WCAP module moments (swmod2.ftn:89-99, REAL, SAVE, never initialised) as the whitecapping routine of
+  ! the selected task saw them.  Canonical order: ACTOT EDRKTOT EKTOT ETOT1 ETOT2 ETOT4 KM_WAM KM01 SIGM_WAM SIGM_10
+  ! SIGM01.  Only moments whose definition holds for THIS task are serialised (lane m1b-fixtures Pass 1 finding 5):
+  !   KM_WAM KM01 SIGM01 SIGM_10      assigned at every SINTGRL entry (swancom1.ftn:5785-5789), maybe overwritten later
+  !   ACTOT EDRKTOT EKTOT ETOT1 ETOT2 ETOT4   assigned by SINTGRL only when ETOT > 0 (5831-5875)
+  !   SIGM_WAM                        additionally only when EDRKTOT > 0 (5883-5886)
+  ! ETOT is SOURCE's ETOT = the value SINTGRL tested (no assignment between SINTGRL 3477 and SOURCE 3548).  Otherwise the
+  ! module word holds another task's value (quirk Q2) or never-assigned storage: it is not read here at all.
+  ! Records: NAME//'DEF' = integer applicability flags (11, canonical order, 1 = defined) and NAME = the defined values
+  ! only, packed in canonical order (length = number of flags set).
+  use SWGSPM
+  use M_WCAP, only: ACTOT, EDRKTOT, EKTOT, ETOT1, ETOT2, ETOT4, KM_WAM, KM01, SIGM_WAM, SIGM_10, SIGM01
+  implicit none
+  character(len=*), intent(in) :: NAME
+  real, intent(in) :: ETOT
+  integer :: DEF(11), N
+  real    :: VAL(11)
+  if ( .not.SEL .or. .not.SRCPH ) return
+  DEF = 0
+  VAL = 0.
+  N   = 0
+  if ( ETOT > 0. ) then
+     DEF(1:6) = 1
+     VAL(1:6) = (/ ACTOT, EDRKTOT, EKTOT, ETOT1, ETOT2, ETOT4 /)
+     N = 6
+  endif
+  DEF(7:8) = 1
+  VAL(N+1:N+2) = (/ KM_WAM, KM01 /)
+  N = N + 2
+  if ( ETOT > 0. ) then
+     if ( EDRKTOT > 0. ) then
+        DEF(9) = 1
+        N = N + 1
+        VAL(N) = SIGM_WAM
+     endif
+  endif
+  DEF(10:11) = 1
+  VAL(N+1:N+2) = (/ SIGM_10, SIGM01 /)
+  N = N + 2
+  call wi(NAME//'DEF', DEF, 11, 1, 1, 2)
+  call wr(NAME, VAL, N, 1, 1, 2)
+end subroutine SWGMWC
+
+subroutine SWGSTP ( NAME, A, N )
+  ! opt-in: input arrays of the convergence routine (SACCUR / SWSTPC) of an iteration selected by SWG_SP_ITERSTATE
+  use SWGSPM
+  implicit none
+  character(len=*), intent(in) :: NAME
+  integer, intent(in) :: N
+  real, intent(in)    :: A(*)
+  if ( .not.ON .or. .not.SRCPH ) return
+  if ( inr(KEY(3), ITLO, ITHI) ) call wr(NAME, A, N, 1, 1, 1)
+end subroutine SWGSTP
+
+subroutine SWGEND
+  ! solver exit: close the visitation of the solve
+  use SWGSPM
+  implicit none
+  call SWGAUX
+  if ( .not.ON ) return
+  KEY(3:7) = 0
+  call wi('solve.end', (/ NSOLVE /), 1, 1, 1, 0)
+  flush (LUN)
+end subroutine SWGEND

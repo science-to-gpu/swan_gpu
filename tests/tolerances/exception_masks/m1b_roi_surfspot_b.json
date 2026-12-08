@@ -1,0 +1,132 @@
+{
+ "schema": "swg-exception-masks-1",
+ "case": "m1b_roi_surfspot_b",
+ "sentinel": "0x7F800001",
+ "source": "SWAN 41.51 swanout2.ftn:2909 (NANVAL = 255*2**23+1), 3027-3032 (written where the value equals the exception value)",
+ "oracle": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f"
+ },
+ "fields": {
+  "m1b_roi_surfspot_b.mat.Depth": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.Hsig": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.Tm01": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.RTpeak": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.TPsmoo": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.Dir": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.Dspr": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.Qb": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.Ssurf": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.Ubot": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.Sfric": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.Swcap": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.Swind": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.Snl4": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  },
+  "m1b_roi_surfspot_b.mat.Snl3": {
+   "shape": [
+    41,
+    61
+   ],
+   "n_fill": 306,
+   "sha256": "9a15d9511d04665257176917ecf34aa33199a8f57a2c0b25addc172d912a5587"
+  }
+ }
+}

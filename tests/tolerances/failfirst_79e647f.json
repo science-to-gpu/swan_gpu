@@ -1,0 +1,265 @@
+{
+ "what": "fail-first evidence: the same mutant inputs judged by the comparator of the old commit and by the fixed one (tests/tolerances/failfirst.py; review dev-record)",
+ "old_commit": "79e647f",
+ "old_comparator": {
+  "version": "swgcmp-2.0",
+  "sha256": "047cbf02714ee36df36a1e4092a31a915b7432849e32662cae5d701e7d3a84fd"
+ },
+ "new_comparator": {
+  "version": "swgcmp-2.0",
+  "sha256": "a3db15c2777136f8ef25edef41103f0985bbf0cdcd3b022a2957f82910501f19"
+ },
+ "n_mutants": 20,
+ "n_false_pass_at_old_commit": 20,
+ "n_killed_now": 20,
+ "not_fail_first": [],
+ "results": [
+  {
+   "id": "1a",
+   "finding": 1,
+   "mutant": "positive JDHS update 1.9073486e-06 m at one vertex zeroed (mesh path)",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "iter.COMPDA.JDHS[iter=2]: update-inconsistent"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "1b",
+   "finding": 1,
+   "mutant": "positive JDTM update 1.4305115e-06 s at one vertex zeroed (mesh path)",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "iter.COMPDA.JDTM[iter=2]: update-inconsistent"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "2a",
+   "finding": 2,
+   "mutant": "candidate table: Hsig 3.19313 printed as 0.E+01",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "s.tab.Hsig: print-format"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "2b",
+   "finding": 2,
+   "mutant": "candidate table: Dir 9.907 printed as 4E+02",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "s.tab.Dir: print-format"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "3a",
+   "finding": 3,
+   "mutant": "candidate spectrum moved ISIGM and IDIRM, delivered PkDir / RTpeak / TPsmoo stale",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "t.mat.PkDir: peak-witness-inconsistent,peak-index",
+    "t.mat.RTpeak: peak-witness-inconsistent,peak-index",
+    "t.mat.TPsmoo: peak-witness-inconsistent,peak-index"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "3b",
+   "finding": 3,
+   "mutant": "candidate spectrum elects the last bin, a finite TPS is delivered",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "t.mat.TPsmoo: peak-witness-inconsistent,peak-index",
+    "hot.AC2: rel,calm,m0_rel,action_rel,point_energy_l1_rel_max"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "4a",
+   "finding": 4,
+   "mutant": "one-ulp JHS change between savepoints of the diagnostic class under --case haringvliet01",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "effective options: the option record of the reference savepoints disagrees with the bound options: dir_grid = 'sector' (bound: 'circle'), scat = 2 (bound: 0), current = True (bound: False), breaking = False (bound: True)",
+    "effective options: the option record of the candidate savepoints disagrees with the bound options: dir_grid = 'sector' (bound: 'circle'), scat = 2 (bound: 0), current = True (bound: False), breaking = False (bound: True)"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "4b",
+   "finding": 4,
+   "mutant": "deck command `QC 2`: IQCM of the effective options",
+   "old_judge": 0,
+   "old_was_false_pass": true,
+   "new_judge": 2,
+   "new_reasons": [],
+   "killed_now": true
+  },
+  {
+   "id": "4c",
+   "finding": 4,
+   "mutant": "the same negative Hsig in reference and candidate on the strict-diagnostic fixture",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "t.mat.Hsig: bounds"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "5a",
+   "finding": 5,
+   "mutant": "DIR with a frequency window against the full-band Hsig mask, 0.01 deg off",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "t.mat.Dir: mask-window-mismatch"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "5b",
+   "finding": 5,
+   "mutant": "--only DIR, the candidate does not deliver the Hsig of the mask",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "t.mat.Dir: mask-field-missing-in-candidate",
+    "missing in candidate: 1 field(s)"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "5c",
+   "finding": 5,
+   "mutant": "unregistered one-field fragment, no options: number of prod blockers besides the table status",
+   "old_judge": 0,
+   "old_was_false_pass": true,
+   "new_judge": 6,
+   "new_reasons": [
+    "tolerance table status is 'PROPOSED - not approved; needs independent review and a manager ledger DECISION' (not APPROVED by a ledger DECISION)",
+    "the comparison is filtered (--only): a fragment of the delivered fields is never admitted",
+    "fixture None is not registered in the tolerance table (frozen effective options, field manifest, Hmin_m)",
+    "the ratification manifest is not APPROVED",
+    "the tolerance table is not a table pinned by the ratification manifest",
+    "fixture None has no frozen registration (deck, effective options, field manifest)",
+    "fixture class 'sharp-front-qc-current' is a strict diagnostic: not admitted for prod",
+    "verdict is FAIL"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "6a",
+   "finding": 6,
+   "mutant": "the earlier of two hotfiles of a run has 100 x AC2",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "hot@a.hot.AC2: differs"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "6b",
+   "finding": 6,
+   "mutant": "restart time of the hotfile one day later",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "hot.time: differs"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "6c",
+   "finding": 6,
+   "mutant": "VTK file with a damaged closing tag",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "unreadable candidate: ValueError: VTK: not a well-formed XML document (mismatched tag: line 16, column 2)"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "6d",
+   "finding": 6,
+   "mutant": "spectral file with a duplicated LOCATION number",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "unreadable candidate: ValueError: SWAN spectral file: location 2 is numbered 1"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "6e",
+   "finding": 6,
+   "mutant": "integer tokens 2^53 and 2^53 + 1 in an unresolved text payload",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "u.txt.numbers: differs"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "7",
+   "finding": 7,
+   "mutant": "pair documents of the gate of 79e647f with haringvliet01.o0.json inst_outputs_equal_serial = false: exit code of `twin merge --check-expectations`",
+   "old_judge": 0,
+   "old_was_false_pass": true,
+   "new_judge": 1,
+   "new_reasons": [
+    "    refrac/fma: replayed under other tables than the merging ones",
+    "    refrac/fma: run identities missing ([])"
+   ],
+   "killed_now": true
+  },
+  {
+   "id": "8a",
+   "finding": "units",
+   "mutant": "unit of quantity 171 (NPART) in the registry",
+   "old_judge": "W/m2",
+   "old_was_false_pass": true,
+   "new_judge": "m",
+   "new_reasons": [],
+   "killed_now": true
+  },
+  {
+   "id": "8b",
+   "finding": "units",
+   "mutant": "unit of binary Ssurf under SET INRHOG 1",
+   "old_judge": "m2/s",
+   "old_was_false_pass": true,
+   "new_judge": "W/m2",
+   "new_reasons": [],
+   "killed_now": true
+  }
+ ]
+}

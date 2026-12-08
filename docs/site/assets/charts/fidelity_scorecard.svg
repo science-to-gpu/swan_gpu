@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="565" viewBox="0 0 1060 565" role="img" aria-label="SWAN_GPU Bit-Exact Verification Scorecard vs Official SWAN 41.51">
+  <title>SWAN_GPU Bit-Exact Verification Scorecard vs Official SWAN 41.51</title>
+  <desc>Comprehensive strict-FP parity scorecard showing zero bit differences against pristine serial SWAN 41.51.</desc>
+  <defs>
+    <linearGradient id="gradSm61" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0369A1"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="gradSm120" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="gradIndigo" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4338CA"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <marker id="arrowHead" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="1059" height="564" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="32.0" y="42.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#0F172A" text-anchor="start">Is SWAN_GPU Identical to Official SWAN 41.51?</text>
+  <text x="32.0" y="65.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#475569" text-anchor="start">Strict-FP verification against pristine serial SWAN 41.51 (gfortran -O, SHA-256 pinned tarball)</text>
+  <rect x="853.0" y="22.0" width="175.0" height="28.0" fill="#ECFDF5" rx="14.0" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="940.5" y="40.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#047857" text-anchor="middle">BIT-EXACT VERIFIED</text>
+  <line x1="32.0" y1="82.0" x2="1028.0" y2="82.0" stroke="#E2E8F0" stroke-width="1"/>
+  <rect x="28.0" y="96.0" width="1004.0" height="32.0" fill="#0F172A" rx="6"/>
+  <text x="72.0" y="116.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#F8FAFC" text-anchor="start">VERIFICATION SUITE &amp; SCOPE</text>
+  <text x="640.0" y="116.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#F8FAFC" text-anchor="middle">COVERAGE</text>
+  <text x="880.0" y="116.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#F8FAFC" text-anchor="middle">ORACLE PARITY RESULT</text>
+  <rect x="28.0" y="134.0" width="1004.0" height="56.0" fill="#FFFFFF" rx="6" stroke="#E2E8F0" stroke-width="1"/>
+  <circle cx="50.0" cy="162.0" r="11" fill="#059669"/>
+  <path d="M 45.0 162.0 L 48.5 165.5 L 55.5 158.0" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="72.0" y="156.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A" text-anchor="start">Standard SWAN &amp; Release Promotion Gate</text>
+  <text x="72.0" y="175.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#475569" text-anchor="start">Strict release swangpu byte-identical to serial SWAN 41.51; 22 validated rows on sm_61</text>
+  <text x="640.0" y="166.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0369A1" text-anchor="middle">249 / 249 PASS</text>
+  <rect x="768.0" y="147.0" width="224.0" height="30.0" fill="#ECFDF5" rx="15.0" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="880.0" y="166.2" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs</text>
+  <rect x="28.0" y="194.0" width="1004.0" height="56.0" fill="#F8FAFC" rx="6" stroke="#E2E8F0" stroke-width="1"/>
+  <circle cx="50.0" cy="222.0" r="11" fill="#059669"/>
+  <path d="M 45.0 222.0 L 48.5 225.5 L 55.5 218.0" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="72.0" y="216.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A" text-anchor="start">Operational 12x Parent→Nest P4</text>
+  <text x="72.0" y="235.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#475569" text-anchor="start">12 distinct wind forcings, device NESTOUT/BOUNDNEST1, 0 loop allocs (13/13/13)</text>
+  <text x="640.0" y="226.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0369A1" text-anchor="middle">24 / 24 MATs + 5 / 5 HOTs</text>
+  <rect x="768.0" y="207.0" width="224.0" height="30.0" fill="#ECFDF5" rx="15.0" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="880.0" y="226.2" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">0 / 12,886,560 diffs</text>
+  <rect x="28.0" y="254.0" width="1004.0" height="56.0" fill="#FFFFFF" rx="6" stroke="#E2E8F0" stroke-width="1"/>
+  <circle cx="50.0" cy="282.0" r="11" fill="#059669"/>
+  <path d="M 45.0 282.0 L 48.5 285.5 L 55.5 278.0" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="72.0" y="276.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A" text-anchor="start">Real Tenerife Coastal Runs (4 Basins)*</text>
+  <text x="72.0" y="295.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#475569" text-anchor="start">h01 (.mat+.spec verbatim); MART x3 (JONSWAP/Madsen+/Collins+), LASA, MEDA (.mat+PRINT)*</text>
+  <text x="640.0" y="286.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0369A1" text-anchor="middle">6 / 6 Runs (4 Basins)</text>
+  <rect x="768.0" y="267.0" width="224.0" height="30.0" fill="#ECFDF5" rx="15.0" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="880.0" y="286.2" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">max |ΔHs| = 0.000000 m</text>
+  <rect x="28.0" y="314.0" width="1004.0" height="56.0" fill="#F8FAFC" rx="6" stroke="#E2E8F0" stroke-width="1"/>
+  <circle cx="50.0" cy="342.0" r="11" fill="#059669"/>
+  <path d="M 45.0 342.0 L 48.5 345.5 L 55.5 338.0" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="72.0" y="336.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A" text-anchor="start">Full-Release Physics Subroutines (.o Oracle)</text>
+  <text x="72.0" y="355.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#475569" text-anchor="start">Direct ABI verification vs compiled SWAN 41.51 Fortran .o objects + 41 frozen decks</text>
+  <text x="640.0" y="346.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0369A1" text-anchor="middle">173 / 173 Routines</text>
+  <rect x="768.0" y="327.0" width="224.0" height="30.0" fill="#ECFDF5" rx="15.0" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="880.0" y="346.2" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">0 diffs (341/341 CUDA)</text>
+  <rect x="28.0" y="374.0" width="1004.0" height="56.0" fill="#FFFFFF" rx="6" stroke="#E2E8F0" stroke-width="1"/>
+  <circle cx="50.0" cy="402.0" r="11" fill="#059669"/>
+  <path d="M 45.0 402.0 L 48.5 405.5 L 55.5 398.0" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="72.0" y="396.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A" text-anchor="start">Curvilinear, Currents &amp; Unstructured DAG</text>
+  <text x="72.0" y="415.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#475569" text-anchor="start">Bit-exact curvilinear metrics &amp; Doppler shifts; exact 1-ring RAW+WAR unstructured DAG</text>
+  <text x="640.0" y="406.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0369A1" text-anchor="middle">6 / 6 Decks + 497 / 497 DAG</text>
+  <rect x="768.0" y="387.0" width="224.0" height="30.0" fill="#ECFDF5" rx="15.0" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="880.0" y="406.2" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">0 / 83,046,352 diffs</text>
+  <rect x="28.0" y="434.0" width="1004.0" height="56.0" fill="#F8FAFC" rx="6" stroke="#E2E8F0" stroke-width="1"/>
+  <circle cx="50.0" cy="462.0" r="11" fill="#059669"/>
+  <path d="M 45.0 462.0 L 48.5 465.5 L 55.5 458.0" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="72.0" y="456.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A" text-anchor="start">Memory Safety, Zero Spills &amp; Fail-Closed</text>
+  <text x="72.0" y="475.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#475569" text-anchor="start">0 B stack/lmem/spill on sm_61 &amp; sm_120; unsupported options run Fortran or abort cleanly</text>
+  <text x="640.0" y="466.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0369A1" text-anchor="middle">0 Errors / 0 Spills / 0 PTX</text>
+  <rect x="768.0" y="447.0" width="224.0" height="30.0" fill="#ECFDF5" rx="15.0" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="880.0" y="466.2" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">100% Fail-Closed</text>
+  <rect x="28.0" y="500.0" width="1004.0" height="46.0" fill="#F0F9FF" rx="8" stroke="#BAE6FD" stroke-width="1"/>
+  <text x="46.0" y="520.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#0369A1" text-anchor="start">Fail-Closed Guarantee:</text>
+  <text x="192.0" y="520.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.8" font-weight="400" fill="#0F172A" text-anchor="start">No silent approximations, no masking clamps, no runtime PTX JIT. Any unvalidated option cleanly runs</text>
+  <text x="46.0" y="537.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.8" font-weight="400" fill="#0F172A" text-anchor="start">SWAN 41.51's embedded Fortran solver (SWG_FALLBACK=cpu) or terminates explicitly (SWG_FALLBACK=none).</text>
+  <text x="32.0" y="555.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">* 5 child runs (3 basins) used no-DISSURF diagnostic copies pending 1-row kLaddsFixtures; + Madsen/Collins VARFR used val SWG_ADMIT=implemented (staged 22→25).</text>
+</svg>

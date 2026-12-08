@@ -1,0 +1,126 @@
+{
+ "schema": "swg-fresh-twins-prereg-1",
+ "lane": "m1b-roi-ratify",
+ "written_utc": "2026-12-06T17:16:39Z",
+ "status": "PRE-REGISTERED before any fresh ROI (QB / DISSURF / UBOT) or JDHS magnitude of the nine fresh decks was inspected",
+ "disclosure": "one tooling smoke run (m1b_sbot o0 vs serial, swgcmp twin replay) was made before this file; only its fail REASONS were read (fill-not-registered, mask-min-not-frozen, format-not-registered, exact-default history records), no magnitude of any ROI field",
+ "base": {"commit": "b6450b36f22a8bab27a70598cba3dcfaa1c578b1", "comparator": "swgcmp-2.0 (tools/swgcmp, unmodified)",
+          "tables_sha256": {"outputs.proposed.json": "7346c091f3c428e88545d94591512f2a2a82d766c3d8265ca3cfddd73f569c11",
+                            "state.freerun.proposed.json": "de1905452d3f7ec3519385e7d4c3cc773dbbf27093ea3005bf0ebc4e5da10afa",
+                            "state.lockstep.proposed.json": "7c71cb9f2f69eed6bc069a4d00fd211a754c3c6b0b5c8840b60b200387573d3f",
+                            "ratification_manifest.json": "cd23062b9e5fb1aaaec72eb839bba52be0ae725e9cc78899193f34ddc2afb662",
+                            "replay_report.json": "511f40ca3d4257ad4f3753790f1dbab84c86ef8510ab5191732644d6be3f5271"},
+          "serial_pin": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f"},
+ "decks": {
+  "fresh": ["m1b_roi_surfspot_a", "m1b_roi_surfspot_b", "m1b_sbot", "m1b_surf", "m1b_spherical", "m1b_wind_cap", "m1b_wcap_calm",
+            "m1b_nl_triad", "m1b_nl_triad_lta"],
+  "roi_calibration": ["m1b_surf", "m1b_sbot", "m1b_nl_triad", "m1b_nl_triad_lta"],
+  "roi_holdout": ["m1b_roi_surfspot_a", "m1b_roi_surfspot_b"],
+  "roi_holdout_rule": "tests/cases/<case>/case.json m1b.roi_calibration_holdout == true: never used to derive a number, only to test the derived rows",
+  "control": ["m1b_wcap_calm"]
+ },
+ "twins": {"o0": "-O0 -g (REAL*4)", "fma": "-O2 -mfma -ffp-contract=fast (REAL*4)",
+           "savepoint_twins": {"serial": "inst", "o0": "o0i", "fma": "fmai"},
+           "parity": "every savepoint twin delivers byte-identical outputs to its pristine twin (VOLATILE files aside), on every fresh deck; serial == pin; serial outputs == tests/cases/<case>/case.json reference.outputs"},
+ "scoring": {
+  "views": {
+   "committed": "the three committed tables exactly as in git and the committed exception-mask registry: the fresh decks are unregistered, so fill / Hmin_m dependent rows fail closed (registration gap, listed)",
+   "registered": "scratch copies of the three tables whose ONLY change is a `fixtures` entry per fresh deck (mktables.fixtures() of `twin census` from the pinned serial run alone) plus exception masks of the fresh decks from the pinned serial run (oracle/tools/mkexcmask.py registry()); every observable row, default, strict diagnostic, roi_manifest and pending rule must be JSON-identical to the committed table (checked, else the view is void)"
+  },
+  "judge": "tools/swgcmp/twin.py replay_case (outputs; state.freerun on all common iterations; state.lockstep on iteration 1), unmodified",
+  "never": "no committed row, fixture or tolerance is changed; a fresh FAIL is evidence, never a reason to change a number"
+ },
+ "roi_rows": {
+  "quantities": {"Qb": 8, "Ssurf": 55, "Ubot": 6},
+  "form": "class bounded (swgcmp-2.0): |d| <= min(abs_error_max, max(abs_floor, rel * |ref|)) on every valid binary value, exception positions exact, min/max physical range (QB [0, 1], Ssurf >= 0, Ubot >= 0), formats [mat5-f4] (binary ROI first; formatted table values stay exact until binary evidence exists)",
+  "derivation": {
+   "envelope_set": "both twins (o0, fma) of the roi_calibration decks that deliver the quantity, binary COMPGRID block output (.mat), valid values only",
+   "energetic": "|ref| >= 0.01 * max valid |ref| of the field (the calm_frac convention of the committed tables)",
+   "rel": "up125(4 * max |d|/|ref| over energetic values); 0 if the envelope is empty",
+   "abs_floor": "up125(4 * max |d| over calm (non-energetic) valid values), but at least 4 ulp32(max valid |ref| of the calibration fields) (the representation floor of a FP32 field)",
+   "abs_error_max": "up125(4 * max |d| over ALL valid values) = the maximum local error, incl. the breaking front; at least abs_floor",
+   "up125": "round up to the next 1, 2, 5 x 10^k (the rule of the m0-oracle / m1b-tolerances tables)",
+   "zero_envelope": "if the calibration envelope of a quantity is exactly zero on every value, the row stays class exact (no evidence of a need)"
+  },
+  "strata": {
+   "dry": "reference value is the exception fill (DEP <= DEPMIN): validity mask must be identical",
+   "shoreline": "valid cell with at least one 4-neighbour that is an exception fill in the reference (wet-dry boundary)",
+   "qb_none": "valid, QB_ref == 0 (no breaking; decks with QB only)",
+   "qb_incipient": "valid, 0 < QB_ref <= 0.01",
+   "qb_active": "valid, 0.01 < QB_ref < 1",
+   "qb_saturated": "valid, QB_ref == 1",
+   "off_grid": "TABLE output points (SWOINA / SWIPOL interpolation), formatted: reported as printed differences, not used to derive a number"
+  },
+  "holdout_test": "a proposed row is QUALIFIED for the binary scope only if the actual judge passes the row on BOTH twins of BOTH roi_holdout decks (scratch table: the pending exact row replaced by the proposed row, nothing else changed) and every stratum max |d| <= abs_error_max",
+  "mutants": {
+   "rule": "each mutant is applied in memory to the pinned serial output of the deck (candidate = serial + one changed field, the actual judge core.compare with the case binding); KILLED = verdict FAIL for that field for the stated reason under BOTH the committed pending-exact row and the proposed row",
+   "qb_displaced": "QB shifted by one cell cross-shore (np.roll along x of the valid field; the exception positions kept) on m1b_roi_surfspot_a, m1b_roi_surfspot_b, m1b_surf",
+   "qb_wrong_value": "the single valid cell with the largest QB on the breaking front set to the value of its offshore neighbour",
+   "ssurf_omitted_rhog": "DISSURF divided by rho g (1025 * 9.81) (a W/m2 path that forgot the factor) AND multiplied by rho g (an m2/s path that applied it twice)",
+   "ubot_urms": "UBOT / sqrt(2) (URMS delivered as UBOT) on every deck with UBOT",
+   "q1_exclusion": "ISURF = 0 decks: (a) no fresh ISURF = 0 deck requests QB output (deck parse); (b) the state replay of every ISURF = 0 deck masks COMPDA JQB as Q1-undefined (counted in masked_undefined) and nothing else; (c) positive control: the same one-ulp mutation of COMPDA JQB in a candidate savepoint is KILLED on an ISURF = 1 deck (m1b_surf) -> the Q1 exclusion is scoped by the effective option, not a blanket QB skip"
+  }
+ },
+ "jdhs_trace": {
+  "what": "same-entry lockstep (iteration 1) and free-run JDHS operands of reference and twin on every fresh deck with SWSTPC, plus the re-run of canairy_nest/fma lockstep iteration 1 (the 5.52x location ix 159, iy 217)",
+  "per_cell": "HS_curr (HSAC2), HS_prev (HSAC1), JDHS ref / cand, |d|, committed budget b = min(cap, rel_hist |prev|) + min(cap, rel_hist |curr|) + 4 ulp32, ratio",
+  "low_energy": "wet cells with HS_curr_ref < 0.01 * max wet HS_curr_ref of the same record (calm_frac convention)",
+  "stopping_consequence": "SWSTPC LCONV (swancom1.ftn:9850-9880, IQCM = 0) recomputed per wet point from each path's own HSAC0/1/2, SACC0/1/2, HSDIFC / TMDIFC history and PNUMS; counted: points whose LCONV differs between the paths, the minimum margin of HSABS to PNUMS(2) and to PNUMS(1) * HS2 at points with |d| > b, and the per-iteration accuracy percentage of iter.conv",
+  "candidate_floor_forms": {
+   "F_jhs_calm": "b(x) = max(min(cap, rel_hist |x|), abs_calm_frac_JHS * max wet HS of the record) per history value: the JDHS budget inherits the calm floor of the JHS row it is derived from (lockstep 5e-9, free run 2e-7)",
+   "F_stopc": "b_abs = 1e-3 * PNUMS(2) (one part in a thousand of the absolute stop criterion DHABS) per history value",
+   "evaluated_on": "all fresh lockstep and free-run JDHS records and the canairy_nest/fma point; a form is only REPORTED (admits / kills the zeroed-update witnesses), never adopted here"
+  }
+ },
+ "gate": "scripts/gate_f1_fresh_twins.sh: gpu_commands == 0; serial == pin; inst/o0i/fmai == serial/o0/fma outputs on every fresh deck; fresh_replay_report.json, roi_qualification_evidence.json, jdhs_low_energy_trace.json reproduced (stable fields); 4/4 ROI mutant families killed; zero diff against the base commit in tools/swgcmp/ and the committed tables / manifest / replay report; dirty False; disk_check.sh OK",
+ "amendment_L0148": {
+  "decision": "manager DECISION L0148 (dev-record, 2026-12-06), after the bundled Block-2 critic (dev-record, Lane A, Class A #1)",
+  "written_utc": "2026-12-06",
+  "original": {
+   "commit": "f8bb439",
+   "sha256": "ffd0c1e7a4246f9bf219f25bb1886fb19702c7571dd467ceab5a3cb4d73a9b07",
+   "note": "every byte above this key is the f8bb439 record, unchanged"
+  },
+  "replaces": "roi_rows.mutants.q1_exclusion (c): the one-ulp COMPDA JQB change is NOT killed under mode=prod (the committed lockstep JQB row tolerates it: 1.0 -> 0.99999994 PASS, reasons [], m1b_surf cell 1622, reviewer ratify/q1.json); the 5074e57 code substituted an un-registered 0.05 bump and accepted any FAIL reason",
+  "tolerances": "unchanged: no committed or scratch tolerance table, row, fixture or exception mask changes; (a) and (b) are judged by the unmodified swgcmp-2.0 under the registered-view tables",
+  "q1_control": {
+   "a_strict_one_ulp": "ISURF = 1 decks (m1b_surf required; every fresh ISURF = 1 deck checked): COMPDA JQB of the reference lockstep savepoint (iteration 1) changed by one ulp32 towards 0 at the wet cell with the largest QB (m1b_surf: cell 1622, QB = 1.0) and judged with mode=strict MUST FAIL with class exact and reasons EXACTLY [\"differs\"] (the exact-class reason of swgcmp-2.0; `bounds` or any other reason is not a kill), nothing Q1-masked; the identical control PASSes with no reason. Check key c_strict_one_ulp_killed_on_isurf1",
+   "b_option_scoping": "the SAME above-budget bump (QB + 0.05, or - 0.05 above 0.95; m1b_surf cell 1622: 1.0 -> 0.95) judged with mode=prod under the committed lockstep row: on every fresh ISURF = 1 deck (m1b_surf required) MUST FAIL with reasons a non-empty subset of {rel, bounded} (NOT bounds), nothing Q1-masked (check key c_scope_bump_killed_on_isurf1); on every fresh ISURF = 0 deck MUST PASS with every JQB point masked as Q1-undefined (masked_undefined.Q1 == number of JQB points) (check key b_masked_on_isurf0)",
+   "a_no_qb_output": "unchanged: no fresh ISURF = 0 deck requests QB output (check key a_no_qb_output_on_isurf0)",
+   "informational": "the original (c) one-ulp change under mode=prod is still evaluated and reported (jqb_one_ulp_prod_informational); it is not a kill criterion"
+  },
+  "holdout_completeness": "Block-2 Class A #2: qualified_binary_scope is set and a report is written only when the evidence is complete: the exact roi_holdout set (m1b_roi_surfspot_a, m1b_roi_surfspot_b) x (o0, fma), non-empty judged fields with a binary field of every proposed quantity in both scratch tables, the strata keys all_valid / shoreline / qb_none / qb_incipient / qb_active / qb_saturated per holdout pair and quantity, a mutant document per fresh deck with every pre-registered mutant of each delivered quantity and the Q1 checks of its effective ISURF; the gate's ROI step checkpoints roi/<case>.done and deletes the case's inputs only after it"
+ },
+ "amendment_swgcmp_followup": {
+  "decision": "lane m1b-swgcmp-followup (contract dev-record, manager dispatch L0161): close the comparator traps found by the m1b-roi-ratify fresh-twin evidence and register the fresh decks; no number is tuned",
+  "written_utc": "2026-12-06",
+  "original": {
+   "commit": "5f97649",
+   "sha256": "143974c10bbdbe5a915515ba8a6b39e839b268764ce7df9c47da7f368267b10c",
+   "note": "every byte above this key is the 5f97649 record (f8bb439 + amendment_L0148), unchanged"
+  },
+  "disclosure": "written AFTER the m1b-roi-ratify reports (fresh_replay_report / roi_qualification_evidence / jdhs_low_energy_trace at 7c90d96) were published: every fresh magnitude below was known. Hence nothing here is a new calibration: (1) the ROI numbers are the ones the f8bb439 rule already produced and must be re-derived identically; (2) each rule change is justified by a SWAN 41.51 source line and a fail-first unit test, never by the fresh numbers; (3) the one choice made with the numbers in view (F_stopc over F_jhs_calm) is stated with its reason",
+  "changes": {
+   "registration": "the nine fresh decks are registered in the committed tables (tests/tolerances/fixtures.frozen.json + the `fixtures` block of the three tables) by the unchanged `twin census` rule from the pinned serial runs alone; m1b_wcap_calm all_calm = true (Hsig_ref_max == 0: a reference-only property, mktables.fixtures); exception masks in tests/tolerances/exception_masks/<case>.json by the unchanged mkexcmask registry rule (a case registered in two registries fails closed)",
+   "roi_rows": "QB (8), DISSURF (55), UBOT (6): class bounded with EXACTLY the numbers of the f8bb439 derivation rule on the roi_calibration decks (QB rel 5e-05 / abs_floor 4.76837158e-07 / abs_error_max 1e-05; Ssurf 2e-05 / 3.7252903e-09 / 5e-08; Ubot 5e-06 / 1.90734863e-06 / 2e-06), formats [mat5-f4] qualified on the binary holdouts; formatted values (table-head, table-nohead, vtk-float32) follow the policy of every formatted output row of the committed tables: judged as printed, the raw-value claim must be provable from the printed digits, else needs-binary-evidence (never admitted for prod). DISCLOSED: the first author gate run of this lane judged formatted ROI values EXACTLY (f8bb439 roi_rows.form: `formatted table values stay exact until binary evidence exists`); it failed one printed digit of QB on m1b_surf/fma (0.353744 vs 0.353743, inside the binary row, raw claim provable); the binary evidence now exists, so the general policy replaces the exact one. Xp / Yp exact rows lose their unit binding (m cartesian, degr spherical, swanpre1.ftn:830, 836), found by the same run (m1b_spherical failed unit-mismatch after the spherical typing fix)",
+   "ssurf_sign": "Ssurf min 0 (copied from the pending exact row, f8bb439 roi_rows.form) is replaced by the signed sanity range [-1e4, 1e4] m2/s: DSXSRF accumulates ADISSIP(2) = sum SDSDD (DISC0 + DISC1 ACT1) with no ABS (swancom5.ftn:5070-5072, 5118), DISSC0 = -SURFA0 AC2_old, DISSC1 = +SURFA1 (swancom2.ftn:2192-2193): negative where the action drops within the iteration; the pinned serial oracle delivers -1.42e-4 m2/s (surfspot_a). Nothing is clamped or masked",
+   "dspr": "Dspr gets the SAME reference-only Hsig energy mask as Dir (Dspr = sqrt(2 - 2 FF) 180/pi is meaningless where ETOT vanishes, swanout1.ftn:3961-3963); masked values are counted, still range-checked; a formatted value violates a bound only if no raw value behind its printed digits satisfies it (SWAN prints sqrt(2) 180/pi = 81.0284685 as 81.0285)",
+   "dir_vanishing_resultant": "below resultant_min the Dir limit is abs x resultant_min / FF_ref (the same first-moment error as at FF = resultant_min; Dir = atan2(EEY, EEX), swanout1.ftn:3865-3915); an unwitnessed direction (no valid co-located Dspr) must still be identical",
+   "jdhs_floor": "JDHS rows (lockstep and free run) adopt the pre-registered candidate form F_stopc: b(x) = max(min(cap, rel_hist |x|), 1e-3 PNUMS(2)). Reason (source, not numbers): SWSTPC tests HSABS = |HS2 - HS1| <= PNUMS(2) (swancom1.ftn:9853, 9874-9878), so an HS update error <= 1e-3 PNUMS(2) moves that predicate by <= 0.1 % of its threshold, independent of the field. F_jhs_calm is not adopted: it depends on the field maximum (not on the stop criterion) and still exceeds (1.75 at m1b_wind_cap/fma). PNUMS(2) must be recorded and equal in both paths (pnums-missing / pnums-differ); the update-consistency test is unchanged",
+   "parser_and_json": "TABLE HEAD unit lines with SWAN's blank unit `[ ]` (QB) are parsed; spherical decks type Xp / Yp in degr with OVEXCV -999 (swanpre1.ftn:830-840); every evidence / table / registry JSON is read strictly (1e309, NaN / Infinity, duplicate member names rejected)",
+   "m0_census_format": "Consequence of the `[ ]` parse, no other change: the 9 m0 fixtures whose TABLE has a dimensionless column (refrac, shoal01-04, slancur, haringvliet02-04; FSpr / QB print `[ ]`) had been registered with their table fields as table-nohead because the old parser could not read that unit line. `twin census` on the serial runs regenerated by gate_m1b_tolerances.sh changes ONLY those field_manifest lines table-nohead -> table-head (5 or 7 per case; n_fields, n_typed_fields, effective options, Hsig_ref_max, Hmin_m identical). fixtures.frozen.json and the ratification_manifest input / field_manifest hashes are updated; mktables leaves the three tables byte-identical (no tolerance number changes).",
+   "alias1_jhs_jubot": "unchanged numbers; audited and documented (docs/measurements/F1_RATIFICATION.md): ALIAS1 = COMPDA column 1 accumulating every unrequested budget column (swancom1.ftn:3762-3784, swancom5.ftn:5116-5147); JHS lockstep calm floor 3.23e-8 and JUBOT free-run calm floor 3.34e-7 are the retained m0-oracle limits, cross-checked on the fresh decks"
+  },
+  "scoring": {
+   "views": {
+    "committed": "the three committed tables and both committed exception-mask registries exactly as in git (now incl. the fresh fixtures, the ROI rows and the JDHS floor)",
+    "registered": "scratch copies whose fresh `fixtures` entries and exception masks are RE-DERIVED in this gate from the pinned serial runs alone; must be JSON-identical to the committed ones (registration_reproduced), every row identical"
+   },
+   "roi": "derive re-runs the f8bb439 rule on the roi_calibration decks and must reproduce the committed numbers (committed_rows_reproduced); QUALIFIED = the committed row passes on 4/4 holdout pairs (m1b_roi_surfspot_a/b x o0/fma), all six strata present on each, every stratum max |d| <= abs_error_max, evidence complete",
+   "mutant_families": "qb_displaced (qb_displaced, qb_wrong_value), ssurf_omitted_rhog (divided / times rho g), ssurf_sign (ssurf_sign_flipped on every deck delivering binary Ssurf with max valid |ref| > abs_error_max; ssurf_clamped_at_zero on every deck with min valid ref < -abs_error_max), ubot_urms, q1_exclusion (L0148 checks, unchanged): KILLED = FAIL for the reason `bounded` under the committed row with the identical control PASS clean; 5/5 families required",
+   "traps_real_data": "on every fresh deck with binary Dir / Dspr: Dspr +0.2 deg at the energetic cell (inside the mask) with the largest Dspr KILLED (`bounded`), Dir +1 deg at the witnessed energetic cell with the largest Hsig KILLED (`circular`); JDHS (iteration 1, committed lockstep row, savepoint twin): the actual judge PASSes the twin and KILLS (i) a consistent history change of 3 x the budget at the energetic cell with the largest HS (`delta`), (ii) the same at the low-energy cell with the smallest HS (3 x floor, `delta`), (iii) a zeroed positive update (`update-inconsistent`)",
+   "jdhs_headroom": "F_stopc worst ratio over every fresh lockstep / free-run record and canairy_nest/fma <= 1 / 6.9 (reported; the committed form IS F_stopc now)",
+   "never": "no number is changed to make a fresh pair pass; a FAIL is evidence; tables stay PROPOSED (only the manager ratifies)"
+  }
+ }
+}

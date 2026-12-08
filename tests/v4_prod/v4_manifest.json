@@ -1,0 +1,686 @@
+{
+ "schema": "swg-v4-prod-1",
+ "status": "PROPOSED",
+ "contract": "docs/consortium/roadmap_review2_astra.md P0 V4-PROD publication contract (L0163 + L0168); lane m1b-v4-prod",
+ "reference": {
+  "f1_reference": "serial32 = pristine serial SWAN 41.51 REAL*4, scripts/build_oracle.sh serial, exe pin cmake/oracle_pin.txt",
+  "serial_exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "precision_twin": "ref64 = pristine SWAN 41.51 built by scripts/build_oracle.sh ref64 (-O -fdefault-real-8 -fdefault-double-8)",
+  "ref64_flags": "-O -fdefault-real-8 -fdefault-double-8",
+  "ref64_precision_rule": "ref64 hotfile real kind must be <f8 and the share of non-zero AC2 words not exactly representable in float32 must be 1.0 (scorer census; >= 0.5 was the r0 build threshold) before any difference is formed",
+  "ref64_deck_edit": "BLOCK commands removed from the staged deck (SWAN 41.51 MAT/VTK writers abort under REAL*8, exit 2 [M]); the serial32 basis keeps the pristine deck and its hotfile must be byte-identical to a serial run of the edited deck on every anchor",
+  "serial_twins": "o0 / fma (oracle/tools/build_variant.sh) are REGRESSION candidates of the cpu-selfcheck, never a reference",
+  "bands_content_sha256": "c795f026898d3b58efdb824959e852df488def098e26854637eb49121f819c4d",
+  "bands_content_rule": "r2 (Sol Pass-2 #2b): the rebuilt W/v4_bands.json must equal the committed tests/v4_prod/v4_bands.json in every key except the recorded manifest_sha256 (every band, band kind, mask_branch census, stratum, observable, transect band, attestation); bands_content_sha256 = sha256 of json.dumps(committed bands without manifest_sha256, sort_keys=True, separators=(',',':'))"
+ },
+ "budget_s": {
+  "sm_61": 850,
+  "layers": {
+   "1": 100,
+   "2": 260,
+   "3": 215,
+   "4": 185,
+   "startup_transfer_scoring": 90
+  },
+  "sm_120": "[U] < 180 until measured"
+ },
+ "observables": {
+  "integrated": [
+   "action",
+   "m0",
+   "hs",
+   "tail",
+   "tm01",
+   "dir",
+   "dspr"
+  ],
+  "units": {
+   "action": "m2 s",
+   "m0": "m2",
+   "hs": "m",
+   "tail": "-",
+   "tm01": "s",
+   "dir": "deg (circular)",
+   "dspr": "deg"
+  },
+  "support": "every active hotfile point of the anchor (index /= 1); dir, dspr, tm01 only on energetic points (Hs_ref >= 1e-3 max Hs_ref), excluded points are counted",
+  "per_bin": [
+   "action N",
+   "energy sigma N"
+  ],
+  "per_bin_support": "cached transect spectra (<= 16 points per stratum, deterministic even spacing in index order)",
+  "norm": "max absolute difference over the stratum (worst location reported) + signed mean bias + RMS; circular difference for dir",
+  "strata": "v4lib.strata: upstream, shelf, breaker, lee, all_energetic, all_points -- from the serial32 reference alone",
+  "band": "B[anchor, observable, stratum] = max |serial32 - ref64| over the stratum (absolute units, frozen in tests/v4_prod/v4_bands.json)",
+  "zero_band": "B == 0 exactly (e.g. all-dry stratum, all values 0 in both) is a ZERO band: the candidate must equal ref64 exactly there; no ratio is ever formed, excess is reported in absolute units",
+  "eval_allowance": "the integrated observables are float64 sums of <= 1152 bin terms evaluated by the judge: eps = 1e-12 max|ref64| over the support (bound n u sum|x| rounded up), 1e-9 deg for dir / dspr. Sol r1: the RAW excess max(0, max|cand - ref64| - B) is published UNADJUSTED in every row (raw_excess_over_band, literal_band_verdict) and the adjudication with the allowance separately (adjudicated_excess, verdict); per-bin rows and zero bands have no allowance",
+  "excess": "raw_excess_over_band = max(0, max_i |cand_i - ref64_i| - B), never reduced by any allowance; a positive raw excess is a reported literal-band exceedance",
+  "mask_branch": "points where exactly one of serial32 / ref64 holds zero energy (m0 == 0) are a BRANCH difference (wet/dry, DEPMIN in REAL*8) and are excluded from every continuous band, counted and located; the candidate's zero-energy mask must equal serial32's exactly (F1 reference), any mismatch FAILs zero_energy_mask [rule added after the first cache build showed Canairy parent (181,152) serial32 Hs 0.936 m vs ref64 0; it uses serial-only facts and precedes every candidate judgement]",
+  "empty_stratum": "a stratum registered as required for an anchor that is empty in the reference or in the candidate -> INCOMPLETE",
+  "disclosure": "candidate stop iteration vs serial32 / ref64 stop iteration (fixed-iteration vs free-stop) is reported on every anchor",
+  "sweeps": "[U] Layer-1 bands are frozen on the FINAL state; first/middle/last-sweep transects need inst/inst64 savepoints (oracle/tools/build_variant.sh inst64) and are not yet cached",
+  "mask_branch_scoring": "every mask-branch point where serial32 holds energy is scored against serial32 (the F1 reference): |cand - serial32| <= B[all_points, ob] of the anchor for action / m0 / hs (row mask_branch.serial32); the candidate's zero mask must equal serial32's (zero_energy_mask)",
+  "transect_rule": "a required stratum whose transect / spec64 arrays or transect band are missing from the cache is INCOMPLETE (never skipped)"
+ },
+ "anchors": [
+  {
+   "id": "A1_long_fetch_wind",
+   "case": "m1b_wind_cap",
+   "regime": "long-fetch wind growth (GEN3 WESTH, PRECOR)",
+   "required_strata": [
+    "upstream",
+    "all_energetic",
+    "all_points"
+   ]
+  },
+  {
+   "id": "A2_steep_bar_breaking",
+   "case": "m1b_roi_surfspot_a",
+   "regime": "steep bar / breaking / wet-dry (full physics, DCTA)",
+   "required_strata": [
+    "upstream",
+    "shelf",
+    "breaker",
+    "all_energetic",
+    "all_points"
+   ]
+  },
+  {
+   "id": "A3_crossing_swell_dia_triads",
+   "case": "haringvliet01",
+   "regime": "crossing swell, DIA quadruplets, DCTA triads, SORDUP",
+   "required_strata": [
+    "upstream",
+    "shelf",
+    "breaker",
+    "lee",
+    "all_energetic",
+    "all_points"
+   ]
+  },
+  {
+   "id": "A4_spherical_parent",
+   "case": "canairy_parent",
+   "regime": "spherical parent (CCM, BSBT, wind field, NESTOUT)",
+   "required_strata": [
+    "upstream",
+    "shelf",
+    "lee",
+    "all_energetic",
+    "all_points"
+   ]
+  },
+  {
+   "id": "A4_spherical_nest",
+   "case": "canairy_nest",
+   "regime": "nest fed by the SAME variant's parent NESTOUT (ref64 parent -> ref64 nest)",
+   "nest_of": "canairy_parent",
+   "required_strata": [
+    "upstream",
+    "shelf",
+    "breaker",
+    "lee",
+    "all_energetic",
+    "all_points"
+   ]
+  }
+ ],
+ "layer2": {
+  "decks": [
+   "m1b_wind_cap",
+   "m1b_roi_surfspot_a",
+   "haringvliet01",
+   "canairy_parent",
+   "canairy_nest",
+   "m1b_roi_surfspot_b",
+   "m1b_nl_triad",
+   "m1b_nl_triad_lta",
+   "m1b_surf",
+   "m1b_sbot",
+   "m1b_spherical",
+   "m1b_wcap_calm",
+   "shoal02"
+  ],
+  "stopc": "accuracy history from PRINT; margin_cells(it) = (pct_ok - pct_req) * n_wet / 100 with n_wet = active hotfile points [I]; a stop-iteration flip is admitted only if the serial margin at the serial stop iteration or the iteration before is <= 1 cell (marginal), else FAIL non-marginal-flip; per-iteration |pct_cand - pct_serial| <= 1.0 percentage point else FAIL accuracy-history",
+  "forced_n_plus_1": "haringvliet01 forced 18 (publication contract: fixed 18 alongside free stop; Sol r1 Class A #4): deck transform NUM STOPC <deck DHABS DREL CURVAT> 100. STAT 18 cannot meet the criterion, so SWAN runs exactly 18 iterations; judged serial-vs-serial (control) and twin/candidate-vs-serial; both must record exactly 18 iterations (row forced_iterations)",
+  "frabre": "B = (Hs / sqrt 2) / (gamma d), gamma from the deck BREAKING line (default 0.73); classes 0: B < 0.2, 1: 0.2 <= B < 0.5, 2: 0.5 <= B < 1, 3: B >= 1; a cell is marginal if |B - threshold| <= 0.02 threshold for any threshold; non-marginal class changes (count AND location) FAIL frabre-branch; QB consistency in each run: class 0 -> QB = 0 and class 3 -> QB = 1 on non-marginal cells; breaking front per grid row = first x index with QB >= 0.01, displacement != 0 at a row whose onset cell is non-marginal FAILs breaking-front",
+  "f1_tables": "swgcmp compare of the delivered MAT under tests/tolerances/outputs.proposed.json (QB, signed DISSURF, UBOT bounded rows, circular DIR / DSPR with low-energy exclusion counts) and of the hotfile under state.freerun.proposed.json (hot.AC2 incl. the 0/360 seam bins); verdicts reported per deck",
+  "seam": "energy in the direction bins whose centres lie within 1.5 dtheta of 0/360 deg reported per deck (sparse AC2 across the seam)",
+  "source_closure": "per cell, the sign of each delivered signed source/sink (GENWIND, DISWCAP, DISSURF, DISBOT, REDQUAD, REDTRIAD) must equal serial where |serial| >= 1e-3 max|serial| (local closure before any global sum); global sums reported",
+  "monotonicity": "only where serial exhibits it: rows along x where serial Hs grows by >= 1e-3 max Hs of the row at each of >= 5 consecutive increments (resolvable growth) must stay non-decreasing in the candidate [resolvability threshold added after the fma twin violated 2 of 22,593 merely non-decreasing serial windows on canairy_nest; no GPU candidate judged before]",
+  "deferred_U": [
+   "URSELL / PTRIAD output capture (needs a URSELL BLOCK request or savepoints)",
+   "BIPHAS (not an output quantity of SWAN 41.51 [S]; COMPDA JBIPH via inst savepoints only)",
+   "FRABRE branch witnesses (ETOT, HM, KTETA operands and per-cell branch at B = 0.2 / 0.5 / 1, swancom1.ftn:5946-6002, swancom2.ftn:1738-1763) need inst savepoints: the delivered-output frabre_branch rows are PROXIES",
+   "local flux residual div(Cg E) - S per cell (needs TRANSP + per-term budget savepoints); source_closure scores registered signed source terms only",
+   "STOPC per-point predicate witnesses (DEP2 > DEPMIN, swancom1.ftn:9850-9893): the margin uses n_wet = active hotfile points [I]"
+  ],
+  "census": {
+   "m1b_wind_cap": {
+    "mat_outputs": [
+     "m1b_wind_cap.mat"
+    ],
+    "source_terms": [
+     "Swcap",
+     "Swind"
+    ],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "f1:swg_final.hot",
+     "f1:m1b_wind_cap.mat",
+     "monotonicity",
+     "source_closure"
+    ]
+   },
+   "m1b_roi_surfspot_a": {
+    "mat_outputs": [
+     "m1b_roi_surfspot_a.mat"
+    ],
+    "source_terms": [
+     "Sfric",
+     "Snl3",
+     "Snl4",
+     "Ssurf",
+     "Swcap",
+     "Swind"
+    ],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "f1:swg_final.hot",
+     "f1:m1b_roi_surfspot_a.mat",
+     "monotonicity",
+     "frabre_branch",
+     "breaking_front",
+     "source_closure"
+    ]
+   },
+   "haringvliet01": {
+    "mat_outputs": [
+     "f31har01.mat"
+    ],
+    "source_terms": [],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "f1:swg_final.hot",
+     "f1:f31har01.mat",
+     "monotonicity"
+    ]
+   },
+   "canairy_parent": {
+    "mat_outputs": [
+     "parent_20260320_06.mat"
+    ],
+    "source_terms": [],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "f1:swg_final.hot",
+     "f1:parent_20260320_06.mat",
+     "monotonicity"
+    ]
+   },
+   "canairy_nest": {
+    "mat_outputs": [
+     "nest_20260320_06.mat"
+    ],
+    "source_terms": [],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "f1:swg_final.hot",
+     "f1:nest_20260320_06.mat",
+     "monotonicity"
+    ]
+   },
+   "m1b_roi_surfspot_b": {
+    "mat_outputs": [
+     "m1b_roi_surfspot_b.mat"
+    ],
+    "source_terms": [
+     "Sfric",
+     "Snl3",
+     "Snl4",
+     "Ssurf",
+     "Swcap",
+     "Swind"
+    ],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "f1:swg_final.hot",
+     "f1:m1b_roi_surfspot_b.mat",
+     "monotonicity",
+     "frabre_branch",
+     "breaking_front",
+     "source_closure"
+    ]
+   },
+   "m1b_nl_triad": {
+    "mat_outputs": [
+     "m1b_nl_triad.mat"
+    ],
+    "source_terms": [
+     "Snl3",
+     "Snl4"
+    ],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "f1:swg_final.hot",
+     "f1:m1b_nl_triad.mat",
+     "monotonicity",
+     "frabre_branch",
+     "breaking_front",
+     "source_closure"
+    ]
+   },
+   "m1b_nl_triad_lta": {
+    "mat_outputs": [
+     "m1b_nl_triad_lta.mat"
+    ],
+    "source_terms": [
+     "Snl3",
+     "Snl4"
+    ],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "f1:swg_final.hot",
+     "f1:m1b_nl_triad_lta.mat",
+     "monotonicity",
+     "frabre_branch",
+     "breaking_front",
+     "source_closure"
+    ]
+   },
+   "m1b_surf": {
+    "mat_outputs": [
+     "m1b_surf.mat"
+    ],
+    "source_terms": [
+     "Sfric",
+     "Ssurf"
+    ],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "f1:swg_final.hot",
+     "f1:m1b_surf.mat",
+     "monotonicity",
+     "frabre_branch",
+     "breaking_front",
+     "source_closure"
+    ]
+   },
+   "m1b_sbot": {
+    "mat_outputs": [
+     "m1b_sbot.mat"
+    ],
+    "source_terms": [
+     "Sfric"
+    ],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "f1:swg_final.hot",
+     "f1:m1b_sbot.mat",
+     "monotonicity",
+     "source_closure"
+    ]
+   },
+   "m1b_spherical": {
+    "mat_outputs": [
+     "m1b_spherical.mat"
+    ],
+    "source_terms": [],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "f1:swg_final.hot",
+     "f1:m1b_spherical.mat",
+     "monotonicity"
+    ]
+   },
+   "m1b_wcap_calm": {
+    "mat_outputs": [
+     "m1b_wcap_calm.mat"
+    ],
+    "source_terms": [],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "f1:swg_final.hot",
+     "f1:m1b_wcap_calm.mat",
+     "monotonicity"
+    ]
+   },
+   "shoal02": {
+    "mat_outputs": [],
+    "source_terms": [],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "f1:swg_final.hot"
+    ]
+   }
+  },
+  "census_rule": "frozen from the deck BLOCK requests and the r0 serial documents (Sol r1 Class A #2/#4): every listed row must be present in every Layer-2 document of the deck (serial control, twin, candidate); a listed MAT output or source term missing on EITHER side is INCOMPLETE",
+  "forced_iterations": {
+   "haringvliet01": 18
+  },
+  "history_rule": "complete eligible trace: the PRINT accuracy log holds exactly (stop iteration - 1) entries on EACH side and every common iteration is compared; a truncated or padded trace is INCOMPLETE"
+ },
+ "layer3": {
+  "scenes": {
+   "FIX-WD-5": "[U] awaiting hashed canAIry_waves inputs",
+   "TNF-MART-5": "[U] held-out, awaiting hashed canAIry_waves inputs",
+   "surrogate": "m1b_roi_surfspot_a (bar + rip channel) -- cpu-selfcheck surrogate, labelled as such"
+  },
+  "perturbation": "BOTLEV patches (bar crest, reef/bar edge) raised/lowered by +-h and +-h/2, h = 0.25 m, cosine-tapered radius 3 cells; forcing, masks and loss weights pinned",
+  "observables": [
+   "loss",
+   "hs",
+   "dir",
+   "qb",
+   "ubot"
+  ],
+  "loss": "mean over the ROI of (Hs - Hs_obs)^2, Hs_obs = serial Hs of a pinned held-out bathymetry (bar crest +0.4 m)",
+  "resolvable": "a central difference is sign-resolvable if |CD_serial(h)| > u, u = |CD_serial(h) - CD_serial(h/2)| + |CD_serial(h) - CD_ref64(h)| (truncation + precision); ties / ambiguous cases counted",
+  "rank": "candidates ranked by loss over the complete frozen set; K = 3; a swap across the cutoff is resolved if the serial loss gap > |s32-r64|(a) + |s32-r64|(b) (pairwise); ties reported",
+  "maxiter": "a run that stops at ITERMX without meeting the criterion is not admitted as gradient evidence (counted, rejected)",
+  "wetdry": "exact grid-keyed dry masks from the run's own bathymetry (DEP2 <= DEPMIN at INPGRID == CGRID nodes, proven against the serial MAT Depth); central differences only where every variant keeps the base mask at both scales; one-sided differences (same side, same scale) in a separate row; transition cells scored separately (row wetdry_transitions); DIR differences are signed circular",
+  "cold_rescore": "shortlisted candidates plus their nearest excluded rival are re-scored by a strict cold solve; the cold loss must reproduce the scored loss",
+  "census": "frozen runs base, bar/edge +-h, +-h/2 for serial32, ref64 and the candidate, all present and converged (no maxiter); cold set = candidate top K + nearest excluded rival, complete and converged; missing or unconverged -> INCOMPLETE (Sol r1 Class A #5)",
+  "registration": {
+   "top_k": 3,
+   "sites": [
+    "bar",
+    "edge"
+   ],
+   "h": 0.25,
+   "h2": 0.125,
+   "frozen_keys": [
+    "base",
+    "bar+0.25",
+    "bar-0.25",
+    "bar+0.125",
+    "bar-0.125",
+    "edge+0.25",
+    "edge-0.25",
+    "edge+0.125",
+    "edge-0.125"
+   ],
+   "observables": [
+    "loss",
+    "hs",
+    "dir",
+    "qb",
+    "ubot"
+   ],
+   "reference_variants": [
+    "serial",
+    "ref64"
+   ],
+   "cold_set": "candidate top_k + nearest excluded rival = top_k + 1 converged cold runs (serial control and candidate)",
+   "rule": "r2 (Sol Pass-2 #5): judge and scorer take K, sites, scales, frozen keys and observables ONLY from this registration; a scene.json declaring anything else FAILs scene_registration; the scorer recomputes the Layer-3 census from the supplied scene.json and requires the stored Layer-3 documents to equal a fresh judgment of it"
+  }
+ },
+ "layer4": {
+  "stress": "[GPU] small steep / near-dry long-fetch 100-iteration case (m1b_roi_surfspot_a forced STAT 100) with mixed retirement, warm/reset, permuted slots, G=1 / G=B; late trajectory, wet mask, signed source budgets, guard counts, next nested output",
+  "batch_boundary": "[GPU] B = 64 and the 64 -> 65 boundary on the small deck (m1b_wind_cap)",
+  "mutants": {
+   "stale_history": {
+    "layer": 2,
+    "observable": "accuracy_history"
+   },
+   "wrong_qb_branch": {
+    "layer": 2,
+    "observable": "frabre_branch"
+   },
+   "phase_bin_swap": {
+    "layer": 1,
+    "observable": "spectrum_bins",
+    "hs_must_pass": true
+   },
+   "gradient_sign_flip": {
+    "layer": 3,
+    "observable": "gradient_sign"
+   }
+  },
+  "instances": {
+   "stale_history": [
+    "haringvliet01",
+    "m1b_wind_cap"
+   ],
+   "wrong_qb_branch": [
+    "m1b_roi_surfspot_a"
+   ],
+   "phase_bin_swap": [
+    "A3_crossing_swell_dia_triads",
+    "A2_steep_bar_breaking"
+   ],
+   "gradient_sign_flip": [
+    "surrogate"
+   ]
+  },
+  "instance_rule": "the scorer recomputes every family from the frozen instance list: each instance's unmutated control PASSes, the mutant FAILs, its intended observable is among the failed observables (phase_bin_swap: the hs / m0 / action rows still PASS); a missing instance is INCOMPLETE"
+ },
+ "verdicts": "PASS | FAIL | INCOMPLETE (timeout, missing case/scope, empty required stratum, unratified or deferred required row, unreadable evidence)",
+ "rotation": {
+  "status": "PROPOSED (lane m1b-f1-v4-ratify, preregistered at this commit BEFORE any fma / GPU candidate ran on the rotation decks; manager DECISION + cross-family critic pending)",
+  "base": "m1b_roi_surfspot_a",
+  "generator": "tests/v4_prod/v4_rot.py gen --check (every committed rotation file is byte-identical to the generator output)",
+  "fixture": "m1b_roi_surfspot_a",
+  "fixture_note": "F1 tables of every rotation run use the base fixture's registered constants (Hmin_m, Hsig_ref_max, all_calm): rotation-invariant quantities of the same physical problem",
+  "transform": "rigid rotation in the ALPC = 0 problem frame: k x (x' = Ly - y, y' = x); directions + 90 k deg = + 9 k CIRCLE bins (SPCDIR = ALPC + DDIR/2 + (ID-1) DDIR, swanpre1.ftn:1782, 4849); bathymetry copied as text",
+  "families": {
+   "full": {
+    "physics": "base deck physics unchanged (GEN3 WESTH wind + WCAP, DIA, BREAKING 1.0 0.73, FRICTION JONSWAP 0.038, TRIAD DCTA), free STOPC stop",
+    "forced_iterations": 0,
+    "decks": {
+     "0": {
+      "case": "m1b_roi_surfspot_a",
+      "deck": "tests/v4_prod/rot/m1b_rot0.swn",
+      "deck_sha256": "0dcfa3c27df378b5a9b5a906b56d1ecbb25b9feed6b31b8ad387dfa6b06c3740",
+      "mat": "m1b_rot0.mat"
+     },
+     "90": {
+      "case": "m1b_rot90",
+      "deck": null,
+      "deck_sha256": null,
+      "mat": "m1b_rot90.mat"
+     },
+     "180": {
+      "case": "m1b_rot180",
+      "deck": null,
+      "deck_sha256": null,
+      "mat": "m1b_rot180.mat"
+     }
+    },
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "monotonicity",
+     "frabre_branch",
+     "breaking_front"
+    ]
+   },
+   "lin": {
+    "physics": "propagation + refraction + JONSWAP bottom friction only (no WIND / GEN3 / BREAKING / TRIAD; OFF QUAD, WCAP, BREA); the physics on which serial SWAN 41.51 is rotation-invariant to FP32 rounding [M]",
+    "forced_iterations": 30,
+    "forced_npnts": "101.",
+    "forced_stopc": "0.005 0.01 0.005",
+    "decks": {
+     "0": {
+      "case": "m1b_roi_surfspot_a",
+      "deck": "tests/v4_prod/rot/m1b_rot0_lin.swn",
+      "deck_sha256": "9184fa63bc0e99271337c4e7b709b607f255b558ac523f6e193c48ea9aadc8e8",
+      "mat": "m1b_rot0_lin.mat"
+     },
+     "90": {
+      "case": "m1b_rot90",
+      "deck": "tests/v4_prod/rot/m1b_rot90_lin.swn",
+      "deck_sha256": "9989a08e68e132c88fa4b64fe65a226562289fc8b7879a6469de4220f2b813e9",
+      "mat": "m1b_rot90_lin.mat"
+     },
+     "180": {
+      "case": "m1b_rot180",
+      "deck": "tests/v4_prod/rot/m1b_rot180_lin.swn",
+      "deck_sha256": "36be082d90cc2abe70ec85195af047acadb62b4106f536c8a1253c264fbaa744",
+      "mat": "m1b_rot180_lin.mat"
+     }
+    },
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "forced_iterations",
+     "mat_census",
+     "seam_report",
+     "monotonicity"
+    ]
+   }
+  },
+  "companion_reference": {
+   "case": "m1b_roi_surfspot_a",
+   "file": "swg_final.hot",
+   "rule": "the full 0-degree companion (output requests only differ) must reproduce the base case's pinned serial reference hotfile byte for byte"
+  },
+  "lin_invariance": {
+   "rule": "every variant V on its OWN linear-family runs: max over valid points of |V(rot_k) - R_k V(rot_0)| <= bound, k = 90, 180 (Dir circular, Dir / Dspr / Tm01 on the energetic mask Hsig_R >= sqrt(1e-3) max Hsig_R of the 0-degree run); hot.AC2: max |AC2_V(rot_k) - roll_9k R_k AC2_V(rot_0)| / max |AC2_V(rot_0)| <= bound",
+   "derivation": "bound = up125(4 x serial32 envelope over k = 90, 180) [M] serial32 forced-30 envelope: Hsig 3.576e-06 m, Tm01 2.96e-05 s, Dir 1.22e-04 deg, Dspr 2.33e-04 deg, Ubot 6.68e-06 m/s, RTpeak 0 (zero envelope -> exact), AC2 1.257e-06; up125 = round up to 1, 2, 5 x 10^k (the rule of the m0-oracle / m1b-tolerances tables)",
+   "bounds": {
+    "Hsig": 2e-05,
+    "Tm01": 0.0002,
+    "Dir": 0.0005,
+    "Dspr": 0.001,
+    "Ubot": 5e-05,
+    "RTpeak": 0.0,
+    "hot.AC2_rel": 1e-05
+   }
+  },
+  "geometry": "every variant and family: Xp, Yp, Depth of V(rot_k) == the rigid motion of V(rot_0) exactly (FP32 values; validity masks identical) and the hotfile active-point set maps exactly",
+  "full_asymmetry": "REPORT (never gated): serial SWAN 41.51 is NOT rotation-invariant with depth-induced breaking on this deck [M]: the saturated-breaking cells (Qb = 1, depth 0.09-0.65 m) next to the emergent bar crest converge to sweep-order-dependent states (0 vs 180 deg up to 0.43 m Hs, 16 cells > 1 cm; median 4.8e-07 m); every variant reports D_V = V(rot_k) - R_k V(rot_0) and, for a candidate, the excess |D_V - D_serial32|",
+  "candidate": "a candidate (twin / GPU) must PASS layer2 (accuracy history, STOPC flip / forced iterations, MAT census, seam, monotonicity, FRABRE proxies) and f1_state against serial32 at EACH orientation of BOTH families, plus geometry and lin_invariance; the serial32 control passes the same rows as identity controls plus companion_solve_identity",
+  "census": {
+   "full0": {
+    "mat_outputs": [
+     "m1b_rot0.mat"
+    ],
+    "source_terms": [],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "monotonicity",
+     "frabre_branch",
+     "breaking_front"
+    ]
+   },
+   "full90": {
+    "mat_outputs": [
+     "m1b_rot90.mat"
+    ],
+    "source_terms": [],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "monotonicity",
+     "frabre_branch",
+     "breaking_front"
+    ]
+   },
+   "full180": {
+    "mat_outputs": [
+     "m1b_rot180.mat"
+    ],
+    "source_terms": [],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "mat_census",
+     "seam_report",
+     "monotonicity",
+     "frabre_branch",
+     "breaking_front"
+    ]
+   },
+   "lin0": {
+    "mat_outputs": [
+     "m1b_rot0_lin.mat"
+    ],
+    "source_terms": [],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "forced_iterations",
+     "mat_census",
+     "seam_report",
+     "monotonicity"
+    ]
+   },
+   "lin90": {
+    "mat_outputs": [
+     "m1b_rot90_lin.mat"
+    ],
+    "source_terms": [],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "forced_iterations",
+     "mat_census",
+     "seam_report",
+     "monotonicity"
+    ]
+   },
+   "lin180": {
+    "mat_outputs": [
+     "m1b_rot180_lin.mat"
+    ],
+    "source_terms": [],
+    "rows": [
+     "accuracy_history",
+     "stopc_flip",
+     "forced_iterations",
+     "mat_census",
+     "seam_report",
+     "monotonicity"
+    ]
+   }
+  },
+  "f1_state": "candidate vs serial32 at every orientation: the REGISTERED state comparator (swgcmp core.compare, tests/tolerances/state.freerun.proposed.json: hot.AC2 spectrum row, every other hot.* field exact) on swg_final.hot, with the base fixture's effective options (breaking = false for the lin family); the case binding of swgcmp.api is replaced by the manifest's deck registration (run.json deck_edit: registered deck_override SHA-256 / replace_num forced count, staged case decks hash-checked by caseman stage).  MAT-table F1 of the rotation decks is NOT judged (needs fixture + exception-mask registration of m1b_rot90 / m1b_rot180 in the tolerance tables: manager DECISION); SWAN's own output routines derive every MAT field from this state"
+ }
+}

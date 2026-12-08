@@ -1,0 +1,175 @@
+{
+ "case": "shoal02",
+ "title": "shoaling, sloping beach, unstructured mesh",
+ "kind": "unstructured",
+ "source": "official SWAN test case, shoal.tar.gz (pinned in oracle/SHA256SUMS)",
+ "deck": "INPUT.swn",
+ "deck_sha256": "a405f3e20700439f6df24cbc79a28ea5a20b577446e7ade92f76332bf814fe6d",
+ "deck_origin": {
+  "path": "external/testcases/shoal/shoal/a21sho02.swn",
+  "sha256": "09e3f160ebfdeb0b01238b9fdfa840d9d8287542097c2661970b139d6daf26e0",
+  "changes": [
+   "appended: HOTFILE 'swg_final.hot' UNFORMATTED (bit-preserving output, no effect on the solve)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "a21shoa.bot",
+   "src": "external/testcases/shoal/shoal/a21shoa.bot",
+   "sha256": "81429d35528541cd0173160e746593d074c07d72ca15254117a637fc5547efe7"
+  },
+  {
+   "name": "a21shoa.loc",
+   "src": "external/testcases/shoal/shoal/a21shoa.loc",
+   "sha256": "9696f74172447337c0f61c558689466d2f5b36e8df16e9cf37f7746842272333"
+  },
+  {
+   "name": "a21shoa.node",
+   "src": "external/testcases/shoal/shoal/a21shoa.node",
+   "sha256": "843186605d6c3f3de9e15bbb833ea1cf2a32395c77316e664ff7f345fc14dbb8"
+  },
+  {
+   "name": "a21shoa.ele",
+   "src": "external/testcases/shoal/shoal/a21shoa.ele",
+   "sha256": "bdee3948085233529c4d9cd4b2fd917ebb084731f653f6ed37c3ede00389eded"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "grid": {
+  "nverts": 2612,
+  "ncells": 4782,
+  "msc": 41,
+  "mdc": 81,
+  "type": "unstructured"
+ },
+ "effective_options": {
+  "MSC": 41,
+  "MDC": 81,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 50,
+  "ITFRE": 1,
+  "IREFR": 0,
+  "IBOT": 0,
+  "ISURF": 0,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "df/f": 0.04106,
+  "DDIR": 0.25,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "ALPHA": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13,
+  "NVERTS": 2612,
+  "NCELLS": 4782,
+  "NFACES": 7393
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is BSBT",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Surf breaking is off",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 2,
+ "accuracy_log_last": [
+  100.0,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 2.052,
+  "label": "[M] single run, nice 19, taskset 1, shared host (not a benchmark timing)",
+  "utc": "2026-12-05T13:27:45Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "a21sho02.spc": "574dd8edb3a9c65c1dba07b317de2364bb73ad7187531cbc3bd752038e55fc0b",
+   "a21sho02.tab": "b19e16367451e730c6704544faa308ad256a4dca8466b88c6b95130e2cca6ed7",
+   "a21sho02.tbl": "2f244d1f0a0a54c0e254eacb3643321ab95ba4cd6888b57187de4d390c793579",
+   "swg_final.hot": "955ff0721f1ddc727bd779bfcdde4e2ede0deac256763c1232e8c44c8ff629d2"
+  },
+  "reproduced_from": {
+   "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+   "host": "old host (Ryzen 9 9950X, glibc 2.43, conda gcc 14.3.0-19, exe af337272)",
+   "utc": "2026-12-05T02:12:34Z",
+   "wall_s": 1.458,
+   "label": "[M] single run, nice 19, taskset 14, shared host (not a benchmark timing)",
+   "note": "this executable produced the output hashes first; the present producer reproduces every output file byte for byte (PRINT: rule L0012)",
+   "proof": {
+    "file": "tests/oracle/crosshost/crosshost.json",
+    "sha256": "921394f299948941260f65228f19bb9f6309e05922932666516ee9b160e3a27e",
+    "verdict": "IDENTICAL",
+    "utc": "2026-12-05T11:58:43Z",
+    "files_compared": 7,
+    "bytes_compared": 34815307
+   }
+  }
+ }
+}

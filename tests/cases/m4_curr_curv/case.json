@@ -1,0 +1,188 @@
+{
+ "case": "m4_curr_curv",
+ "title": "m4_curr_curv",
+ "kind": "structured",
+ "source": "lane m4-curv-currents-prep synthetic deck (tests/m4_full/mkdecks.py): analytic inputs, no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "d65a0ac9220b4565cfd767b6dc347efb4ce1c68e9d8000f84dcd73b93c48915f",
+ "deck_origin": {
+  "path": "tests/m4_full/mkdecks.py",
+  "sha256": "870a312d7aac8a3d1207ebe8bc0add42d6d36116a47d4342b2e5924c2b0f2664",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m4_curr_curv.bot",
+   "src": "tests/cases/m4_curr_curv/m4_curr_curv.bot",
+   "sha256": "dc237d2effad3f7e29249df2b59754afd598d23a4d16e76cb1a59f41ba273360"
+  },
+  {
+   "name": "m4_curr_curv.cur",
+   "src": "tests/cases/m4_curr_curv/m4_curr_curv.cur",
+   "sha256": "9cfa7de588eb89a614b8fbca66a1e31b7b9c451e1322cf29d1bc40599b91ebb8"
+  },
+  {
+   "name": "m4_curr_curv.grd",
+   "src": "tests/cases/m4_curr_curv/m4_curr_curv.grd",
+   "sha256": "520ff2bb051d702bd0b9cf8a5cecaa7e3af6c1c5c1712ab4e1c5a7987c9bcaac"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m4_curr_curv.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "grid": {
+  "mxc": 31,
+  "myc": 21,
+  "mcgrd": 652,
+  "msc": 25,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 31,
+  "MYC": 21,
+  "MCGRD": 652,
+  "MSC": 25,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 8,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 1,
+  "ISURF": 1,
+  "IWCAP": 1,
+  "IWIND": 3,
+  "ITRIAD": 5,
+  "IQUAD": 2,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 0.0,
+  "DY": 0.0,
+  "df/f": 0.1329,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 11.0,
+  "DIR": -110.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 0.1,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "EPS2": 0.0001,
+  "OUTPUT": 0,
+  "NITER": 20,
+  "LAMBDA": 0.25,
+  "CNL4": 30000000.0,
+  "CSH1": 5.5,
+  "CSH2": 0.833,
+  "CSH3": -1.25,
+  "TRFAC": 4.4,
+  "POWER": 1.333,
+  "URCRI": 0.63,
+  "GAMMA": 0.038,
+  "(CDS2):": 2.36e-05,
+  ":": 0.00302,
+  ":#2": 2.0,
+  ":#3": 1.0,
+  ":#4": 1.0,
+  "ALPHA": 1.0,
+  "GAMMA#2": 0.73,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Solver is SIP",
+  "Current is  on",
+  "DCTA (Booij et al, 2009) is employed",
+  "Biphase based on Eldeberky (1996)",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Wind drag is Wu",
+  "Snyder/Komen wind input",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [
+  {
+   "IWIND": 2,
+   "IWCAP": 0,
+   "IQUAD": 0
+  },
+  {
+   "IWIND": 3,
+   "IWCAP": 1,
+   "IQUAD": 2
+  }
+ ],
+ "iterations": 8,
+ "accuracy_log_last": [
+  88.02,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 1.246,
+  "label": "[M] single run, nice 19, taskset 2,3,8,9, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T09:41:48Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m4_curr_curv.mat": "5ccaeda4d84582f86fb2894923c8dfdc1ad9b55e632922fcadaacd860b88254d",
+   "swg_final.hot": "c53070c0a0457639c8f21d594ded78cd9c911a7ed45f406f71f929e29a0e7a3a"
+  }
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "schema": "swg-exception-masks-1",
+ "case": "haringvliet01",
+ "sentinel": "0x7F800001",
+ "source": "SWAN 41.51 swanout2.ftn:2909 (NANVAL = 255*2**23+1), 3027-3032 (written where the value equals the exception value)",
+ "oracle": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f"
+ },
+ "fields": {
+  "f31har01.mat.Botlev": {
+   "shape": [
+    89,
+    99
+   ],
+   "n_fill": 3647,
+   "sha256": "29dd28301119f929e7bfd494f09ea02d18e041b7a745025f2908b3d9e718b285"
+  },
+  "f31har01.mat.Hsig": {
+   "shape": [
+    89,
+    99
+   ],
+   "n_fill": 3812,
+   "sha256": "e7690542e473ad07035ffc189ab5d9dfe5311bbb9130d2dec9da801055c9d888"
+  },
+  "f31har01.mat.Tm01": {
+   "shape": [
+    89,
+    99
+   ],
+   "n_fill": 3812,
+   "sha256": "e7690542e473ad07035ffc189ab5d9dfe5311bbb9130d2dec9da801055c9d888"
+  },
+  "f31har01.mat.Dspr": {
+   "shape": [
+    89,
+    99
+   ],
+   "n_fill": 3812,
+   "sha256": "e7690542e473ad07035ffc189ab5d9dfe5311bbb9130d2dec9da801055c9d888"
+  }
+ }
+}

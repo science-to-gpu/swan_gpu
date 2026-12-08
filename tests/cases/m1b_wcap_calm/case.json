@@ -1,0 +1,177 @@
+{
+ "case": "m1b_wcap_calm",
+ "title": "CONTROL cold all-calm whitecapping: m1b_wind_cap geometry with a calm wind field and no boundary: GEN3 WESTH (IWIND=5, IWCAP=7 from iteration 2), every wet task has zero energy (SINTGRL leaves ACTOT EDRKTOT EKTOT ETOT1 ETOT2 ETOT4 SIGM_WAM unassigned, swancom1.ftn:5831-5886); the savepoint must not serialise them",
+ "kind": "structured",
+ "source": "lane m1b-fixtures synthetic deck (tests/m1b_fixtures/mkcases.py): analytic bathymetry/forcing, no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "614378a7f0620ca18b169fae0111e00cbc5a105727bbcd0f3f4131990c560ed8",
+ "deck_origin": {
+  "path": "tests/m1b_fixtures/mkcases.py",
+  "sha256": "42e902b0914ad4617d495f50392cb1d02b19e6bfa07168cc6db514a4791aa1a4",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m1b_wcap_calm.bot",
+   "src": "tests/cases/m1b_wcap_calm/m1b_wcap_calm.bot",
+   "sha256": "02b537bb897b5e05f476c8eb38dd685f32e0a8b621ff3650f79420dd404dd696"
+  },
+  {
+   "name": "m1b_wcap_calm.wnd",
+   "src": "tests/cases/m1b_wcap_calm/m1b_wcap_calm.wnd",
+   "sha256": "4958a77af82acd8a1f6844fb68d4d79bad2c7b4c87a128157e620ee9b67b5c96"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m1b_wcap_calm.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "m1b": {
+  "branches_targeted": [
+   "SWCAP IWCAP=7 on zero-energy tasks (early return, swancom2.ftn:2468-2472)",
+   "M_WCAP moments withheld"
+  ],
+  "roi_calibration_holdout": false,
+  "control_deck": true
+ },
+ "grid": {
+  "mxc": 41,
+  "myc": 31,
+  "mcgrd": 1272,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 41,
+  "MYC": 31,
+  "MCGRD": 1272,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 4,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 0,
+  "IWCAP": 7,
+  "IWIND": 5,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 500.0,
+  "DY": 500.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "CDS2": 5e-05,
+  "BR": 0.00175,
+  "ALPHA": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Wind drag is Wu",
+  "Yan/Westhuysen wind input",
+  "Surf breaking is off",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [
+  {
+   "IWIND": 2,
+   "IWCAP": 0,
+   "IQUAD": 0
+  },
+  {
+   "IWIND": 5,
+   "IWCAP": 7,
+   "IQUAD": 0
+  }
+ ],
+ "iterations": 2,
+ "accuracy_log_last": [
+  100.0,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 0.635,
+  "label": "[M] single run, nice 19, taskset 5, shared host (not a benchmark timing)",
+  "utc": "2026-12-06T14:30:24Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m1b_wcap_calm.mat": "b548abd36401b2ac6f9eb4d1e3ab9b3cd62551191ce124623c2e077d23f72eb7",
+   "m1b_wcap_calm.spc": "2ffa62076a6b1a6c885d4a4f5ac4566e98ea30e43b2483588af4672b7f39aeea",
+   "m1b_wcap_calm.tab": "1e2e74cc9d93dff465d910b4bc9499a2cf45e8a8f38870262c00db42f2205a59",
+   "swg_final.hot": "af212cc54df769947078c3111242bbd528cfd35a7ff2c2616b52ae4bd40a3f4e"
+  }
+ }
+}

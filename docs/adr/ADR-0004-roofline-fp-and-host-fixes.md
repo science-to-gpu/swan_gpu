@@ -1,0 +1,32 @@
+# ADR-0004 — Roofline reachability certificate, launch diagnosis, parallel strict/prod FP, memory priority & host fixes (design v1.5)
+
+Status: **accepted** 2026-12-05 (manager; primary design critic `gpt-6.2-astra` review in `docs/consortium/design_audit_v14_astra.md`, ledger L0053).
+`docs/KERNEL_DESIGN.md` v1.2 + ADR-0002 + ADR-0003 + this ADR = **v1.5**. Where they differ, the newer ADR wins.
+
+## 1. Roofline gate model (amends ADR-0003 §2; rejects m0-roof's 0.215 ms B=1 gate)
+- The draft `m0-roof` acceptance gate (`0.215 ms` B=1 / `2.397 ms` B=8 on GTX 1080 Ti) is **rejected as a scoring gate** (retained only as a diagnostic horizon): it subtracted an unproven `4 × (L2 + SMs × SMEM) = 22.54 MB` carry, assumed unproven 2-pass sweep fusion, allowed zero-cost SOLMAT factorization in the LP, omitted synchronization/L2 latency and narrow-corner SM underutilization (230/587 levels have `< 28` ready CTAs at B=1), and used dirty/non-idle card measurements.
+- `m0-roof` must publish **two distinct quantities** for every pre-registered benchmark (case, option/schedule class, FP contract, full iteration boundary, live entry/exit data, batch composition, physical DRAM bytes counter):
+  1. **Information-theoretic horizon `H`** (diagnostic only, never relaxed): `H = max(Q / C_dram, max_r W_r / C_r, longest weighted path)` over the audited value-dependence graph, labeling empirical rates and relaxations explicitly.
+  2. **Reachability-certified architectural bound `(L, U)`** for the exact-order schedule class: a reproducible lower certificate `L` AND a feasible same-class witness schedule with upper time `U` (`L ≤ T* ≤ U`), constrained by serial versions, per-SM registers/CTAs/SMEM, actual ready-width histograms, bandwidth/issue capacities, non-overlappable barriers/crossing-edge publication, convergence visibility, and transfers; validated on held-out widths with uncertainty reported.
+- Committed gates `≤ 1.5 × L` (stretch `≤ 1.2 × L`) and `≤ 1.25 × Q` freeze **only when the witness schedule fits both commitments** and passes independent `gpt-6.2-astra` review + ledger DECISION. Until then, rows stay unscoreable (four-sweep conditional ADR comparator today: `0.893 ms` B=1 / `4.403 ms` B=8 on GTX 1080 Ti, informational only); owner speed-up floors P1–P3, S1, and R1 stay in force.
+
+## 2. Launch-overhead diagnosis & executor mandate (corrects ADR-0003 §2 prose & FINDINGS E13)
+- Measured on GTX 1080 Ti (`m0-roof` + `m1a-exec` [M]): minimal streamed host launch = `1.32 µs`, synchronized launch = `4.70 µs` (`587 × 1.32–4.70 µs = 0.78–2.76 ms`), NOT `43 µs/level = 25 ms/it` (the earlier 43 µs figure timed populated M0 probe levels with forced profile sync). Transport's `31.7 / 111.4 ms` is overwhelmingly point-kernel and global-memory bound.
+- `m1a-perf` keeps one `Executor<PointFn>` with `levels + CTA + dir-fast` as control, measures matched empty-`PointFn` executor overhead (never replacing the audited ADR-0001 queue protocol with volatile token polling), and selects among `levels` / `graph` / `coop` / `queue` per measured regime on real kernels (≥ 10 paired idle runs, ≥ 5 % gain at one B, ≤ 2 % regression at both, ADR-0002 §3).
+
+## 3. Parallel `strict` and `prod` FP qualification (amends ADR-0002 §4)
+- On GTX 1080 Ti (1:32 FP64) and RTX 5090 (1:64 FP64), FP64 transcendentals cost 34–61× FP32 and strict Thomas division costs `35.8 ns` vs `6.78 ns` with FMA + prepared reciprocal [M].
+- Replace ADR-0002 §4's `≤ 4.5 ms` B=1 veto with a reporting threshold. Maintain **both AOT profiles from Day 1**:
+  - `strict` (`--fmad=false`, IEEE div/sqrt, oracle order): bitwise validation/bisect reference and `m1a-perf` acceptance gate.
+  - `prod` (separate build ID, explicit per-routine FMA / prepared reciprocal / native FP32 math; **no global `-use_fast_math`**, declared DOUBLE sites / pivot guards / NaN & zero semantics preserved unless qualified): qualified against pristine serial via pre-registered §6 per-observable tolerances + near-threshold/guard fixtures + Haringvliet forced-18 & free-stop + mixed batches + hotfile comparison.
+- `m1b-math` prioritizes pinned symbols, compiler/IFUNC/rounding census, epoch-frozen host tables, and **one hot dynamic vertical slice first (Westhuysen `powf`/`tanhf`)** priced in a real kernel at B=1/8; exhaustive unary `2^32` work runs independently and must not stall `M1-POS`.
+
+## 4. Memory efficiency & `sm_61` 48 KiB / `sm_120` 99 KiB priority
+1. **Priority 1 (`m1a-perf`):** sector-compact frequency-fast transport tile (`19,088 B → ~5,264 B`, removing up to `268.8 MB/case/it` off-sector writes); allocate **0 production global slots** for wholly SMEM-resident profiles, and cap fallback slots to `min(ready_width × B, admitted_workers)` with chunked/grid-stride binding (never modulo aliasing).
+2. **Priority 2 (M1b / P3):** full-physics explicit phase-overlaid `PointWorkspace` (`common_live + max_phase(scratch)` queried against the device's `48 KiB` / `99 KiB` cap with bounded global-slot fallback); on-device convergence reduction for P3 (`8 MB/case/it → O(1)` bytes D2H, preserving exact serial moment & threshold counts).
+3. **Priority 3:** compact `TTask` (`68 B → ~32 B`, splitting replay metadata from hot descriptors, sharing regular affine sweep metrics) and epoch-input hashing before `build_tables` in `tsession.cpp` (S1 / multi-step speedup).
+
+## 5. Host dispatch bug (`XYTST`), `CANAIRY-FLOOR`, multi-arch & build velocity
+- **Canairy `status -1` bug (`host/src/swghost.f90:624`):** `SWAN` allocates `XYTST` only in the `TEST` parser (`swanpre1.ftn:581–615`); decks without `TEST` (including `canairy_parent` and `canairy_nest`) trigger an invalid `SIZE(XYTST)` inquiry → `SWG_ERR_ARG (-1)` with blank `REASON()`. Fix immediately upon integration: branch on `ALLOCATED(XYTST)` (register canonical typed empty entry when unallocated), capture field/shape/`swg_last_error()` in `CHK` before handle creation, and add regression tests for decks with and without `TEST`.
+- **Parallel roadmap after M0/M1a merges:** run `m1a-perf`, `m0-floor` (all 12 real Canairy parent→nest pairs, solve excluded; > 3 s host floor advances `--serve` / binary nest / device `SWOUTP`), and scoped `m1b-math` in parallel.
+- **Build hygiene:** support CMake list `SWG_CUDA_ARCH` (e.g. `61;120`, emitting `<N>-real` per entry, zero PTX), decouple `host/build_host.sh` Fortran compilation from core-only C++ relinks, and ship a `≤ 3 min` incremental author gate alongside the detached clean merge gate.

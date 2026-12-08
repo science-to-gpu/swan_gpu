@@ -1,0 +1,26 @@
+GLIBC_2.2.5 {
+  global:
+    acosf; asinf; atan2; atan2f; atanf; cabs; cos; cosf; coshf;
+    log10f; lround; lroundf; sin; sincos; sincosf; sinf; sinhf;
+    tanf; tanhf;
+};
+
+GLIBC_2.27 {
+  global:
+    expf; logf; powf;
+};
+
+GLIBC_2.29 {
+  global:
+    log; pow;
+};
+
+GCC_4.0.0 {
+  global:
+    __powidf2; __powisf2;
+};
+
+GFORTRAN_8 {
+  global:
+    _gfortran_pow_i4_i4;
+};

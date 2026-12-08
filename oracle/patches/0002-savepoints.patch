@@ -1,0 +1,425 @@
+--- a/swancom1.ftn
++++ b/swancom1.ftn
+@@ -1484,6 +1484,7 @@
+ !TIMG      CALL SWTSTO(135)                                                    40.41
+ !
+ !TIMG      CALL SWTSTA(103)                                                    40.23
++      CALL SWGSLV(IT,KGRPNT,SPCSIG,SPCDIR,XCGRID,YCGRID,AC2,COMPDA)
+       DO 450 ITER = 1, ITERMX                                             30.00
+ 
+ !       initialise local (thread private) counter for SIP solver          40.31
+@@ -1695,6 +1696,7 @@
+ !
+ !       *** loop over sweep directions ***
+ !
++        CALL SWGITB(ITER)
+ !WFR        DO 410 SWPDIR = 1, 4
+ !JAC        DO 410 ISWP = 0, 3
+ !JAC
+@@ -1946,6 +1948,7 @@
+ !WFR!                                                                         40.30
+ !WFR! ======================================================================  40.30
+ !WFR
++            CALL SWGSWB(SWPDIR)
+ !WFR            DO 400 JDUM = JS+JWFRS, JE+JWFRE, INCJ                        40.30
+ !WFR
+ !WFR             JJ = JDUM-JNODE+1                                            40.30
+@@ -1997,6 +2000,7 @@
+ !$              END IF                                                    40.31
+ 
+ !TIMG                CALL SWTSTA(104)                                          40.23
++                CALL SWGTKB(IX,IY)
+                 CALL SWOMPU (SWPDIR,KSX              ,KSY              ,
+      &            IX               ,IY               ,DDX              ,
+      &            DDY              ,DT               ,SNLC1            ,
+@@ -2031,6 +2035,8 @@
+      &            MEMSINA          ,MEMSINB          ,                    40.88
+      &            CAX1             ,CAY1                                  40.22
+      &                                                                 )
++                CALL SWGPTX('pt.exit',AC2,COMPDA,MCGRD)
++                CALL SWGTKE
+ !TIMG                CALL SWTSTO(104)                                          40.23
+ !MPI                IF (STPNOW()) RETURN                                      34.01
+ 
+@@ -2067,6 +2073,7 @@
+ !WFR             END IF                                                       40.30
+ !WFR
+  400        CONTINUE
++            CALL SWGSWE(AC2,COMPDA,MCGRD)
+ !$OMP ENDDO NOWAIT                                                        40.22
+ !JAC
+ !JAC! ======================================================================  40.30
+@@ -2267,6 +2274,14 @@
+ !       *** this is done in parallel within OpenMP environment ***        40.31
+ !
+ !TIMG        CALL SWTSTA(102)                                                  40.23
++        CALL SWGSTP('iter.stpc.in.HSAC0',HSAC0,MCGRD)
++        CALL SWGSTP('iter.stpc.in.HSAC1',HSAC1,MCGRD)
++        CALL SWGSTP('iter.stpc.in.HSAC2',HSAC2,MCGRD)
++        CALL SWGSTP('iter.stpc.in.SACC0',SACC0,MCGRD)
++        CALL SWGSTP('iter.stpc.in.SACC1',SACC1,MCGRD)
++        CALL SWGSTP('iter.stpc.in.SACC2',SACC2,MCGRD)
++        CALL SWGSTP('iter.stpc.in.HSDIFC',HSDIFC,MCGRD)
++        CALL SWGSTP('iter.stpc.in.TMDIFC',TMDIFC,MCGRD)
+         IF (PNUMS(21).EQ.0.) THEN                                         40.41
+            CALL SACCUR (COMPDA(1,JDP2),KGRPNT          ,                  40.30
+      &             XYTST           ,                                      40.41
+@@ -2344,6 +2359,15 @@
+ !$OMP BARRIER                                                             40.22
+ !
+ !       --- check if breaker index for BKD needs to be modified           41.96
++        CALL SWGITH('iter.HSAC0',HSAC0,MCGRD)
++        CALL SWGITH('iter.HSAC1',HSAC1,MCGRD)
++        CALL SWGITH('iter.HSAC2',HSAC2,MCGRD)
++        CALL SWGITH('iter.SACC0',SACC0,MCGRD)
++        CALL SWGITH('iter.SACC1',SACC1,MCGRD)
++        CALL SWGITH('iter.SACC2',SACC2,MCGRD)
++        CALL SWGITH('iter.HSDIFC',HSDIFC,MCGRD)
++        CALL SWGITH('iter.TMDIFC',TMDIFC,MCGRD)
++        CALL SWGITE(AC2,COMPDA,MCGRD,ACCUR,INOCNV)
+         IF (MODGAM .AND. ACCUR.GE.PNUMS(37)) MODGAM = .FALSE.             41.96
+ !
+ !       *** if accuracy has been reached then the iteration ***
+@@ -2354,6 +2378,7 @@
+ !
+  450  CONTINUE                                                            30.00
+  470  CONTINUE
++      CALL SWGEND
+ !TIMG      CALL SWTSTO(103)                                                    40.23
+ 
+ !----------------------------------------------------------------------   40.22
+@@ -3250,6 +3275,7 @@
+ !
+ !     *** determine whether the point is a test point ***
+ !
++      CALL SWGENT(AC2,AC1,COMPDA,MCGRD)
+       IPTST  = 0
+       TESTFL = .FALSE.
+       IF (NPTST.GT.0) THEN
+@@ -3381,6 +3407,23 @@
+ !     *** compute the propagation velocities CAS and CAD   ***
+ 
+ !TIMG      CALL SWTSTA(113)                                                    40.23
++      CALL SWGSPR('pt.psel.KWAVE',KWAVE,MSC,MICMAX,1)
++      CALL SWGSPR('pt.psel.CGO',CGO,MSC,MICMAX,1)
++      CALL SWGSPR('pt.psel.DMW',DMW,MSC,MICMAX,1)
++      CALL SWGSPR('pt.psel.CAX',CAX,MDC,MSC,MICMAX)
++      CALL SWGSPR('pt.psel.CAY',CAY,MDC,MSC,MICMAX)
++      CALL SWGSPR('pt.psel.RDX',RDX,2,1,1)
++      CALL SWGSPR('pt.psel.RDY',RDY,2,1,1)
++      CALL SWGSPI('pt.psel.IDCMIN',IDCMIN,MSC,1,1)
++      CALL SWGSPI('pt.psel.IDCMAX',IDCMAX,MSC,1,1)
++      CALL SWGSPI('pt.psel.ISCMIN',ISCMIN,MDC,1,1)
++      CALL SWGSPI('pt.psel.ISCMAX',ISCMAX,MDC,1,1)
++      CALL SWGSPL('pt.psel.ANYBIN',LSWMAT(1,1,JABIN),MDC,MSC,1)
++      CALL SWGSPI('pt.psel.IDTOT',IDTOT,1,1,1)
++      CALL SWGSPI('pt.psel.ISTOT',ISTOT,1,1,1)
++      CALL SWGSPI('pt.psel.IDDLOW',IDDLOW,1,1,1)
++      CALL SWGSPI('pt.psel.IDDTOP',IDDTOP,1,1,1)
++      CALL SWGSPI('pt.psel.ISSTOP',ISSTOP,1,1,1)
+         CALL SPROSD (SPCSIG         ,KWAVE          ,CAS            ,     40.03
+      &               CAD            ,CGO            ,                     30.80
+      &               COMPDA(1,JDP2) ,COMPDA(1,JDP1) ,SPCDIR(1,2)    ,
+@@ -3399,6 +3442,7 @@
+ !        *** compute the change of propagation velocity CAD   ***
+ !        *** due to the use of spherical coordinates          ***
+ !
++         CALL SWGSRR('pt.dspher.CADIN',CAD,MDC,MSC,1)
+          CALL DSPHER (CAD                ,CAX            ,                40.41 33.09
+      &                CAY                ,                                40.41
+      &                LSWMAT(1,1,JABIN)  ,YCGRID         ,                40.02
+@@ -3406,6 +3450,8 @@
+       ENDIF
+ !TIMG      CALL SWTSTO(114)                                                    40.23
+ !
++      CALL SWGSPR('pt.prosd.CAS',CAS,MDC,MSC,MICMAX)
++      CALL SWGSPR('pt.prosd.CAD',CAD,MDC,MSC,MICMAX)
+       IF ( IDTOT.GT.0 ) THEN                                              40.41 25/MAR
+ !
+ !       *** initialize friction velocity and Fpm frequency even ***
+@@ -3435,6 +3481,15 @@
+ !       *** fill in the triad interpolation and scaling factors           42.01
+ !           for current grid point                                        42.01
+ !
++        IF (IWIND.GE.1) THEN
++          CALL SWGSPR('pt.wind.WIND10',WIND10,1,1,1)
++          CALL SWGSPR('pt.wind.THETAW',THETAW,1,1,1)
++          CALL SWGSPI('pt.wind.IDWMIN',IDWMIN,1,1,1)
++          CALL SWGSPI('pt.wind.IDWMAX',IDWMAX,1,1,1)
++          CALL SWGSPL('pt.wind.ANYWND',ANYWND,MDC,1,1)
++        ENDIF
++        CALL SWGSPR('pt.wind.UFRIC',UFRIC,1,1,1)
++        CALL SWGSPR('pt.wind.FPM',FPM,1,1,1)
+         IF (ITRIAD.EQ.1 .OR. ITRIAD.EQ.11) THEN                           42.01
+            QTL2(:,1) = QTRI2(:,KCGRD(1),1)                                42.01
+            QTL2(:,2) = QTRI2(:,KCGRD(1),2)                                42.11
+@@ -3468,6 +3523,7 @@
+      &                 ISSTOP           ,LSWMAT(1,1,JABIN) ,              40.02
+      &                 XCGRID           ,YCGRID            ,              41.53
+      &                 RDX              ,RDY               ,OBREDF    )   40.00
++           CALL SWGPTX('pt.pred',AC2,COMPDA,MCGRD)
+            LPREDT=.FALSE.
+         END IF
+ !
+@@ -3489,6 +3545,16 @@
+ !TIMG        CALL SWTSTO(116)                                                  40.23
+ !
+         COMPDA(KCGRD(1),JHS) = HS                                         30.70
++        CALL SWGPTX('pt.intgrl',AC2,COMPDA,MCGRD)
++        CALL SWGSPR('pt.intgrl.AC2TOT',AC2TOT,1,1,1)
++        CALL SWGSPR('pt.intgrl.ETOT',ETOT,1,1,1)
++        CALL SWGSPR('pt.intgrl.ABRBOT',ABRBOT,1,1,1)
++        CALL SWGSPR('pt.intgrl.HS',HS,1,1,1)
++        CALL SWGSPR('pt.intgrl.QBLOC',QBLOC,1,1,1)
++        CALL SWGSPR('pt.intgrl.HM',HM,1,1,1)
++        CALL SWGSPR('pt.intgrl.KMESPC',KMESPC,1,1,1)
++        CALL SWGSPR('pt.intgrl.SMEBRK',SMEBRK,1,1,1)
++        IF (ISURF.GT.0) CALL SWGSPR('pt.intgrl.KTETA',KTETA,1,1,1)
+ !
+ !       *** If there are obstacles crossing the points in the stencil ***
+ !       *** then the transmission and reflection coeff. are computed  ***
+@@ -3537,6 +3603,8 @@
+      &                COMPDA(1,JHSS2), COMPDA(1,JTSS2), COMPDA(1,JDSS2))  42.06 41.82
+           ENDIF
+ !
++          CALL SWGSPR('pt.obst.OBREDF',OBREDF,MDC,MSC,2)
++          CALL SWGSPR('pt.obst.REFLSO',REFLSO,MDC,MSC,1)
+         ENDIF
+ !TIMG        CALL SWTSTO(136)                                                  40.23
+         IF (LPREDT) GOTO 330
+@@ -3611,6 +3679,10 @@
+ !       *** compute transport of action and fill the matrix ***
+ !
+ !TIMG        CALL SWTSTA(118)                                                  40.23
++        CALL SWGSPR('pt.source.SWMATR',SWMATR,MDC,MSC,MSWMATR)
++        CALL SWGPTX('pt.source',AC2,COMPDA,MCGRD)
++        CALL SWGSPR('pt.source.ALIMW',ALIMW,MDC,MSC,1)
++        CALL SWGSPL('pt.source.GROWW',GROWW,MDC,MSC,1)
+         CALL ACTION (IDCMIN      ,IDCMAX            ,SPCSIG            ,  33.09
+      &         AC2               ,CAX               ,CAY               ,
+      &         CAS               ,CAD               ,SWMATR(1,1,JMATL) ,
+@@ -3633,6 +3705,8 @@
+ !       matrix is computed now; updating action densities starts
+ !       provided ACUPDA is true
+ !
++        CALL SWGSPR('pt.action.SWMATR',SWMATR,MDC,MSC,MSWMATR)
++        CALL SWGSPL('pt.action.LSWMAT',LSWMAT,MDC,MSC,MLSWMAT)
+         IF (.NOT.ACUPDA) THEN                                             40.07
+           IF (TESTFL .AND. ITEST.GE.30) WRITE (PRINTF, *) ' No update'    40.07
+           GOTO 700                                                        40.07
+@@ -3653,6 +3727,8 @@
+      &              SPCSIG                                 )              40.41 40.23
+ !TIMG        CALL SWTSTO(119)                                                  40.23
+ !
++        CALL SWGSPR('pt.solpre.SWMATR',SWMATR,MDC,MSC,MSWMATR)
++        CALL SWGPTX('pt.solpre',AC2,COMPDA,MCGRD)
+         IF ( IREFR.EQ.0 .AND. ITFRE.EQ.0 ) THEN
+ !
+ !          *** No refraction and no frequency shift   ***
+@@ -3734,6 +3810,7 @@
+ !
+ !       *** test output ***
+ !
++        CALL SWGPTX('pt.solve',AC2,COMPDA,MCGRD)
+         IF ( TESTFL .AND. ITEST .GE. 90 ) THEN
+           WRITE (PRTEST, *) ' solution vector'                            40.00
+           WRITE (PRTEST, *) ' IS ID1 ID2     action densities'            40.00
+@@ -3752,6 +3829,7 @@
+ !
+ !TIMG        CALL SWTSTA(121)                                                  40.23
+         IF (BRESCL) CALL RESCALE(AC2, ISSTOP, IDCMIN, IDCMAX, NRSCAL)     40.23 40.00
++        CALL SWGPTX('pt.rescale',AC2,COMPDA,MCGRD)
+ !TIMG        CALL SWTSTO(121)                                                  40.23
+ !
+ !       calculate propagation, generation, dissipation, redistribution
+@@ -3788,6 +3866,7 @@
+ !       limit the change of the spectrum
+ !
+ !TIMG        CALL SWTSTA(122)                                                  40.23
++        CALL SWGPTX('pt.adddis',AC2,COMPDA,MCGRD)
+         IF (PNUMS(20).LT.100.) THEN
+            IF (IWIND.NE.4 .OR. NSTATC.NE.1) THEN                          40.96 40.61
+ !             default limiter
+@@ -3812,6 +3891,7 @@
+ !       *** in case of first or second generation mode          ***
+ !
+ !TIMG        CALL SWTSTA(123)                                                  40.23
++        CALL SWGPTX('pt.limiter',AC2,COMPDA,MCGRD)
+         IF ( IWIND .EQ. 1 .OR. IWIND .EQ. 2 )
+      &    CALL WINDP3 (ISSTOP, ALIMW, AC2, GROWW, IDCMIN, IDCMAX )        40.41 30.21
+ !TIMG        CALL SWTSTO(123)                                                  40.23
+@@ -4885,6 +4965,7 @@
+       CALL SWREDUCE ( IACCUR, 1, SWINT, SWSUM )                           40.30
+ !MPI      IF (STPNOW()) RETURN                                                40.30
+       ACCUR  = REAL(IACCUR) * 100. / REAL(NINDX)
++      CALL SWGCNV(2,REAL(IACCUR),REAL(NINDX),ACCUR)
+ !$OMP END MASTER                                                          40.31
+ !$OMP BARRIER                                                             40.31
+ !
+@@ -7343,6 +7424,11 @@
+      &             SWPDIR   ,PLBTFR   ,ISSTOP   ,DISSC1   ,VARFR    ,     41.51 40.67
+      &             FRCOEF   )
+       END IF
++      IF (IBOT.GE.1) THEN
++        CALL SWGSRC('sbot',IMATRA,IMATDA)
++        CALL SWGSRR('pt.src.sbot.ABRBOT',ABRBOT,1,1,1)
++        CALL SWGSRR('pt.src.sbot.UBOT',UBOT(KCGRD(1)),1,1,1)
++      ENDIF
+ !TIMG      CALL SWTSTO(130)                                                    40.23
+ !
+ !TIMG      CALL SWTSTA(138)                                                    40.59
+@@ -7406,6 +7492,15 @@
+      &                ISSTOP  ,DISSC0  ,DISSC1  ,DISBK   ,ITER    )       41.91 40.67 40.61 30.21
+ !
+       END IF
++      IF (ISURF.GE.1) THEN
++        CALL SWGSRC('surf',IMATRA,IMATDA)
++        CALL SWGSRR('pt.src.surf.QBLOC',QBLOC,1,1,1)
++        CALL SWGSRR('pt.src.surf.HM',HM,1,1,1)
++        CALL SWGSRR('pt.src.surf.ETOT',ETOT,1,1,1)
++        CALL SWGSRR('pt.src.surf.KTETA',KTETA,1,1,1)
++        CALL SWGSRR('pt.src.surf.SMEBRK',SMEBRK,1,1,1)
++        CALL SWGSRR('pt.src.surf.DISBK',DISBK,1,1,1)
++      ENDIF
+ !TIMG      CALL SWTSTO(131)                                                    40.23
+ !
+ !TIMG      CALL SWTSTA(132)                                                    40.23
+@@ -7499,6 +7594,11 @@
+      &               PLWNDS , ISSTOP, GENC0 , AICELOC )
+ 
+       END IF
++      IF (IWIND.GE.1) THEN
++        CALL SWGSRC('wind',IMATRA,IMATDA)
++        CALL SWGSRR('pt.src.wind.UFRIC',UFRIC,1,1,1)
++        CALL SWGSRR('pt.src.wind.FPM',FPM,1,1,1)
++      ENDIF
+ !TIMG      CALL SWTSTO(132)                                                    40.23
+ !
+ !     Calculate whitecapping source term (multiple formulations)          40.31 40.02
+@@ -7540,6 +7640,10 @@
+ !           excluded : SPCDIR AC2 DEP2 IMATRA
+          END IF
+       END IF
++      IF (IWCAP.GE.1) THEN
++        CALL SWGSRC('wcap',IMATRA,IMATDA)
++        CALL SWGMWC('pt.src.wcap.MWCAP',ETOT)
++      ENDIF
+ !TIMG      CALL SWTSTO(133)                                                    40.23
+ !
+ !     compute nonlinear interactions, starting with triads                 NB!
+@@ -7586,6 +7690,13 @@
+         ENDIF
+ !
+       ENDIF
++      IF (ITRIAD.GT.0) THEN
++        CALL SWGSRC('triad',IMATRA,IMATDA)
++        CALL SWGSRR('pt.src.triad.URSELL',URSELL(KCGRD(1)),1,1,1)
++        CALL SWGSRR('pt.src.triad.BIPHAS',BIPHAS(KCGRD(1)),1,1,1)
++        IF (ITRIAD.EQ.1.OR.ITRIAD.EQ.11.OR.ITRIAD.EQ.5)
++     &    CALL SWGSRR('pt.src.triad.QTL2',QTL2,MSC4D,2,1)
++      ENDIF
+ !TIMG      CALL SWTSTO(134)                                                    40.23
+ !
+ !     --- compute quadruplet interactions if Ursell number < Urmax        40.41
+@@ -7776,6 +7887,10 @@
+ !
+         ENDIF
+       ENDIF
++      IF (IQUAD.GE.1) THEN
++        CALL SWGSRC('snl2',IMATRA,IMATDA)
++        CALL SWGSRR('pt.src.snl2.URSELL',URSELL(KCGRD(1)),1,1,1)
++      ENDIF
+ !TIMG      CALL SWTSTO(135)                                                    40.23
+ !
+ !TIMG      CALL SWTSTA(145)                                                    41.80
+@@ -9928,6 +10043,7 @@
+       IACCUR = IARR(1)
+       WETGRD = IARR(2)
+       ACCUR  = CEILING(REAL(IACCUR) * 10000. / REAL(WETGRD))/100.
++      CALL SWGCNV(1,REAL(IACCUR),REAL(WETGRD),ACCUR)
+ !$OMP END MASTER
+ !$OMP BARRIER
+ !
+--- a/SwanCompUnstruc.ftn90
++++ b/SwanCompUnstruc.ftn90
+@@ -670,6 +670,7 @@
+     !$omp end single
+     !
+ !TIMG    call SWTSTA(103)
++    call SWGSLU ( it, spcsig, spcdir, ac2, compda )
+     iterloop: do iter = 1, ITERMX
+        !
+        ! some initializations
+@@ -834,7 +835,9 @@
+        !
+        sdir = asort + PI/real(n)
+        !
++       call SWGITB ( iter )
+        sweeploop: do swpdir = 1, n
++          call SWGSWB ( swpdir )
+           !
+           ! loop over wavefronts
+           !
+@@ -848,6 +851,7 @@
+ !FXFRO             vertloop: do kvert = fronts(ifront), fronte(ifront)
+                 !
+ !GRAPH                ivert = flist(kvert,swpdir)
++                call SWGTKB ( ivert, 0 )
+ !FXFRO                ivert = vlist(kvert,swpdir)
+ !ADC                !
+ !ADC                ! allow SWAN to handle wave refraction as a nodal attribute
+@@ -1340,10 +1344,12 @@
+                    !
+                 endif
+                 !
++                call SWGTKE
+              enddo vertloop
+              !$omp end do
+              !
+           enddo frontloop
++          call SWGSWE ( ac2, compda, nverts )
+           !
+           sdir = sdir + PI2/real(n)
+           !
+@@ -1512,6 +1518,7 @@
+           !
+           ! if accuracy has been reached then terminates iteration process
+           !
++          call SWGITE ( ac2, compda, nverts, accur, inocnv )
+           if ( accur >= PNUMS(4) ) exit iterloop
+           !
+        elseif ( PNUMS(21) == 2. ) then
+@@ -1541,11 +1548,13 @@
+           !
+           ! if accuracy has been reached then terminates iteration process
+           !
++          call SWGITE ( ac2, compda, nverts, acnrms(1), inocnv )
+           if ( acnrms(1) < stopcr ) exit iterloop
+           !
+        endif
+        !
+     enddo iterloop
++    call SWGEND
+ !TIMG    call SWTSTO(103)
+     !
+     ! deallocation of private arrays
+--- a/SwanConvStopc.ftn90
++++ b/SwanConvStopc.ftn90
+@@ -265,6 +265,7 @@
+     ! compute percentage of active vertices where required accuracy has been reached
+     !
+     if ( nwetp > 0. ) accur = ceiling(npacc*10000./nwetp)/100.
++    call SWGCNV ( 3, npacc, nwetp, accur )
+     !
+  11 format(13x,'dHabs          ','dHrel          ','Curvature H    ','dTabs          ','dTrel          ','Curvature T    ')
+  12 format(1x,ss,'k=',i7,'  ',1pe13.6e2,'  ',1pe13.6e2,'  ',1pe13.6e2,'  ',1pe13.6e2,'  ',1pe13.6e2,'  ',1pe13.6e2)
+--- a/SwanConvAccur.ftn90
++++ b/SwanConvAccur.ftn90
+@@ -234,6 +234,7 @@
+     ! compute percentage of active vertices where required accuracy has been reached
+     !
+     if ( nwetp > 0. ) accur = ceiling(npacc*10000./nwetp)/100.
++    call SWGCNV ( 4, npacc, nwetp, accur )
+     !
+  11 format(13x,'dHrel          ','dHoval         ','dTm01rel       ','dTm01oval ')
+  12 format(1x,ss,'k=',i7,'  ',1pe13.6e2,'  ',1pe13.6e2,'  ',1pe13.6e2,'  ',1pe13.6e2)

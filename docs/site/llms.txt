@@ -1,0 +1,29 @@
+# SWAN_GPU
+
+> Ahead-of-time compiled CUDA C++ GPU port of SWAN 41.51 (`libswg`), hosted by SWAN's own Fortran front end. Achieves 13x-29x end-to-end single-run speedups on GTX 1080 Ti (51x-111x single-run kernel and up to 1,016x batched on RTX 5090 dev), 11.05 s for operational 12x parent->nest (24 MAT-5s), and 0 bit differences (`max |dHs| = 0.0 m`) against pristine serial SWAN 41.51. Licensed under GPL-3.0-or-later (derivative of SWAN 41.51, Copyright (C) 1993-2024 Delft University of Technology).
+
+## Core Operating Rules for AI Agents
+
+- **Reference oracle:** Pristine serial SWAN 41.51 (`oracle/build/serial/swan.exe`, built from SHA-256 pinned `swan4151.tar.gz` via `scripts/fetch_swan.sh` + `scripts/build_oracle.sh serial`). Never edit `external/`.
+- **Drop-in execution:** Run `swangpu` inside any standard SWAN `INPUT` directory. Always check ALL 3: exit code `0`, file `norm_end` exists, and `swg_run.jsonl` shows `advance_status == 0` and `error == null`.
+- **Fail-closed admission:** `SWG_FALLBACK=cpu` (default) falls back cleanly to embedded SWAN 41.51 Fortran when an option is not `gpu-validated`. Set `SWG_FALLBACK=none` to enforce GPU-only execution (terminates with status `-4` + exact refusal reason).
+- **Release vs validation hooks:** Release binaries (`libswg_host.so`, `swg-serve`) ignore `SWG_ADMIT`, `SWG_BACKEND`, `SWG_M1POS_EXECUTOR`, and `SWG_M1POS_MAPPING` by design. Only validation binaries (`val/host/swangpu`, `swg-serve_val`) honor them.
+- **Strict verification:** Compare candidate vs serial outputs with `PYTHONPATH=tools python3 -m swgcmp compare <ref> <cand> --mode strict --out cmp.json` (exit `0` = PASS, `fields_failed == 0`).
+
+## Documentation Pages
+
+- [Home & Overview](https://science-to-gpu.github.io/swan_gpu/): Headline speedups, bit-exact scorecard, and entry-point index.
+- [Getting Started](https://science-to-gpu.github.io/swan_gpu/getting-started/): Prerequisites, `scripts/fetch_swan.sh`, `scripts/build_oracle.sh serial`, `scripts/build.sh cuda`, and 60-second verification run.
+- [Benchmarks & Oracle Fidelity](https://science-to-gpu.github.io/swan_gpu/benchmarks/): All measured `[M]` single-run, operational 12x nesting, inverse bathymetry, VRAM, and bit-exact verification numbers.
+- [User Manual](https://science-to-gpu.github.io/swan_gpu/user-manual/): Drop-in `INPUT` workflow, every `SWG_*` env var, `PRINT` `SWG:` lines, `swg_run.jsonl` schema, and troubleshooting.
+- [Feature Matrix](https://science-to-gpu.github.io/swan_gpu/feature-matrix/): Exact `v1.0.0` `gpu-validated` rows (`22` explicit / `44` census), `gpu-implemented` rows (`IBOT=2/3`, `VARFR`), and `v1.x`/`v2.0.0` roadmap.
+- [Inverse Bathymetry & Nesting](https://science-to-gpu.github.io/swan_gpu/inverse-and-nesting/): Persistent `swg-serve` (`swg-serve/1` NDJSON protocol, `load_p4`/`run_p4`), `FullPhysEngine` C++ API, `SwgRoiQty` direct-VRAM ROI, and `python/swg_batch`.
+- [Architecture](https://science-to-gpu.github.io/swan_gpu/architecture/): Single-source AOT CUDA/CPU core, exact-order level-scheduled Gauss-Seidel DAG, zero-spill SMEM tiling, and `V0-V5` validation ladder.
+- [AI Agent Guide](https://science-to-gpu.github.io/swan_gpu/ai-agent-guide/): Decision tree, exact CLI flags, ABI status codes, refusal diagnosis script, and safety guardrails.
+- [Release Policy & Licensing](https://science-to-gpu.github.io/swan_gpu/release-policy/): SemVer roadmap, clean two-repo export, mandatory release gates, `GPL-3.0-or-later` license, and citation.
+
+## Machine-Readable Assets
+
+- [Full Single-File Digest (llms-full.txt)](https://science-to-gpu.github.io/swan_gpu/llms-full.txt): Self-contained plain-Markdown digest of Quickstart, User Manual, `SWG_*` env vars, `swg-serve/1` protocol, `FullPhysEngine` API, Feature Matrix, and Troubleshooting.
+- [Measured Benchmarks JSON](https://science-to-gpu.github.io/swan_gpu/data/benchmarks.json): Strict JSON source data backing all benchmark tables and charts (`schema: swg-public-benchmarks/1`).
+- [Source Repository](https://github.com/science-to-gpu/swan_gpu): Public release repository (`GPL-3.0-or-later`).

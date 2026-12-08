@@ -1,0 +1,182 @@
+{
+ "case": "m1b_roi_surfspot_a",
+ "title": "ADR-0005 ROI / F1 calibration fixture (fresh, untouched): beach break: 10 m -> beach over a crescentic bar with a rip channel; long swell, light offshore-oblique wind; full physics GEN3 WESTH + BREAKING + FRICTION + TRIAD (DCTA) + QUAD, wet/dry shoreline; ROI fields HS TM01 RTP TPS DIR DSPR QB DISSURF UBOT",
+ "kind": "structured",
+ "source": "lane m1b-fixtures synthetic deck (tests/m1b_fixtures/mkcases.py): analytic bathymetry/forcing, no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "3f9eccf58431c30610f2f98ac2124f8270ab68971e6cc1479345feed9495f314",
+ "deck_origin": {
+  "path": "tests/m1b_fixtures/mkcases.py",
+  "sha256": "42e902b0914ad4617d495f50392cb1d02b19e6bfa07168cc6db514a4791aa1a4",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m1b_roi_surfspot_a.bot",
+   "src": "tests/cases/m1b_roi_surfspot_a/m1b_roi_surfspot_a.bot",
+   "sha256": "31db8f3e3285f06c8e7f2672c2fb85b65172280192cfa2f9ccb789e5509e5ec3"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m1b_roi_surfspot_a.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "m1b": {
+  "branches_targeted": [
+   "full physics",
+   "breaking / incipient / no breaking",
+   "wet-dry"
+  ],
+  "roi_calibration_holdout": true,
+  "control_deck": false
+ },
+ "grid": {
+  "mxc": 61,
+  "myc": 41,
+  "mcgrd": 2502,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 61,
+  "MYC": 41,
+  "MCGRD": 2502,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 15,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 1,
+  "ISURF": 1,
+  "IWCAP": 7,
+  "IWIND": 5,
+  "ITRIAD": 5,
+  "IQUAD": 2,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 25.0,
+  "DY": 25.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 6.0,
+  "DIR": -160.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 0.1,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "LAMBDA": 0.25,
+  "CNL4": 30000000.0,
+  "CSH1": 5.5,
+  "CSH2": 0.833,
+  "CSH3": -1.25,
+  "TRFAC": 4.4,
+  "POWER": 1.333,
+  "URCRI": 0.63,
+  "GAMMA": 0.038,
+  "CDS2": 5e-05,
+  "BR": 0.00175,
+  "ALPHA": 1.0,
+  "GAMMA#2": 0.73,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "DCTA (Booij et al, 2009) is employed",
+  "Biphase based on Eldeberky (1996)",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Wind drag is Wu",
+  "Yan/Westhuysen wind input",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [
+  {
+   "IWIND": 2,
+   "IWCAP": 0,
+   "IQUAD": 0
+  },
+  {
+   "IWIND": 5,
+   "IWCAP": 7,
+   "IQUAD": 2
+  }
+ ],
+ "iterations": 15,
+ "accuracy_log_last": [
+  99.68,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 9.608,
+  "label": "[M] single run, nice 19, taskset 10, shared host (not a benchmark timing)",
+  "utc": "2026-12-06T12:27:52Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m1b_roi_surfspot_a.mat": "b93a8b3ec928fc3c75885296056ef6bc40fcbb523f2d3284d8af82c9c696692c",
+   "m1b_roi_surfspot_a.spc": "fb791b58bbddee5a269907b470e947ca6a8adaa893e0b509ba2dc3d410eaec2b",
+   "m1b_roi_surfspot_a.tab": "137d600e80ca8931c0a1eca2f96f6af7ef226ddb05058ba94824d0f0000a9097",
+   "swg_final.hot": "4b14d7cd2a8ea32d5e26e8648dcf165635816f63574449dc1e7af9a49842fb2c"
+  }
+ }
+}

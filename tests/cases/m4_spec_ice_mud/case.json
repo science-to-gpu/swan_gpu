@@ -1,0 +1,162 @@
+{
+ "case": "m4_spec_ice_mud",
+ "title": "Fluid mud (IMUD=1, Ng 2000) + Sea ice (IICE=3, SICE R19) + 2D Wave-induced setup (LSETUP=1) + surf breaking over a 2D undulating shelf; DISM, DISI, SETUP, FOR outputs",
+ "kind": "structured",
+ "source": "lane m4-special-phys-pack synthetic deck (tests/m4_special/mkcases.py): analytic bathymetry/forcing",
+ "deck": "INPUT.swn",
+ "deck_sha256": "9cb69ca395e1c60575bbf16b671c8634a459e2abf2d93f208d491968b51789a7",
+ "deck_origin": {
+  "path": "tests/m4_special/mkcases.py",
+  "sha256": "972b21f3e467719d0b317320780a81401ff82151b62e035478665e4154366778",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m4_spec_ice_mud.bot",
+   "src": "tests/cases/m4_spec_ice_mud/m4_spec_ice_mud.bot",
+   "sha256": "879c41e2f92fd31800adf00ab1cefc7789ea9e90020eb4dcacd5efe9c8edd4f6"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m4_spec_ice_mud.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "m4_special": {
+  "branches_targeted": [
+   "KSCIP2 / NG muddy wavenumber & dissipation DMW (K*D < 10 and bypass >= 10) (swanser.ftn:859-1027)",
+   "SMUD IMATDA += 2*DMW*CGMUD & DISSC1(:,:,7) (DISM output) (swancom2.ftn:1325-1348)",
+   "SICE IICE=3 R19 polynomial KI & DISSC1(:,:,8) (DISI output) (swancom2.ftn:1519-1580)",
+   "SETUPP radiation stress RSXX/RSXY/RSYY, 2D forces WFRCX/WFRCY, SETUP2D & ref shift (swancom1.ftn:10217-10855)"
+  ]
+ },
+ "grid": {
+  "mxc": 31,
+  "myc": 21,
+  "mcgrd": 652,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": null,
+  "wall_s": 0.452,
+  "label": "[M] single run, nice 19, taskset 4,5,10,11, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T09:41:18Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m4_spec_ice_mud.mat": "cd8c955f3db7967b8e5b05a272685cbb49ec713d218f0a8c41d08df86291532a",
+   "m4_spec_ice_mud.spc": "e92b21d02ddeab9a58aa07ec8d47f805330aa38ae3576e88e5a0e4ebf8b039ac",
+   "m4_spec_ice_mud.tab": "3c2b5e1fb6f3d13930593d5d812636900044f837d30ebf293f6d3dcfb45f04ae",
+   "swg_final.hot": "75951dae8dc3316b16da8d09ece2fe39b30f25dc22844fcc8b19a4a10ba40a94"
+  }
+ },
+ "effective_options": {
+  "MXC": 31,
+  "MYC": 21,
+  "MCGRD": 652,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 15,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 1,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 1,
+  "IICE": 3,
+  "DX": 50.0,
+  "DY": 50.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "RHOM": 1300.0,
+  "KINVIS": 0.0076,
+  ":": 0.0,
+  ":#2": 0.00106,
+  ":#3": 0.023,
+  "ALPHA": 1.0,
+  "GAMMA": 0.73,
+  "SUPCOR": 0.0,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Whitecapping is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 3,
+ "accuracy_log_last": [
+  99.7,
+  99.5
+ ]
+}

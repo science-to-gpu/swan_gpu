@@ -1,0 +1,159 @@
+{
+ "case": "m4_spec_veg",
+ "title": "Vegetation dissipation (IVEG=1, Suzuki et al. 2011 / Mendez & Losada 2004): 2-layer vertical canopy over 45 m -> 0.1 m profile exercising KD > 10 exit, submerged, partial-top-layer, and emergent regimes; DISV output",
+ "kind": "structured",
+ "source": "lane m4-special-phys-pack synthetic deck (tests/m4_special/mkcases.py): analytic bathymetry/forcing",
+ "deck": "INPUT.swn",
+ "deck_sha256": "bf5a3d61fc44eff91ea50b07ffd7c3df7a43411df964ca0bb949f6b670fe3fd7",
+ "deck_origin": {
+  "path": "tests/m4_special/mkcases.py",
+  "sha256": "972b21f3e467719d0b317320780a81401ff82151b62e035478665e4154366778",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m4_spec_veg.bot",
+   "src": "tests/cases/m4_spec_veg/m4_spec_veg.bot",
+   "sha256": "0e81d3240419b74175274a1b311cb4ef938a4be1daca031072fa1cf9d516e549"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m4_spec_veg.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "m4_special": {
+  "branches_targeted": [
+   "SVEG IVEG=1 KD > 10 deep-water early exit (swancom2.ftn:857-858)",
+   "SVEG IVEG=1 Regime 1 fully submerged multi-layer DEP > SLAYH (swancom2.ftn:870-882)",
+   "SVEG IVEG=1 Regime 3 partial top layer LAYH(1) <= DEP <= SLAYH (swancom2.ftn:891-925)",
+   "SVEG IVEG=1 Regime 2 emergent bottom layer DEP < LAYH(1) (swancom2.ftn:884-889)",
+   "SVEG IMATDA += SVEGET & DISSC1(:,:,5) += SVEGET (DISV output)"
+  ]
+ },
+ "grid": {
+  "mxc": 31,
+  "myc": 21,
+  "mcgrd": 652,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": null,
+  "wall_s": 0.636,
+  "label": "[M] single run, nice 19, taskset 4,5,10,11, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T09:41:17Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m4_spec_veg.mat": "fc9c66c4bc9936af72d96e2c732d17f251ab3e2efa3b099fceb8738fc50db91c",
+   "m4_spec_veg.spc": "4f91524e964e0224b9b1fe51f460d8272a274c068e2cc758d728304013309dbe",
+   "m4_spec_veg.tab": "ac4c8c41bcb90abfe2f3e58702e6dd0bd7d7e4093652de93e2586f8daaadea57",
+   "swg_final.hot": "d9354dd39e514338a6455bdc4b4265f141bb34758d1735c39957a38e822e142b"
+  }
+ },
+ "effective_options": {
+  "MXC": 31,
+  "MYC": 21,
+  "MCGRD": 652,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 10,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 0,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 1,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 50.0,
+  "DY": 50.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "ALPHA": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation due to Dalrymple (1984)",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Surf breaking is off",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 6,
+ "accuracy_log_last": [
+  100.0,
+  99.5
+ ]
+}

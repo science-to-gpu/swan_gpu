@@ -1,0 +1,106 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "SWG_PRESET_NAME": "${presetName}"
+      }
+    },
+    {
+      "name": "cpu",
+      "inherits": "base",
+      "displayName": "cpu backend, strict, optimized",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SWG_CUDA": "OFF"
+      }
+    },
+    {
+      "name": "cpu-asan",
+      "inherits": "base",
+      "displayName": "cpu preset under ASan + UBSan (tests and tools only)",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "SWG_CUDA": "OFF",
+        "SWG_SANITIZE": "ON",
+        "SWG_DEBUG_CHECKS": "ON"
+      }
+    },
+    {
+      "name": "cuda",
+      "inherits": "base",
+      "displayName": "cuda (native code for SWG_CUDA_ARCH, strict, no FMA) + cpu backends",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SWG_CUDA": "ON",
+        "CMAKE_CUDA_COMPILER": "$env{CUDA_HOME}/bin/nvcc",
+        "CMAKE_CUDA_HOST_COMPILER": "$env{CUDAHOSTCXX}"
+      }
+    },
+    {
+      "name": "debug",
+      "inherits": "base",
+      "displayName": "cuda + cpu, debug checks: NaN-filled slots, canaries, forced sync",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "SWG_CUDA": "ON",
+        "SWG_DEBUG_CHECKS": "ON",
+        "CMAKE_CUDA_COMPILER": "$env{CUDA_HOME}/bin/nvcc",
+        "CMAKE_CUDA_HOST_COMPILER": "$env{CUDAHOSTCXX}"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "cpu",
+      "configurePreset": "cpu"
+    },
+    {
+      "name": "cpu-asan",
+      "configurePreset": "cpu-asan"
+    },
+    {
+      "name": "cuda",
+      "configurePreset": "cuda"
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "cpu",
+      "configurePreset": "cpu",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "cpu-asan",
+      "configurePreset": "cpu-asan",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "cuda",
+      "configurePreset": "cuda",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

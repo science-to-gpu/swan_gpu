@@ -1,0 +1,167 @@
+{
+ "case": "m3_ibot3_madsen_varfr",
+ "title": "VARFR Madsen (IBOT=3): plane beach + volcanic reef platform + offshore lava tongue, sand kn 0.005 m vs reef kn 0.10 m + a kn = 0 patch (AKN = 0.001 arm); Newton (ABRBOT/AKN > 1.57) and FW = 0.3 arms; Cartesian",
+ "kind": "structured",
+ "source": "lane m3-varcf-b1 synthetic deck (tests/cases/m3_ibot2_collins_varfr/mkdecks.py): analytic bathymetry/friction, no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "c785e5420baf7d603ebe58ea55914ccb8ca838dd3e5bf3eae04935861187550a",
+ "deck_origin": {
+  "path": "tests/cases/m3_ibot2_collins_varfr/mkdecks.py",
+  "sha256": "ab79a34134d2f72b3fb95c8da5e8cc5724df86c7df444d6901c86b6633bd2ab0",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m3_ibot3_madsen_varfr.bot",
+   "src": "tests/cases/m3_ibot3_madsen_varfr/m3_ibot3_madsen_varfr.bot",
+   "sha256": "6c037ab81fcdf6841d0d489463d0c46454d0084e5cb78d62dae0f98a3da1c7ea"
+  },
+  {
+   "name": "m3_ibot3_madsen_varfr.frc",
+   "src": "tests/cases/m3_ibot3_madsen_varfr/m3_ibot3_madsen_varfr.frc",
+   "sha256": "97f64be3d1d5482b8009c1520901f45f0c91ccc6eca8f56344f9367b2d7ce8b2"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m3_ibot3_madsen_varfr.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "m3": {
+  "branches_targeted": [
+   "VARFR FRCOEF = COMPDA(:,JFRC2) (swancom2.ftn:353-357)",
+   "AKN = 0 -> 0.001 (swancom2.ftn:358)",
+   "ABRBOT/AKN > 1.57 Newton-Raphson FW (swancom2.ftn:363-380)",
+   "ABRBOT/AKN <= 1.57 FW = 0.3 (swancom2.ftn:382)",
+   "SBOT kd<10 / kd>=10 rows",
+   "ETOT = 0 / dry points"
+  ],
+  "control_deck": "mkdecks.py --control (constant PBOT friction, VARFR = .FALSE.)"
+ },
+ "grid": {
+  "mxc": 31,
+  "myc": 21,
+  "mcgrd": 652,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 31,
+  "MYC": 21,
+  "MCGRD": 652,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 10,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 3,
+  "ISURF": 0,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 100.0,
+  "DY": 100.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "MF": -0.08,
+  "KN": 0.005,
+  "ALPHA": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Surf breaking is off",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 4,
+ "accuracy_log_last": [
+  99.66,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 0.787,
+  "label": "[M] single run, nice 19, taskset 0,1,6,7, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T03:16:45Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m3_ibot3_madsen_varfr.mat": "9cab883f83fbc5e22a8c620eddfdc12957ba9fe987fdf125aa56bfccf94a2423",
+   "m3_ibot3_madsen_varfr.spc": "ef44294e16922a25a0442aae3b05bef46243526a2ec216df363fe08991e95219",
+   "m3_ibot3_madsen_varfr.tab": "fe21043e5db76fd85dd8680a4e9dd5f839577f929a5c7279a014d713d3a8c2c3",
+   "swg_final.hot": "e20d914a6a39f16a20d0d600dae80fb8d5ec3fb9b26a15c6840009ead9da3b48"
+  }
+ }
+}

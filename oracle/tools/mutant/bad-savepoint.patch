@@ -1,0 +1,10 @@
+--- a/swancom1.ftn
++++ b/swancom1.ftn
+@@ -3707,6 +3707,7 @@
+ !
+         CALL SWGSPR('pt.action.SWMATR',SWMATR,MDC,MSC,MSWMATR)
+         CALL SWGSPL('pt.action.LSWMAT',LSWMAT,MDC,MSC,MLSWMAT)
++        SWMATR(:,:,JMATR) = (SWMATR(:,:,JMATR)*3.)/3.
+         IF (.NOT.ACUPDA) THEN                                             40.07
+           IF (TESTFL .AND. ITEST.GE.30) WRITE (PRINTF, *) ' No update'    40.07
+           GOTO 700                                                        40.07

@@ -1,0 +1,153 @@
+{
+ "case": "m4_curv_cart_prop",
+ "title": "m4_curv_cart_prop",
+ "kind": "structured",
+ "source": "lane m4-curv-currents-prep synthetic deck (tests/m4_full/mkdecks.py): analytic inputs, no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "52a91c4c48afdd03d939f8e7c276ab98e0a2f849b1bf1d67f986d70cac803244",
+ "deck_origin": {
+  "path": "tests/m4_full/mkdecks.py",
+  "sha256": "870a312d7aac8a3d1207ebe8bc0add42d6d36116a47d4342b2e5924c2b0f2664",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m4_curv_cart_prop.bot",
+   "src": "tests/cases/m4_curv_cart_prop/m4_curv_cart_prop.bot",
+   "sha256": "dc237d2effad3f7e29249df2b59754afd598d23a4d16e76cb1a59f41ba273360"
+  },
+  {
+   "name": "m4_curv_cart_prop.grd",
+   "src": "tests/cases/m4_curv_cart_prop/m4_curv_cart_prop.grd",
+   "sha256": "520ff2bb051d702bd0b9cf8a5cecaa7e3af6c1c5c1712ab4e1c5a7987c9bcaac"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m4_curv_cart_prop.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "grid": {
+  "mxc": 31,
+  "myc": 21,
+  "mcgrd": 652,
+  "msc": 25,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 31,
+  "MYC": 21,
+  "MCGRD": 652,
+  "MSC": 25,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 8,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 0,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 0.0,
+  "DY": 0.0,
+  "df/f": 0.1329,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "ALPHA": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Surf breaking is off",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 5,
+ "accuracy_log_last": [
+  100.0,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 0.431,
+  "label": "[M] single run, nice 19, taskset 2,3,8,9, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T09:41:41Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m4_curv_cart_prop.mat": "72757898ab1bd94b81fba9d1cea3651aac06c33f1eae7892b8ee668b9b27001e",
+   "swg_final.hot": "db3bd901043582452d4086db4a2a3cc46f00763559871020b1ced266d6db5270"
+  }
+ }
+}

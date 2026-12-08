@@ -1,0 +1,160 @@
+{
+ "case": "m4_spec_diffrac",
+ "title": "Phase-decoupled refraction-diffraction (IDIFFR=1, Holthuijsen 2003): semi-infinite breakwater obstacle creating strong shadow-zone curvature, 5 smoothing passes (SMPAR=0.2, SMNUM=5, CGMOD=1), DIFPAR output",
+ "kind": "structured",
+ "source": "lane m4-special-phys-pack synthetic deck (tests/m4_special/mkcases.py): analytic bathymetry/forcing",
+ "deck": "INPUT.swn",
+ "deck_sha256": "a499b077a4779e0ac229039a7785533ed517dbb3d33bc50189a4dd9d57caf142",
+ "deck_origin": {
+  "path": "tests/m4_special/mkcases.py",
+  "sha256": "972b21f3e467719d0b317320780a81401ff82151b62e035478665e4154366778",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m4_spec_diffrac.bot",
+   "src": "tests/cases/m4_spec_diffrac/m4_spec_diffrac.bot",
+   "sha256": "6829baf2da9ce703710a5f47cf619d11ba86861be525156ffc0062025deb03f4"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m4_spec_diffrac.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "m4_special": {
+  "branches_targeted": [
+   "DIFPAR total energy, mean k, mean Cg with high-freq tail (swancom5.ftn:5641-5681)",
+   "DIFPAR 5 smoothing passes with CROSS obstacle guard (swancom5.ftn:5685-5768)",
+   "DIFPAR X/Y Laplacian & DIFPARAM = SQRT(1+delta) (swancom5.ftn:5780-5894)",
+   "DIFPAR central DIFPARDX/DIFPARDY + OPTG=1 rotation (swancom5.ftn:5899-5976)",
+   "SPROXY CAX/CAY scaling (CGMOD=1) & SPROSD CAD update (swancom5.ftn:1079,1607)"
+  ]
+ },
+ "grid": {
+  "mxc": 31,
+  "myc": 21,
+  "mcgrd": 652,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": null,
+  "wall_s": 0.279,
+  "label": "[M] single run, nice 19, taskset 4,5,10,11, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T09:41:16Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m4_spec_diffrac.mat": "a1a7a13ed4f60341aed016a1107ff9306dbe633ccdaa944879d92bc468c15225",
+   "m4_spec_diffrac.spc": "efad3c9b06f8824bf34500637ca6d0cde59167fd736406a30b1607ff95838d25",
+   "m4_spec_diffrac.tab": "ef3ea9f0ed376b190409b227d391023b70fb97559bdcef2bc26dd6e570a27cf8",
+   "swg_final.hot": "02827be67488c8887f623d20d46033e5ed234f15e2402bb88ed3d14166fe76cf"
+  }
+ },
+ "effective_options": {
+  "MXC": 31,
+  "MYC": 21,
+  "MCGRD": 652,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 15,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 0,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 50.0,
+  "DY": 50.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 1,
+  "ICMAX": 5,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "SMPAR": 0.2,
+  "SMNUM": 5,
+  "ALPHA": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is BSBT",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Surf breaking is off",
+  "Set-up is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 3,
+ "accuracy_log_last": [
+  100.0,
+  99.5
+ ]
+}

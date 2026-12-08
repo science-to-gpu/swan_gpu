@@ -1,0 +1,20 @@
+{
+ "schema": "swg-roof-cases 1",
+ "note": "Cases whose counts are committed as tests/perf/counts_<case>.json; the gate regenerates each. source = capsule: dispatch-entry capsule of the hosted binary (first solve). source = oracle-depth: one iteration of the pristine serial oracle with BLOCK 'COMPGRID' DEPTH BOTLEV (decks the hosted binary does not dispatch yet); grid and options are then read here, transcribed from the deck [S]. A case with both a capsule and a grid entry is cross-checked: both sources must give the same census. $ROOT = this checkout, $SWG_DATA from scripts/host.sh.",
+ "cases": [
+  {"case": "haringvliet01", "source": "capsule", "dir": "$ROOT/external/testcases/haringvliet/haringvliet", "deck": "f31har01.swn",
+   "grid": {"mxc": 99, "myc": 89, "mdc": 36, "msc": 32, "dx": 150.9163265306, "dy": 250.0, "alpc_deg": 0.0,
+            "from": "CGRID 6960.2 0. 0. 14789.8 22000. 98 88 CIRCLE 36 0.0521 1. 31 (f31har01.swn:12)"},
+   "options": {"IGEN": 3, "IWIND": 5, "IWCAP": 7, "IQUAD": 2, "ITRIAD": 5, "ISURF": 1, "IBOT": 1, "IREFR": 1, "ICUR": 0, "NSTATC": 0, "PROPSC": 2, "FULCIR": 1, "KSPHER": 0}},
+  {"case": "canairy_parent", "source": "oracle-depth", "dir": "$SWG_DATA/cases/canairy_parent", "deck": "parent_20260320_06.swn",
+   "grid": {"mxc": 291, "myc": 195, "mdc": 36, "msc": 31, "dx": 0.005, "dy": 0.005, "alpc_deg": 0.0,
+            "from": "CGRID REGULAR -17.3 27.78 0.0 1.45 0.97 290 194 CIRCLE 36 0.04 0.5 30 (parent_20260320_06.swn:9), spherical"},
+   "options": {"IGEN": 3, "IWIND": 5, "IWCAP": 7, "IQUAD": 0, "ITRIAD": 5, "ISURF": 1, "IBOT": 1, "IREFR": 1, "ICUR": 0, "NSTATC": 0, "PROPSC": 1, "FULCIR": 1, "KSPHER": 1},
+   "options_from": "GEN3 WESTHUYSEN, BREAKING CONSTANT, FRICTION JONSWAP, OFF QUADRUPL, TRIADS, PROP BSBT, COORDINATES SPHERICAL, MODE STATIONARY (deck lines 6-27); option numbers as the hosted capsule of haringvliet01 reports them for the same commands [I]"},
+  {"case": "canairy_nest", "source": "oracle-depth", "dir": "$SWG_DATA/cases/canairy_nest", "deck": "nest_20260320_06.swn",
+   "grid": {"mxc": 315, "myc": 246, "mdc": 36, "msc": 31, "dx": 0.000509554140127389, "dy": 0.0004489795918367469, "alpc_deg": 0.0,
+            "from": "CGRID REGULAR -16.82 27.99 0.0 0.16 0.11 314 245 CIRCLE 36 0.04 0.5 30 (nest_20260320_06.swn:9), spherical"},
+   "options": {"IGEN": 3, "IWIND": 5, "IWCAP": 7, "IQUAD": 0, "ITRIAD": 5, "ISURF": 1, "IBOT": 1, "IREFR": 1, "ICUR": 0, "NSTATC": 0, "PROPSC": 1, "FULCIR": 1, "KSPHER": 1},
+   "options_from": "as canairy_parent (deck lines 6-24)"}
+ ]
+}

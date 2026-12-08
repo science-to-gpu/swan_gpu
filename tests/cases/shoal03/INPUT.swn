@@ -1,0 +1,43 @@
+$*************HEADING****************************************
+$
+PROJ 'A21sho03' 'A21'
+$
+$ PURPOSE OF TEST: shoaling on a beach with stepwise profile
+$
+$ --|--------------------------------------------------------------|--
+$   | This SWAN input file is part of the bench mark tests for     |
+$   | SWAN. More information about this test can be found in       |
+$   | an accompanied document.                                     |
+$ --|--------------------------------------------------------------|--
+$
+$***********MODEL INPUT************************************
+$
+CGRID 0. 0. 0. 16000. 4000. 20 100 SECTOR 80. 100. 80 0.05 0.25 40
+$
+INPGRID BOTTOM 0. 0. 0. 1 100 16000. 40.
+READINP BOTTOM 1. 'step.bot'  1 0 FREE
+$
+BOUN SHAPE GAUSS 0.01 PEAK DSPR POWER
+BOUN SIDE S CCW CON PAR 1. 10. 90. 500.
+$
+OFF REFRAC
+OFF QUAD
+OFF BREA
+OFF WCAP
+$
+NUM ACCUR
+$
+$************ OUTPUT REQUESTS *************************
+$
+CURVE  'LINE1' 8000. 0.  100  8000. 4000.
+TABLE  'LINE1' HEAD                  DIST DEP HS RTP TM01 TM02 DSPR DIR TRANSP
+TABLE  'LINE1' HEAD   'a21sho03.tab' DIST DEP HS RTP TM01 TM02 DSPR DIR TRANSP
+$
+POINTS 'POINT' FILE   'a21shoa.loc'
+SPEC   'POINT' SPEC1D 'a21sho03.spc'
+TABLE  'POINT' HEAD   'a21sho03.tbl' HS RTP TM01 TM02 FSPR TRANSP
+$
+TEST 1,0
+COMPUTE
+HOTFILE 'swg_final.hot' UNFORMATTED
+STOP

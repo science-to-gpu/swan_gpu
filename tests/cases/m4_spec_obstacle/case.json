@@ -1,0 +1,160 @@
+{
+ "case": "m4_spec_obstacle",
+ "title": "Sub-grid obstacles (NUMOBS=3): constant TRANS + specular RSPEC reflection, Goda & Seelig DAM + diffuse RDIFF reflection, and d'Angremond DAM DANG transmission on a 2D sloping shelf",
+ "kind": "structured",
+ "source": "lane m4-special-phys-pack synthetic deck (tests/m4_special/mkcases.py): analytic bathymetry/forcing",
+ "deck": "INPUT.swn",
+ "deck_sha256": "839d6cb48db04b215d3d1c2fe33d2f8d77595b43af136b06c5d9367d4fd423ef",
+ "deck_origin": {
+  "path": "tests/m4_special/mkcases.py",
+  "sha256": "972b21f3e467719d0b317320780a81401ff82151b62e035478665e4154366778",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m4_spec_obstacle.bot",
+   "src": "tests/cases/m4_spec_obstacle/m4_spec_obstacle.bot",
+   "sha256": "415ff5d5b79ec0d9f951c642e15c0ac958ad2c4d60998c1ce85049170d709e16"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m4_spec_obstacle.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "m4_special": {
+  "branches_targeted": [
+   "SWOBST / TCROSS CROSS(1:2, MCGRD) population (swanser.ftn:2485-2759)",
+   "SWTRCF ITRAS=0 constant transmission Kt^2 (swanser.ftn:3109-3114)",
+   "SWTRCF ITRAS=1 Goda & Seelig dam transmission (swanser.ftn:3115-3142)",
+   "SWTRCF ITRAS=2 d'Angremond & Van der Meer dam transmission (swanser.ftn:3143-3214)",
+   "REFLECT specular (LREFDIFF=0) & diffuse (LREFDIFF=1, POWN=2) REFLSO (swanser.ftn:3655-3788)",
+   "STRSXY OBREDF upstream attenuation & SOURCE IMATRA += REFLSO"
+  ]
+ },
+ "grid": {
+  "mxc": 31,
+  "myc": 21,
+  "mcgrd": 652,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": null,
+  "wall_s": 0.31,
+  "label": "[M] single run, nice 19, taskset 4,5,10,11, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T09:41:16Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m4_spec_obstacle.mat": "331f10d2965a36f160c6ec654aa800bd8d1e09f24332ebcabd099bd99c08b454",
+   "m4_spec_obstacle.spc": "d6fa1bb1d1f1d392cf1b68871c94c89f09c8e6470e95d09b5252f0459964a7e6",
+   "m4_spec_obstacle.tab": "937e5049e7f03e75ff78a0e044945f61887b29ba402a2c0076a7c5d28e14b0f8",
+   "swg_final.hot": "eade67e75023a77344f466ebe844f8ff515d41a0e3673beb7120aa275f9f1982"
+  }
+ },
+ "effective_options": {
+  "MXC": 31,
+  "MYC": 21,
+  "MCGRD": 652,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 15,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 0,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 50.0,
+  "DY": 50.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "ALPHA": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Surf breaking is off",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 3,
+ "accuracy_log_last": [
+  100.0,
+  99.5
+ ]
+}

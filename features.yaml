@@ -1,0 +1,119 @@
+# features.yaml — feature matrix of SWAN_GPU (design §5). Status: host-io | cpu-only | gpu-implemented | gpu-validated.
+#
+# State of this file: FIRST ROWS ONLY. The denominator of design §5 (every parser command and alias, the
+# effective numerical branch after ERRCHK, dynamic transitions, legal combinations) is not fixed yet
+# (ledger: "feature matrix gpu-validated 22 / n.d.", strict profile). Listed here are the rows the dispatch gate
+# evaluates today (src/abi/gate.cpp evaluate_gate) with the values a lane has covered. Every (id, value)
+# not listed is cpu-only: the solve takes the whole-solve Fortran path.
+#
+# Rules:
+#  - src/abi/gate.cpp kRows must be identical to the rows below (tests/m1a/check_features.py).
+#  - A lane sets gpu-implemented with test ids. gpu-validated is set by the manager with the
+#    critic-passed merge (AGENTS.md / swg-frontrunner). gpu-implemented rows are admitted to the device
+#    only with SWG_ADMIT=implemented (lane validation; recorded as "admission" in swg_run.jsonl).
+#  - A row covers a VALUE. Which combinations are covered is the slice predicate named in `slices`;
+#    the gate admits a solve only if every reachable row AND the predicate of one slice accept it.
+#  - gpu-validated is PROFILE-SCOPED (`validated_scope` below): the evidence of every gpu-validated row is the
+#    strict FP profile on sm_61 (V3 byte identity with pristine serial SWAN 41.51 bbd80445..., critic-passed
+#    merges #1-#25 + lane m1b-admit-promote gate). A prod-profile build (SWG_FP_PROFILE_PROD) caps every
+#    gpu-validated row at gpu-implemented (src/abi/gate.cpp kValidatedCap) until V4-PROD is ratified: release
+#    prod binaries keep refusing, validation prod binaries admit under SWG_ADMIT=implemented only.
+#    sm_120 (RTX 5090) is not part of the evidence (CP2 pending); see docs/measurements/M1_PROMOTE_DECISION.md.
+version: 1
+validated_scope:
+  fp_profile: strict
+  capped_profiles: [prod]
+  arch: sm_61
+  decision: docs/measurements/M1_PROMOTE_DECISION.md
+slices:
+  - slice: m1a-transport
+    lane: m1a-transport
+    predicate: src/point/tcase.cpp transport_admissible
+    gate: scripts/gate_m1a_transport.sh
+    scope: >
+      Structured regular grid (no repeating x, not 1-D, Cartesian), serial host, no currents, no sources
+      (IWIND = IWCAP = IQUAD = ITRIAD = ISURF = IBOT = 0 and every optional source/process off), BSBT
+      (PROPSC = 1, stationary or nonstationary) or SORDUP (PROPSC = 2, stationary) with the scheme
+      downgrades at boundaries and dry points, refraction on or off, frequency shifting absent (no current,
+      depth constant in time), sector or full-circle directional grid, first-guess predictor in iteration 1
+      of a stationary solve, SNEXTI handoff between time steps, permanent-dry slot 1 all +0.
+    refused_examples: >
+      time-dependent depth (DYNDEP; fixture m1a_wlev_guard runs the Fortran path), currents, any source
+      term, S&L (PROPSC = 3), spherical or curvilinear grids, repeating grid, obstacles, set-up,
+      diffraction, an output request for QB with ISURF = 0 (oracle quirk Q1), sector shapes without a
+      fixture (wrapped sector, full circle inside one sweep, more than one arc).
+  - slice: m1b-coastal-core
+    lane: m1b-coastal-core
+    predicate: src/point/coastal_case.cpp coastal_admissible
+    gate: scripts/gate_m1b_coastal.sh
+    scope: >
+      Stationary coastal slice on a regular Cartesian grid (transport base as m1a-transport) with at least one of
+      SBOT (IBOT=1, JONSWAP), FRABRE/SSURF (ISURF=1, constant gamma, IFRSRF=IDISRF=0) and SWSNL2 (IQUAD=2,
+      PTRIAD(3) > 0, MSC >= 4), ADDDIS outputs on columns cleared per iteration; no wind, whitecapping or triads
+      (those decks go to m1b-m1pos-integrate).
+    refused_examples: >
+      variable friction (VARFR), IFRSRF/IDISRF /= 0, PSURF(2) <= 0, QB read with ISURF=0 by an output request or
+      the action limiter (oracle quirk Q1), non-finite COMPDA(:,JQB), aliased ADDDIS columns, nonstationary runs.
+  - slice: m1b-m1pos-integrate
+    lane: m1b-m1pos-integrate
+    predicate: src/point/m1pos_case.cpp m1pos_admissible
+    gate: scripts/gate_m1pos.sh
+    scope: >
+      Unified composed stationary M1-POS / M1-POS+ GPU solver on regular Cartesian or spherical grids
+      (KSPHER in {0,1}, BSBT/SORDUP, ITEST in {0,1}) combining SBOT (IBOT=1; IBOT=2 Collins / IBOT=3 Madsen with or
+      without VARFR as gpu-implemented rows, lanes m3-varcf-b1/b2), FRABRE/SSURF (ISURF=1),
+      EMAX rescale, PHILIM, SWIND5 (IWIND=5, IDRAG=1, VARWI=T/F, PRECOR all 5 overrides), SWCAP (IWCAP=7,
+      frozen-P), COSLAT/DSPHER, consolidated SWSNL2 (IQUAD=2), SWLTA (ITRIAD=1), SWDCTA (ITRIAD=5,
+      collinear TCOLL=T, on-the-fly wet-point QTL2), unified non-contracted ADDDIS, and Canairy parent->nest.
+      LADDS=1 (ADDDIS output quantities) only for the exact term sets of a serial ADDDIS fixture: Cartesian SBOT,
+      SBOT+SURF+QUAD, WIND+WCAP, SURF+QUAD+LTA, SURF+QUAD+DCTA, SBOT+SURF+WIND+QUAD+DCTA; spherical (BSBT)
+      SBOT+SURF+WIND+DCTA (Sol #4, lane m1b-admit-promote).
+    refused_examples: >
+      nonstationary M1b runs, IBOT not in {0,1,2,3}, IBOT=1 with VARFR, IBOT=2 with currents, ISURF not in {0,1}, IWIND not in {0,5}, IWCAP not in {0,7},
+      IDRAG /= 1, IQUAD not in {0,2}, ITRIAD not in {0,1,5}, noncollinear DCTA (TCOLL=F), IBIPH /= 1,
+      missing CDCAP/YOFFS/TCOLL host exports, currents, obstacles, ice, mud, vegetation, diffraction;
+      unfixtured arms (review m1b-m1pos-2026-12-07 §3.4): PNUMS(30) /= 0, spherical x IQUAD=2, spherical x SORDUP,
+      ITRIAD=5 without exported MSC4D, unexported or negative NBSPEC, BNAUT outside {0,1}, LADDS=1 with any
+      other term set or grid kind.
+rows:
+  # all 22 rows: gpu-validated for the strict profile on sm_61 (validated_scope; first promotion, lane m1b-admit-promote)
+  - {id: grid.type, value: regular, status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: grid.oned, value: "0", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: grid.repeating_x, value: "0", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: grid.spherical, value: "0", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: mode.nstatc, value: "0", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: mode.nstatc, value: "1", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3, BRIDGE]}
+  - {id: propagation.scheme, value: PROPSC=1, status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3, BRIDGE]}
+  - {id: propagation.scheme, value: PROPSC=2, status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: wind.iwind, value: "0", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: whitecapping.iwcap, value: "0", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: quadruplets.iquad, value: "0", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: triads.itriad, value: "0", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: breaking.isurf, value: "0", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: friction.ibot, value: "0", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  # lane m1b-coastal-core (stationary, no wind/whitecapping/triads; combinations decided by coastal_admissible)
+  - {id: friction.ibot, value: "1", status: gpu-validated, slice: m1b-coastal-core, tests: [V0C, V2C, V3C]}
+  - {id: breaking.isurf, value: "1", status: gpu-validated, slice: m1b-coastal-core, tests: [V0C, V2C, V3C]}
+  - {id: quadruplets.iquad, value: "2", status: gpu-validated, slice: m1b-coastal-core, tests: [V0C, V2C, V3C]}
+  # lane m1b-m1pos-integrate (unified M1-POS / M1-POS+; combinations decided by m1pos_admissible)
+  - {id: grid.spherical, value: "1", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: wind.iwind, value: "5", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: whitecapping.iwcap, value: "7", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: triads.itriad, value: "1", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: triads.itriad, value: "5", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  # lane m3-varcf-b1 (fixtures + CPU) / m3-varcf-b2 (device): SBOT Collins / Madsen + VARFR; gpu-implemented only
+  - {id: friction.ibot, value: "2", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: friction.ibot, value: "3", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: friction.varfr, value: "1", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+tests:
+  V0: tests/m1a/m1a_points (point-phase replay vs oracle savepoints, cpu lane and device kernel; decks m1a_refrac, m1a_harin_sordup, m1a_harin_bsbt, m1a_harin_rot, m1a_nonstat2)
+  V2: tests/m1a/m1a_lockstep (state after every sweep vs the instrumented oracle, cuda strict, free-running and resynchronised)
+  V3: tests/m1a/cmp_run.py (free run through swangpu, every output file byte-identical to serial under the PRINT rule)
+  V0C: tests/m1b_coastal/coastal_points (point-phase + sub-source replay vs SWG_SP_SRCPHASE=1 savepoints, cpu lane and device kernel; decks m1b_sbot, m1b_surf)
+  V2C: tests/m1b_coastal/coastal_lockstep (state after every sweep vs the instrumented oracle, cpu orders and cuda, B=8 and B=65)
+  V3C: tests/m1b_coastal/gate.py (free run through swangpu under SWG_ADMIT=implemented, byte-identical to serial)
+  V0M: tests/m1pos/m1pos_unit (on-the-fly QTL2 bitwise proof, unified ADDDIS strict/prod equivalence, PRECOR 5-override, Canairy nest_in)
+  V2M: tests/m1pos/m1pos_lockstep (haringvliet01, canairy_parent, canairy_nest, m1b_wind_cap, m1b_nl_triad lockstep free+resync, CPU orders & CUDA)
+  V3M: scripts/gate_m1pos.sh (hosted swangpu strict byte-identical vs serial on haringvliet01, canairy_parent, canairy_nest; prod diagnostic; release-negative)
+  BRIDGE: m1a_nonstat2 through swangpu (device SNEXTI handoff, audit, forced fallback)
+  PROMOTE: scripts/gate_m1b_admit_promote.sh (release strict host/swangpu WITHOUT SWG_ADMIT on cuda: refrac, haringvliet01, canairy_parent, canairy_nest + LADDS=1 fixture decks byte-identical to serial; release prod refuses; unfixtured arms and cpu-only rows refused)

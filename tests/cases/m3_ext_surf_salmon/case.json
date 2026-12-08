@@ -1,0 +1,162 @@
+{
+ "accuracy_log_last": [
+  100.0,
+  99.5
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m3_ext_surf_salmon.mat",
+  "m3_ext_surf_salmon.tab",
+  "m3_ext_surf_salmon.spc"
+ ],
+ "case": "m3_ext_surf_salmon",
+ "deck": "INPUT.swn",
+ "deck_origin": {
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ],
+  "path": "tests/m3_ext_phys/mk_fixtures.py",
+  "sha256": "d0a93e6ac8c723985604c5958008ad5f487750e36cbeb14e8d619dba009bd8b9"
+ },
+ "deck_sha256": "820a3918cf1d4699e8b5abdec02fddf020a96bf02f4a2c65795837d7de59145e",
+ "effective_options": {
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "ALPHA": 1.0,
+  "ALPHA#2": 0.01,
+  "CDD": 0.5,
+  "CDRAG": 0.00123,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "CSS": 0.5,
+  "CURVAT": 0.005,
+  "DDIR": 10.0,
+  "DEPMIN": 0.05,
+  "DHABS": 0.005,
+  "DIR": 0.0,
+  "DREL": 0.01,
+  "DX": 50.0,
+  "DY": 50.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "EDMLPM": 0.0036,
+  "GAMMA": 0.038,
+  "GAMMA0": 0.54,
+  "GRAV": 9.81,
+  "GRWMX": 1e+20,
+  "IBOT": 1,
+  "IBRAG": 0,
+  "ICEWIND": 0.0,
+  "ICMAX": 7,
+  "IICE": 0,
+  "IMUD": 0,
+  "IQCM": 0,
+  "IQUAD": 0,
+  "IREFR": 1,
+  "ISURF": 6,
+  "ITERMX": 15,
+  "ITFRE": 1,
+  "ITRIAD": 0,
+  "ITURBV": 0,
+  "IVEG": 0,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "KAPPA": 0.41,
+  "LEVEL": 0.0,
+  "LIM_PM": 0.13,
+  "MCGRD": 862,
+  "MDC": 36,
+  "MSC": 32,
+  "MTC": 1,
+  "MXC": 41,
+  "MYC": 21,
+  "NPNTS": 99.5,
+  "NSTATC": 0,
+  "PROPSC": 2,
+  "RHO": 1025.0,
+  "RHOA": 1.28,
+  "RHOAW": 0.001249,
+  "RHOW": 1025.0,
+  "UMIN": 1.0,
+  "WSPEED": 0.0,
+  "df/f": 0.1015
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "A1       0.7590E+01 A2     -0.8060E+01",
+  "A3       0.8090E+01",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "grid": {
+  "mcgrd": 862,
+  "mdc": 36,
+  "msc": 32,
+  "mxc": 41,
+  "myc": 21,
+  "type": "structured"
+ },
+ "inputs": [
+  {
+   "name": "m3_ext_surf_salmon.bot",
+   "sha256": "9408b426b2175ba5fd396a21262f5f99ff9f5c6f4323b7c3251035fb36a256c7",
+   "src": "tests/cases/m3_ext_surf_salmon/m3_ext_surf_salmon.bot"
+  }
+ ],
+ "iteration_option_switch": [],
+ "iterations": 7,
+ "kind": "structured",
+ "m3_ext_phys": {
+  "branches_targeted": [
+   "BRKPAR ISURF=6 BKD",
+   "BRKPAR IDISRF=1 KTETA",
+   "FRABRE/SSURF"
+  ]
+ },
+ "reference": {
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "host": {
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44",
+   "node": "fedora"
+  },
+  "label": "[M] single run, nice 19, taskset 3,9, shared host (not a benchmark timing)",
+  "outputs": {
+   "m3_ext_surf_salmon.mat": "bd7e2e320825b456678cd8d6ec78610fd2f14b4fa95882ee4387abdf9042a643",
+   "m3_ext_surf_salmon.spc": "54c30824df26193ec070599c0356918da69c5fdbbd87ad3cf58f841fcc4f5ac0",
+   "m3_ext_surf_salmon.tab": "b6a7f35fe01251400221bed5934ec6b51c21a74a1db27bef2cc7c48a2d503731",
+   "swg_final.hot": "a5e9b0463bdf639b1ea104a4a44d57c77d624c76f9e25b351e61b1667889f1cb"
+  },
+  "utc": "2026-12-08T10:16:17Z",
+  "variant": "serial",
+  "wall_s": 1.272
+ },
+ "source": "lane m3-ext-phys-pack synthetic deck (tests/m3_ext_phys/mk_fixtures.py): analytic bathymetry/forcing",
+ "timeout_s": 120,
+ "title": "ISURF=6 Salmon & Holthuijsen (2015) BKD breaking + auto IDISRF=1 KTETA on barred surf zone",
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ]
+}

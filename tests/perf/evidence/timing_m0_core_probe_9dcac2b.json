@@ -1,0 +1,486 @@
+{
+ "COLD": {
+  "definition": "design v1.2 \u00a75 COLD: fresh process -> first executing sweep, per stage and end to end, every trial <= 0.5 s, PTX JIT disabled",
+  "caches": "executable + capsule evicted from the page cache before each cold trial (dd iflag=nocache; fincore RES below), CUDA_CACHE_DISABLE=1; system libraries (libcudart, driver) stay cached: dropping them needs root [U cold-boot cost]",
+  "fincore_res_bytes_before_trial": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "B1_cold_files": {
+   "cache": "executable+capsule evicted",
+   "trials": [
+    {
+     "exec_to_main": 0.00352501869,
+     "capsule_load": 0.05309677121,
+     "case_and_schedule_proof": 0.009006977100000008,
+     "probe_only_state_build": 0.0333471298,
+     "context": 0.06337241,
+     "arena": 0.000100439996,
+     "upload": 0.002319769,
+     "host_prepare": 2.3800000001350519e-07,
+     "first_launch_incl_module_load": 0.000193545005,
+     "first_executing_sweep": 0.004770995,
+     "end_to_end": 0.169546843,
+     "unattributed": 7.094203999968851e-06
+    },
+    {
+     "exec_to_main": 0.0101127625,
+     "capsule_load": 0.053519964200000006,
+     "case_and_schedule_proof": 0.0090148449,
+     "probe_only_state_build": 0.0334565644,
+     "context": 0.062294134,
+     "arena": 9.75750008e-05,
+     "upload": 0.002257372,
+     "host_prepare": 0.0,
+     "first_launch_incl_module_load": 0.000189106999,
+     "first_executing_sweep": 0.004767656000000009,
+     "end_to_end": 0.175525427,
+     "unattributed": 4.553999199990999e-06
+    },
+    {
+     "exec_to_main": 0.0109531879,
+     "capsule_load": 0.054139614100000004,
+     "case_and_schedule_proof": 0.008694172,
+     "probe_only_state_build": 0.033499956,
+     "context": 0.060046261,
+     "arena": 9.73839997e-05,
+     "upload": 0.002225872,
+     "host_prepare": 2.3900000001297883e-07,
+     "first_launch_incl_module_load": 0.00019595,
+     "first_executing_sweep": 0.00477361699999998,
+     "end_to_end": 0.174435139,
+     "unattributed": 4.836000299990317e-06
+    },
+    {
+     "exec_to_main": 0.00354480743,
+     "capsule_load": 0.054076671570000005,
+     "case_and_schedule_proof": 0.008820295399999997,
+     "probe_only_state_build": 0.0326159,
+     "context": 0.062907403,
+     "arena": 0.000115558003,
+     "upload": 0.00222502099,
+     "host_prepare": 0.0,
+     "first_launch_incl_module_load": 0.000191340994,
+     "first_executing_sweep": 0.004771710000000012,
+     "end_to_end": 0.169082642,
+     "unattributed": 5.275606999977089e-06
+    },
+    {
+     "exec_to_main": 0.00335931778,
+     "capsule_load": 0.05316662792,
+     "case_and_schedule_proof": 0.008654117499999996,
+     "probe_only_state_build": 0.0334842206,
+     "context": 0.066890071,
+     "arena": 0.000115909002,
+     "upload": 0.002233386,
+     "host_prepare": 0.0,
+     "first_launch_incl_module_load": 0.000188926002,
+     "first_executing_sweep": 0.004769087000000005,
+     "end_to_end": 0.17267704,
+     "unattributed": 4.303198000016328e-06
+    }
+   ],
+   "limit_s": 0.5,
+   "end_to_end_max_s": 0.175525427,
+   "every_trial_within_limit": true,
+   "median_s": {
+    "exec_to_main": 0.00354480743,
+    "capsule_load": 0.053519964200000006,
+    "case_and_schedule_proof": 0.008820295399999997,
+    "probe_only_state_build": 0.0334565644,
+    "context": 0.062907403,
+    "arena": 0.000100439996,
+    "upload": 0.002233386,
+    "host_prepare": 0.0,
+    "first_launch_incl_module_load": 0.000191340994,
+    "first_executing_sweep": 0.004770995,
+    "end_to_end": 0.17267704,
+    "unattributed": 4.836000299990317e-06
+   }
+  },
+  "B1_warm_files": {
+   "cache": "warm page cache",
+   "trials": [
+    {
+     "exec_to_main": 0.00204181671,
+     "capsule_load": 0.02660155299,
+     "case_and_schedule_proof": 0.008623838399999997,
+     "probe_only_state_build": 0.0332496166,
+     "context": 0.065209288,
+     "arena": 0.000147910003,
+     "upload": 0.002166039,
+     "host_prepare": 0.0,
+     "first_launch_incl_module_load": 0.000208253005,
+     "first_executing_sweep": 0.004943608999999988,
+     "end_to_end": 0.142990589,
+     "unattributed": 6.918297000030327e-06
+    },
+    {
+     "exec_to_main": 0.00219655037,
+     "capsule_load": 0.02607178683,
+     "case_and_schedule_proof": 0.008639574099999998,
+     "probe_only_state_build": 0.0329933167,
+     "context": 0.06448488,
+     "arena": 0.000120247001,
+     "upload": 0.002177241,
+     "host_prepare": 2.3900000001297883e-07,
+     "first_launch_incl_module_load": 0.00020101,
+     "first_executing_sweep": 0.004782438,
+     "end_to_end": 0.141470909,
+     "unattributed": 4.635998999996671e-06
+    },
+    {
+     "exec_to_main": 0.00198411942,
+     "capsule_load": 0.02713227268,
+     "case_and_schedule_proof": 0.008665084900000002,
+     "probe_only_state_build": 0.033562898599999995,
+     "context": 0.070775437,
+     "arena": 0.000109637003,
+     "upload": 0.002178362,
+     "host_prepare": 2.379999999857496e-07,
+     "first_launch_incl_module_load": 0.000198645001,
+     "first_executing_sweep": 0.004776716000000014,
+     "end_to_end": 0.149191856,
+     "unattributed": 7.090397000031334e-06
+    },
+    {
+     "exec_to_main": 0.00196909904,
+     "capsule_load": 0.02696490286,
+     "case_and_schedule_proof": 0.008803844499999998,
+     "probe_only_state_build": 0.0336518287,
+     "context": 0.06915614,
+     "arena": 0.000119636003,
+     "upload": 0.002153665,
+     "host_prepare": 0.0,
+     "first_launch_incl_module_load": 0.000201900999,
+     "first_executing_sweep": 0.0047805310000000045,
+     "end_to_end": 0.147603989,
+     "unattributed": 4.3418969999931e-06
+    },
+    {
+     "exec_to_main": 0.00205349922,
+     "capsule_load": 0.02670764928,
+     "case_and_schedule_proof": 0.0086476802,
+     "probe_only_state_build": 0.033419132299999994,
+     "context": 0.061214336,
+     "arena": 0.000110528999,
+     "upload": 0.002130001,
+     "host_prepare": 0.0,
+     "first_launch_incl_module_load": 0.000199506001,
+     "first_executing_sweep": 0.0047726629999999826,
+     "end_to_end": 0.139059782,
+     "unattributed": 4.292001000022472e-06
+    }
+   ],
+   "limit_s": 0.5,
+   "end_to_end_max_s": 0.149191856,
+   "every_trial_within_limit": true,
+   "median_s": {
+    "exec_to_main": 0.00204181671,
+    "capsule_load": 0.02670764928,
+    "case_and_schedule_proof": 0.0086476802,
+    "probe_only_state_build": 0.033419132299999994,
+    "context": 0.065209288,
+    "arena": 0.000119636003,
+    "upload": 0.002166039,
+    "host_prepare": 0.0,
+    "first_launch_incl_module_load": 0.00020101,
+    "first_executing_sweep": 0.0047805310000000045,
+    "end_to_end": 0.142990589,
+    "unattributed": 4.635998999996671e-06
+   }
+  },
+  "B8_warm_files": {
+   "cache": "warm page cache",
+   "trials": [
+    {
+     "exec_to_main": 0.00241804123,
+     "capsule_load": 0.02700829507,
+     "case_and_schedule_proof": 0.008621692600000001,
+     "probe_only_state_build": 0.2672641281,
+     "context": 0.061383185,
+     "arena": 0.000133852998,
+     "upload": 0.015284084,
+     "host_prepare": 2.3800000004126076e-07,
+     "first_launch_incl_module_load": 0.000189578001,
+     "first_executing_sweep": 0.011737824000000008,
+     "end_to_end": 0.393857241,
+     "unattributed": 5.9000019999588815e-06
+    },
+    {
+     "exec_to_main": 0.00202393532,
+     "capsule_load": 0.02695512768,
+     "case_and_schedule_proof": 0.008736133600000001,
+     "probe_only_state_build": 0.2636673454,
+     "context": 0.061706876,
+     "arena": 0.000139814001,
+     "upload": 0.015007242,
+     "host_prepare": 0.0,
+     "first_launch_incl_module_load": 0.000208393998,
+     "first_executing_sweep": 0.011802196999999959,
+     "end_to_end": 0.390043259,
+     "unattributed": 4.587999000049692e-06
+    },
+    {
+     "exec_to_main": 0.00201797485,
+     "capsule_load": 0.026438474650000002,
+     "case_and_schedule_proof": 0.008703947099999998,
+     "probe_only_state_build": 0.26392149940000004,
+     "context": 0.065913347,
+     "arena": 0.000159250994,
+     "upload": 0.015123401,
+     "host_prepare": 0.0,
+     "first_launch_incl_module_load": 0.000215797001,
+     "first_executing_sweep": 0.011823178000000045,
+     "end_to_end": 0.394107819,
+     "unattributed": 6.746005999924698e-06
+    }
+   ],
+   "limit_s": 0.5,
+   "end_to_end_max_s": 0.394107819,
+   "every_trial_within_limit": true,
+   "median_s": {
+    "exec_to_main": 0.00202393532,
+    "capsule_load": 0.02695512768,
+    "case_and_schedule_proof": 0.008703947099999998,
+    "probe_only_state_build": 0.26392149940000004,
+    "context": 0.061706876,
+    "arena": 0.000139814001,
+    "upload": 0.015123401,
+    "host_prepare": 0.0,
+    "first_launch_incl_module_load": 0.000208393998,
+    "first_executing_sweep": 0.011802196999999959,
+    "end_to_end": 0.393857241,
+    "unattributed": 5.9000019999588815e-06
+   }
+  },
+  "every_trial_within_limit": true
+ },
+ "commit": "9dcac2b69ccd47dcadcd933cd2acc8df1b32eb4a",
+ "dirty": false,
+ "preset": "cuda",
+ "case": "haringvliet01 grid 99x89, 36x32 bins, probe kernel (not physics)",
+ "device": "NVIDIA GeForce GTX 1080 Ti sm_61 driver-cuda 13000 runtime 12090",
+ "gpu_state_after": "NVIDIA GeForce GTX 1080 Ti, 580.196.07, 557 MiB, 0 %",
+ "protocol": "one gpu_run.sh lock hold; warm-up process discarded; fresh process per repeat; CUDA_DISABLE_PTX_JIT=1; page cache warm; taskset 1,2,7,8",
+ "B1": {
+  "repeats": 5,
+  "batch": 1,
+  "launches_per_sweep": {
+   "1": 135,
+   "2": 158,
+   "3": 137,
+   "4": 157
+  },
+  "launches_per_iteration": 587,
+  "S1_process_to_first_sweep_start_s": {
+   "median": 0.13804698,
+   "min": 0.134287119,
+   "max": 0.14441514
+  },
+  "S1_process_to_first_sweep_done_s": {
+   "median": 0.142990589,
+   "min": 0.139059782,
+   "max": 0.149191856
+  },
+  "timeline_first_repeat_s": {
+   "origin": "launcher SWG_T0_NS",
+   "main": 0.00204181671,
+   "capsule_loaded": 0.0286433697,
+   "case_loaded": 0.028673172,
+   "schedule_proven": 0.0372672081,
+   "probe_state_built": 0.0705168247,
+   "backend_created": 0.13804698,
+   "first_sweep_start": 0.13804698,
+   "first_sweep_done": 0.142990589,
+   "solve_done": 0.540990591,
+   "backend_context": 0.065209288,
+   "backend_arena": 0.000147910003,
+   "backend_upload": 0.002166039,
+   "backend_first_launch": 0.000208253005
+  },
+  "wall_per_sweep_steady_ms": {
+   "1": {
+    "median": 4.603910999999999,
+    "min": 4.5963080000000005,
+    "max": 4.764545,
+    "n": 95
+   },
+   "2": {
+    "median": 5.305817,
+    "min": 5.297932,
+    "max": 5.492729,
+    "n": 95
+   },
+   "3": {
+    "median": 4.633608,
+    "min": 4.627587,
+    "max": 5.321086,
+    "n": 95
+   },
+   "4": {
+    "median": 5.32906,
+    "min": 5.320766,
+    "max": 5.516524,
+    "n": 95
+   }
+  },
+  "wall_first_sweep_of_process_ms": {
+   "1": 4.7797339999999995,
+   "2": 5.305276,
+   "3": 4.633127,
+   "4": 5.329952
+  },
+  "wall_per_iteration_steady_ms": {
+   "median": 19.872447,
+   "min": 19.84855199,
+   "max": 20.566796999999998,
+   "n": 95
+  },
+  "arena": {
+   "bytes": 24906536,
+   "budget_bytes": 350273280,
+   "allocations": 1,
+   "late_requests": 0,
+   "slots": 67,
+   "slot_high_water": 67,
+   "threads_per_block": 128
+  },
+  "state_crc": [
+   "c9d863f1"
+  ]
+ },
+ "B8": {
+  "repeats": 3,
+  "batch": 8,
+  "launches_per_sweep": {
+   "1": 135,
+   "2": 158,
+   "3": 137,
+   "4": 157
+  },
+  "launches_per_iteration": 587,
+  "S1_process_to_first_sweep_start_s": {
+   "median": 0.382119417,
+   "min": 0.378241062,
+   "max": 0.382284641
+  },
+  "S1_process_to_first_sweep_done_s": {
+   "median": 0.393857241,
+   "min": 0.390043259,
+   "max": 0.394107819
+  },
+  "timeline_first_repeat_s": {
+   "origin": "launcher SWG_T0_NS",
+   "main": 0.00241804123,
+   "capsule_loaded": 0.0294263363,
+   "case_loaded": 0.0294549465,
+   "schedule_proven": 0.0380480289,
+   "probe_state_built": 0.305312157,
+   "backend_created": 0.382119179,
+   "first_sweep_start": 0.382119417,
+   "first_sweep_done": 0.393857241,
+   "solve_done": 1.33486009,
+   "backend_context": 0.061383185,
+   "backend_arena": 0.000133852998,
+   "backend_upload": 0.015284084,
+   "backend_first_launch": 0.000189578001
+  },
+  "wall_per_sweep_steady_ms": {
+   "1": {
+    "median": 11.616922,
+    "min": 11.560245,
+    "max": 11.652669,
+    "n": 57
+   },
+   "2": {
+    "median": 12.102138,
+    "min": 12.068463999999999,
+    "max": 12.158835,
+    "n": 57
+   },
+   "3": {
+    "median": 11.797773,
+    "min": 11.768999,
+    "max": 11.833069,
+    "n": 57
+   },
+   "4": {
+    "median": 12.123487,
+    "min": 12.082701,
+    "max": 12.153695,
+    "n": 57
+   }
+  },
+  "wall_first_sweep_of_process_ms": {
+   "1": 11.801630000000001,
+   "2": 12.106606000000001,
+   "3": 11.779248,
+   "4": 12.106304999999999
+  },
+  "wall_per_iteration_steady_ms": {
+   "median": 47.643957,
+   "min": 47.561312,
+   "max": 47.74555899999999,
+   "n": 57
+  },
+  "arena": {
+   "bytes": 195832872,
+   "budget_bytes": 600176640,
+   "allocations": 1,
+   "late_requests": 0,
+   "slots": 536,
+   "slot_high_water": 536,
+   "threads_per_block": 128
+  },
+  "state_crc": [
+   "e9790fc1"
+  ]
+ },
+ "per_level_B1": {
+  "batch": 1,
+  "levels_timed": 587,
+  "max_width": 67,
+  "note": "wall per level incl. launch + sync (profile mode), first 4 levels of the process excluded",
+  "narrow_width_le_4_us": {
+   "median": 42.5500002,
+   "n": 22
+  },
+  "wide_width_ge_75pct_us": {
+   "median": 44.053995199999996,
+   "n": 137
+  }
+ },
+ "per_level_B8": {
+  "batch": 8,
+  "levels_timed": 587,
+  "max_width": 67,
+  "note": "wall per level incl. launch + sync (profile mode), first 4 levels of the process excluded",
+  "narrow_width_le_4_us": {
+   "median": 43.08100325,
+   "n": 22
+  },
+  "wide_width_ge_75pct_us": {
+   "median": 142.650002,
+   "n": 137
+  }
+ }
+}

@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="680" viewBox="0 0 1060 680" role="img" aria-label="SWAN_GPU Single-Run Speedup vs Pristine Serial SWAN 41.51">
+  <title>SWAN_GPU Single-Run Speedup vs Pristine Serial SWAN 41.51</title>
+  <desc>Measured strict-FP speedups across real Tenerife coastal basins and canonical SWAN benchmarks, all 0 bit diffs.</desc>
+  <defs>
+    <linearGradient id="gradSm61" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0369A1"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="gradSm120" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="gradIndigo" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4338CA"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <marker id="arrowHead" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="1059" height="679" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="32.0" y="42.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#0F172A" text-anchor="start">How Fast Is SWAN_GPU? (Single-Run Speedup vs Serial SWAN 41.51)</text>
+  <text x="32.0" y="65.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#475569" text-anchor="start">Strict-FP measured [M] speedups against pristine serial SWAN 41.51 (gfortran -O) — every bar is bit-exact (0 diffs)</text>
+  <rect x="825.2" y="22.0" width="202.8" height="28.0" fill="#ECFDF5" rx="14.0" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="926.6" y="40.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#047857" text-anchor="middle">0 BIT DIFFS · STRICT FP</text>
+  <line x1="32.0" y1="82.0" x2="1028.0" y2="82.0" stroke="#E2E8F0" stroke-width="1"/>
+  <rect x="32.0" y="98.0" width="14.0" height="12.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="52.0" y="108.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A" text-anchor="start">GTX 1080 Ti (sm_61, gpu-validated)</text>
+  <rect x="310.0" y="98.0" width="14.0" height="12.0" fill="url(#gradSm120)" rx="3"/>
+  <text x="330.0" y="108.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A" text-anchor="start">RTX 5090 (sm_120, pre-seal dev run 82e536b)</text>
+  <rect x="24.0" y="128.0" width="1012.0" height="258.0" fill="#F8FAFC" rx="8" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="40.0" y="152.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A" text-anchor="start">A. Real Tenerife Operational Basins — Full End-to-End Process Wall Time (Fortran I/O + GPU Solve)</text>
+  <line x1="292.0" y1="166.0" x2="292.0" y2="358.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="292.0" y="373.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">0×</text>
+  <line x1="376.8" y1="166.0" x2="376.8" y2="358.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="376.8" y="373.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">5×</text>
+  <line x1="461.7" y1="166.0" x2="461.7" y2="358.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="461.7" y="373.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">10×</text>
+  <line x1="546.5" y1="166.0" x2="546.5" y2="358.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="546.5" y="373.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">15×</text>
+  <line x1="631.4" y1="166.0" x2="631.4" y2="358.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="631.4" y="373.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">20×</text>
+  <line x1="716.2" y1="166.0" x2="716.2" y2="358.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="716.2" y="373.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">25×</text>
+  <line x1="801.1" y1="166.0" x2="801.1" y2="358.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="801.1" y="373.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">30×</text>
+  <text x="278.0" y="180.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A" text-anchor="end">TNF-MART-5 (JONSWAP)*</text>
+  <text x="278.0" y="193.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">204x223 UTM · 9 iters</text>
+  <rect x="292.0" y="172.0" width="487.2" height="19.0" fill="url(#gradSm61)" rx="4"/>
+  <text x="789.2" y="186.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0369A1" text-anchor="start">28.7×   (64.4s → 2.24s)</text>
+  <text x="278.0" y="212.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A" text-anchor="end">TNF-MART-5 (Madsen VARFR)*+</text>
+  <text x="278.0" y="225.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">204x223 UTM · 9 iters</text>
+  <rect x="292.0" y="204.0" width="470.7" height="19.0" fill="url(#gradSm61)" rx="4"/>
+  <text x="772.7" y="218.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0369A1" text-anchor="start">27.7×   (61.1s → 2.20s)</text>
+  <text x="278.0" y="244.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A" text-anchor="end">TNF-MART-5 (Collins VARFR)*+</text>
+  <text x="278.0" y="257.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">204x223 UTM · 8 iters</text>
+  <rect x="292.0" y="236.0" width="457.6" height="19.0" fill="url(#gradSm61)" rx="4"/>
+  <text x="759.6" y="250.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0369A1" text-anchor="start">27.0×   (52.3s → 1.94s)</text>
+  <text x="278.0" y="276.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A" text-anchor="end">TNF-LASA-5 (Las Americas)*</text>
+  <text x="278.0" y="289.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">221x377 UTM · 5 iters</text>
+  <rect x="292.0" y="268.0" width="310.7" height="19.0" fill="url(#gradSm61)" rx="4"/>
+  <text x="612.7" y="282.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0369A1" text-anchor="start">18.3×   (40.9s → 2.23s)</text>
+  <text x="278.0" y="308.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A" text-anchor="end">Tenerife Parent (h01 verbatim)</text>
+  <text x="278.0" y="321.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">291x195 sph CCM · 5 iters</text>
+  <rect x="292.0" y="300.0" width="289.8" height="19.0" fill="url(#gradSm61)" rx="4"/>
+  <text x="591.8" y="314.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0369A1" text-anchor="start">17.1×   (36.6s → 2.15s)</text>
+  <text x="278.0" y="340.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A" text-anchor="end">TNF-MEDA-10 (El Medano)*</text>
+  <text x="278.0" y="353.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">351x350 UTM · 3 iters</text>
+  <rect x="292.0" y="332.0" width="220.8" height="19.0" fill="url(#gradSm61)" rx="4"/>
+  <text x="522.8" y="346.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0369A1" text-anchor="start">13.0×   (31.7s → 2.44s)</text>
+  <rect x="24.0" y="402.0" width="1012.0" height="210.0" fill="#F8FAFC" rx="8" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="40.0" y="426.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A" text-anchor="start">B. Canonical Full-Physics Single-Run Kernel (B=1 Solve Time vs Pristine Serial SWAN 41.51)</text>
+  <line x1="292.0" y1="440.0" x2="292.0" y2="584.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="292.0" y="599.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">0×</text>
+  <line x1="378.9" y1="440.0" x2="378.9" y2="584.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="378.9" y="599.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">20×</text>
+  <line x1="465.8" y1="440.0" x2="465.8" y2="584.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="465.8" y="599.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">40×</text>
+  <line x1="552.6" y1="440.0" x2="552.6" y2="584.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="552.6" y="599.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">60×</text>
+  <line x1="639.5" y1="440.0" x2="639.5" y2="584.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="639.5" y="599.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">80×</text>
+  <line x1="726.4" y1="440.0" x2="726.4" y2="584.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="726.4" y="599.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">100×</text>
+  <line x1="813.3" y1="440.0" x2="813.3" y2="584.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="813.3" y="599.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="middle">120×</text>
+  <text x="278.0" y="461.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A" text-anchor="end">Canairy Parent (B=1 solve)</text>
+  <text x="278.0" y="475.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">291x195 sph (48k pts) · serial 28.6s</text>
+  <rect x="292.0" y="446.0" width="202.1" height="16.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="502.1" y="458.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#0369A1" text-anchor="start">46.5× (0.62s)</text>
+  <rect x="292.0" y="465.0" width="482.7" height="16.0" fill="url(#gradSm120)" rx="3"/>
+  <text x="782.7" y="477.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#047857" text-anchor="start">111.1× (0.26s)</text>
+  <text x="278.0" y="509.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A" text-anchor="end">Canairy Nest (B=1 solve)</text>
+  <text x="278.0" y="523.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">315x246 sph (49k pts) · serial 30.9s</text>
+  <rect x="292.0" y="494.0" width="190.8" height="16.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="490.8" y="506.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#0369A1" text-anchor="start">43.9× (0.70s)</text>
+  <rect x="292.0" y="513.0" width="467.8" height="16.0" fill="url(#gradSm120)" rx="3"/>
+  <text x="767.8" y="525.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#047857" text-anchor="start">107.7× (0.29s)</text>
+  <text x="278.0" y="557.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A" text-anchor="end">Haringvliet01 (B=1 solve, DIA)</text>
+  <text x="278.0" y="571.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">99x89 Cart (5.2k pts) · serial 20.8s</text>
+  <rect x="292.0" y="542.0" width="98.7" height="16.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="398.7" y="554.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#0369A1" text-anchor="start">22.7× (0.91s)</text>
+  <rect x="292.0" y="561.0" width="221.9" height="16.0" fill="url(#gradSm120)" rx="3"/>
+  <text x="521.9" y="573.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#047857" text-anchor="start">51.1× (0.41s)</text>
+  <text x="32.0" y="634.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">* Tenerife child runs timed on no-DISSURF diagnostic copies pending 1-row kLaddsFixtures entry before v1.0.0 tag (h01 parent ran verbatim).</text>
+  <text x="32.0" y="650.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">+ Madsen (IBOT=3) &amp; Collins (IBOT=2) VARFR passed sm_61 verification (0 bit diffs) and are staged for v1.0.0 22→25 validated-row promotion.</text>
+  <text x="32.0" y="666.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">Source: docs/site/data/benchmarks.json (strict FP, max |ΔHs| = 0.000000 m against pinned serial SWAN 41.51 sha256 bbd80445...).</text>
+</svg>

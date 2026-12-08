@@ -1,0 +1,168 @@
+{
+ "case": "m1b_nl_triad",
+ "title": "nonlinear interactions: QUAD (IQUAD=2 DIA, SWSNL2) + DCTA (ITRIAD=5) + BREAKING over a shallow shoal (Ursell gate of the quadruplets taken both ways, QTRI2 non-zero); no wind (SET MAXERR 3: SWAN's 'quadruplets with zero wind not recommended' error accepted), no whitecapping",
+ "kind": "structured",
+ "source": "lane m1b-fixtures synthetic deck (tests/m1b_fixtures/mkcases.py): analytic bathymetry/forcing, no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "da96cffe960e8e9a8f42926d57d0a78d4a33196500bea4ead1f53d630a621b1a",
+ "deck_origin": {
+  "path": "tests/m1b_fixtures/mkcases.py",
+  "sha256": "42e902b0914ad4617d495f50392cb1d02b19e6bfa07168cc6db514a4791aa1a4",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m1b_nl_triad.bot",
+   "src": "tests/cases/m1b_nl_triad/m1b_nl_triad.bot",
+   "sha256": "7e5bf0c047a6423a3f1fe168a42a2eed130c8a32609482d8a2552fc07d8e9fe5"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m1b_nl_triad.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "m1b": {
+  "branches_targeted": [
+   "SWSNL2 IQUAD=2 (URSELL < PTRIAD(3))",
+   "quadruplets skipped (URSELL >= PTRIAD(3))",
+   "triads DCTA (ITRIAD=5)"
+  ],
+  "roi_calibration_holdout": false,
+  "control_deck": false
+ },
+ "grid": {
+  "mxc": 51,
+  "myc": 31,
+  "mcgrd": 1582,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 51,
+  "MYC": 31,
+  "MCGRD": 1582,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 12,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 1,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 5,
+  "IQUAD": 2,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 40.0,
+  "DY": 40.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 0.1,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "LAMBDA": 0.25,
+  "CNL4": 30000000.0,
+  "CSH1": 5.5,
+  "CSH2": 0.833,
+  "CSH3": -1.25,
+  "TRFAC": 4.4,
+  "POWER": 1.333,
+  "URCRI": 0.63,
+  "ALPHA": 1.0,
+  "GAMMA": 0.73,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "DCTA (Booij et al, 2009) is employed",
+  "Biphase based on Eldeberky (1996)",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 12,
+ "accuracy_log_last": [
+  80.23,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 5.323,
+  "label": "[M] single run, nice 19, taskset 4, shared host (not a benchmark timing)",
+  "utc": "2026-12-06T12:28:11Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m1b_nl_triad.mat": "280f0495a16d6159c2038956aea79cc7c5d1e717a90d15188201095b56b0978d",
+   "m1b_nl_triad.spc": "4260fbd4d70a9dc20e0d29b566d057e47717f8ce2a57e40e1078b21a0d643bac",
+   "m1b_nl_triad.tab": "540d0ac7630277155899ba86aca7ffb50d72be59b0de5f07c8a6103a700bb410",
+   "swg_final.hot": "33dff889d7887497e161f8138d089b4385072faa8e6df20d453fd15eff2bca3d"
+  }
+ }
+}

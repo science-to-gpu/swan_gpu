@@ -1,0 +1,10 @@
+--- a/swancom1.ftn
++++ b/swancom1.ftn
+@@ -7429,6 +7429,7 @@
+         CALL SWGSRR('pt.src.sbot.ABRBOT',ABRBOT,1,1,1)
+         CALL SWGSRR('pt.src.sbot.UBOT',UBOT(KCGRD(1)),1,1,1)
+       ENDIF
++      IF (IBOT.GE.1) IMATDA = (IMATDA*3.)/3.
+ !TIMG      CALL SWTSTO(130)                                                    40.23
+ !
+ !TIMG      CALL SWTSTA(138)                                                    40.59

@@ -1,0 +1,84 @@
+{
+ "schema": "swg-exception-masks-1",
+ "case": "m1b_nl_triad",
+ "sentinel": "0x7F800001",
+ "source": "SWAN 41.51 swanout2.ftn:2909 (NANVAL = 255*2**23+1), 3027-3032 (written where the value equals the exception value)",
+ "oracle": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f"
+ },
+ "fields": {
+  "m1b_nl_triad.mat.Depth": {
+   "shape": [
+    31,
+    51
+   ],
+   "n_fill": 49,
+   "sha256": "fca544d46d14dcfe5cd49ab12ddac5f1c5e9fe200076047a55f1245580635306"
+  },
+  "m1b_nl_triad.mat.Hsig": {
+   "shape": [
+    31,
+    51
+   ],
+   "n_fill": 49,
+   "sha256": "fca544d46d14dcfe5cd49ab12ddac5f1c5e9fe200076047a55f1245580635306"
+  },
+  "m1b_nl_triad.mat.Tm01": {
+   "shape": [
+    31,
+    51
+   ],
+   "n_fill": 49,
+   "sha256": "fca544d46d14dcfe5cd49ab12ddac5f1c5e9fe200076047a55f1245580635306"
+  },
+  "m1b_nl_triad.mat.RTpeak": {
+   "shape": [
+    31,
+    51
+   ],
+   "n_fill": 49,
+   "sha256": "fca544d46d14dcfe5cd49ab12ddac5f1c5e9fe200076047a55f1245580635306"
+  },
+  "m1b_nl_triad.mat.Dir": {
+   "shape": [
+    31,
+    51
+   ],
+   "n_fill": 49,
+   "sha256": "fca544d46d14dcfe5cd49ab12ddac5f1c5e9fe200076047a55f1245580635306"
+  },
+  "m1b_nl_triad.mat.Dspr": {
+   "shape": [
+    31,
+    51
+   ],
+   "n_fill": 49,
+   "sha256": "fca544d46d14dcfe5cd49ab12ddac5f1c5e9fe200076047a55f1245580635306"
+  },
+  "m1b_nl_triad.mat.Qb": {
+   "shape": [
+    31,
+    51
+   ],
+   "n_fill": 49,
+   "sha256": "fca544d46d14dcfe5cd49ab12ddac5f1c5e9fe200076047a55f1245580635306"
+  },
+  "m1b_nl_triad.mat.Snl4": {
+   "shape": [
+    31,
+    51
+   ],
+   "n_fill": 49,
+   "sha256": "fca544d46d14dcfe5cd49ab12ddac5f1c5e9fe200076047a55f1245580635306"
+  },
+  "m1b_nl_triad.mat.Snl3": {
+   "shape": [
+    31,
+    51
+   ],
+   "n_fill": 49,
+   "sha256": "fca544d46d14dcfe5cd49ab12ddac5f1c5e9fe200076047a55f1245580635306"
+  }
+ }
+}

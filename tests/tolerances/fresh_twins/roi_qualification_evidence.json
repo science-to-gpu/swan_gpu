@@ -1,0 +1,3665 @@
+{
+ "what": "QB (8) / DISSURF (55) / UBOT (6) fresh-twin qualification evidence: stratified binary errors, rows re-derived by the pre-registered rule from the roi_calibration decks only and checked against the committed bounded rows, the actual judge under the committed rows on the untouched roi_holdout decks, the ROI negative witnesses (incl. the signed-DISSURF family), finite-energy Dspr / Dir witnesses and the Q1 exclusion check; the tables stay PROPOSED until a ledger DECISION",
+ "preregistration": {
+  "file": "tests/tolerances/fresh_twins/preregistration.json",
+  "sha256": "df834323ca528417fe6a8a0c96ee8e8c6b4c07fed79ab111d5773501f1be9cca",
+  "rule": {
+   "envelope_set": "both twins (o0, fma) of the roi_calibration decks that deliver the quantity, binary COMPGRID block output (.mat), valid values only",
+   "energetic": "|ref| >= 0.01 * max valid |ref| of the field (the calm_frac convention of the committed tables)",
+   "rel": "up125(4 * max |d|/|ref| over energetic values); 0 if the envelope is empty",
+   "abs_floor": "up125(4 * max |d| over calm (non-energetic) valid values), but at least 4 ulp32(max valid |ref| of the calibration fields) (the representation floor of a FP32 field)",
+   "abs_error_max": "up125(4 * max |d| over ALL valid values) = the maximum local error, incl. the breaking front; at least abs_floor",
+   "up125": "round up to the next 1, 2, 5 x 10^k (the rule of the m0-oracle / m1b-tolerances tables)",
+   "zero_envelope": "if the calibration envelope of a quantity is exactly zero on every value, the row stays class exact (no evidence of a need)"
+  },
+  "strata": {
+   "dry": "reference value is the exception fill (DEP <= DEPMIN): validity mask must be identical",
+   "shoreline": "valid cell with at least one 4-neighbour that is an exception fill in the reference (wet-dry boundary)",
+   "qb_none": "valid, QB_ref == 0 (no breaking; decks with QB only)",
+   "qb_incipient": "valid, 0 < QB_ref <= 0.01",
+   "qb_active": "valid, 0.01 < QB_ref < 1",
+   "qb_saturated": "valid, QB_ref == 1",
+   "off_grid": "TABLE output points (SWOINA / SWIPOL interpolation), formatted: reported as printed differences, not used to derive a number"
+  },
+  "holdout_test": "a proposed row is QUALIFIED for the binary scope only if the actual judge passes the row on BOTH twins of BOTH roi_holdout decks (scratch table: the pending exact row replaced by the proposed row, nothing else changed) and every stratum max |d| <= abs_error_max"
+ },
+ "completeness": {
+  "ok": true,
+  "errors": [],
+  "required_holdout_pairs": [
+   "m1b_roi_surfspot_a.o0",
+   "m1b_roi_surfspot_a.fma",
+   "m1b_roi_surfspot_b.o0",
+   "m1b_roi_surfspot_b.fma"
+  ],
+  "required_strata": [
+   "all_valid",
+   "shoreline",
+   "qb_none",
+   "qb_incipient",
+   "qb_active",
+   "qb_saturated"
+  ],
+  "required_mutants": {
+   "Qb": [
+    "qb_displaced",
+    "qb_wrong_value"
+   ],
+   "Ssurf": [
+    "ssurf_divided_by_rhog",
+    "ssurf_times_rhog",
+    "ssurf_sign_flipped",
+    "ssurf_clamped_at_zero"
+   ],
+   "Ubot": [
+    "ubot_urms"
+   ],
+   "Dspr": [
+    "dspr_energetic_0.2deg"
+   ],
+   "Dir": [
+    "dir_energetic_1deg"
+   ]
+  },
+  "required_q1_checks": {
+   "isurf0": [
+    "a_no_qb_output_on_isurf0",
+    "b_masked_on_isurf0"
+   ],
+   "isurf1": [
+    "c_strict_one_ulp_killed_on_isurf1",
+    "c_scope_bump_killed_on_isurf1"
+   ],
+   "isurf1_deck": "m1b_surf"
+  }
+ },
+ "proposed_rows": {
+  "Qb": {
+   "status": "proposed",
+   "envelope": {
+    "rel": 1.0876293e-05,
+    "calm_abs": 3.7252903e-08,
+    "all_abs": 1.37090683e-06,
+    "peak": 1.0,
+    "pairs": [
+     "m1b_surf/o0",
+     "m1b_surf/fma",
+     "m1b_nl_triad/o0",
+     "m1b_nl_triad/fma",
+     "m1b_nl_triad_lta/o0",
+     "m1b_nl_triad_lta/fma"
+    ],
+    "at": {
+     "rel": {"value": 1.0876293e-05, "ix": 33, "iy": 13, "ref": 0.0207221396, "cand": 0.020722365, "pair": "m1b_nl_triad_lta/fma"},
+     "calm_abs": {"value": 3.7252903e-08, "ix": 32, "iy": 30, "ref": 0.009233905, "cand": 0.00923386775, "pair": "m1b_nl_triad_lta/fma"},
+     "all_abs": {"value": 1.37090683e-06, "ix": 29, "iy": 10, "ref": 0.924439728, "cand": 0.924438357, "pair": "m1b_nl_triad_lta/fma"}
+    }
+   },
+   "row": {
+    "match": "\\.Qb$",
+    "class": "bounded",
+    "quantity": {
+     "id": 8,
+     "name": "Qb"
+    },
+    "unit": "",
+    "formats": [
+     "mat5-f4"
+    ],
+    "rel": 5e-05,
+    "abs_floor": 4.76837158e-07,
+    "abs_error_max": 1e-05
+   },
+   "committed": {
+    "class": "bounded",
+    "rel": 5e-05,
+    "abs_floor": 4.76837158e-07,
+    "abs_error_max": 1e-05,
+    "formats": [
+     "mat5-f4",
+     "table-head",
+     "table-nohead",
+     "vtk-float32"
+    ],
+    "exact_formats": null,
+    "min": 0,
+    "max": 1,
+    "qualification": "calibrated"
+   },
+   "committed_rows_reproduced": true
+  },
+  "Ssurf": {
+   "status": "proposed",
+   "envelope": {
+    "rel": 2.70212029e-06,
+    "calm_abs": 4.36557457e-10,
+    "all_abs": 5.58793545e-09,
+    "peak": 0.0122952592,
+    "pairs": [
+     "m1b_surf/o0",
+     "m1b_surf/fma"
+    ],
+    "at": {
+     "rel": {"value": 2.70212029e-06, "ix": 56, "iy": 12, "ref": 0.000172331813, "cand": 0.000172331347, "pair": "m1b_surf/fma"},
+     "calm_abs": {"value": 4.36557457e-10, "ix": 47, "iy": 4, "ref": 0.000100942081, "cand": 0.000100941645, "pair": "m1b_surf/fma"},
+     "all_abs": {"value": 5.58793545e-09, "ix": 30, "iy": 30, "ref": 0.0108060604, "cand": 0.0108060548, "pair": "m1b_surf/fma"}
+    }
+   },
+   "row": {
+    "match": "\\.Ssurf$",
+    "class": "bounded",
+    "quantity": {
+     "id": 55,
+     "name": "Ssurf"
+    },
+    "unit": "m2/s",
+    "formats": [
+     "mat5-f4"
+    ],
+    "rel": 2e-05,
+    "abs_floor": 3.7252903e-09,
+    "abs_error_max": 5e-08
+   },
+   "committed": {
+    "class": "bounded",
+    "rel": 2e-05,
+    "abs_floor": 3.7252903e-09,
+    "abs_error_max": 5e-08,
+    "formats": [
+     "mat5-f4",
+     "table-head",
+     "table-nohead",
+     "vtk-float32"
+    ],
+    "exact_formats": null,
+    "min": -10000.0,
+    "max": 10000.0,
+    "qualification": "calibrated"
+   },
+   "committed_rows_reproduced": true
+  },
+  "Ubot": {
+   "status": "proposed",
+   "envelope": {
+    "rel": 5.57790332e-07,
+    "calm_abs": 0.0,
+    "all_abs": 4.76837158e-07,
+    "peak": 4.42605925,
+    "pairs": [
+     "m1b_surf/o0",
+     "m1b_surf/fma",
+     "m1b_sbot/o0",
+     "m1b_sbot/fma"
+    ],
+    "at": {
+     "rel": {"value": 5.57790332e-07, "ix": 56, "iy": 17, "ref": 0.480863303, "cand": 0.480863035, "pair": "m1b_surf/fma"},
+     "all_abs": {"value": 4.76837158e-07, "ix": 37, "iy": 17, "ref": 2.85598445, "cand": 2.85598397, "pair": "m1b_sbot/o0"}
+    }
+   },
+   "row": {
+    "match": "\\.Ubot$",
+    "class": "bounded",
+    "quantity": {
+     "id": 6,
+     "name": "Ubot"
+    },
+    "unit": "m/s",
+    "formats": [
+     "mat5-f4"
+    ],
+    "rel": 5e-06,
+    "abs_floor": 1.90734863e-06,
+    "abs_error_max": 2e-06
+   },
+   "committed": {
+    "class": "bounded",
+    "rel": 5e-06,
+    "abs_floor": 1.90734863e-06,
+    "abs_error_max": 2e-06,
+    "formats": [
+     "mat5-f4",
+     "table-head",
+     "table-nohead",
+     "vtk-float32"
+    ],
+    "exact_formats": null,
+    "min": 0,
+    "max": null,
+    "qualification": "calibrated"
+   },
+   "committed_rows_reproduced": true
+  }
+ },
+ "committed_table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+ "judged_table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+ "strata": {
+  "Qb": {
+   "m1b_nl_triad/fma": {
+    "role": "roi_calibration",
+    "n_valid": 1532,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.0,
+    "range_ref": [
+     0.0,
+     1.0
+    ],
+    "range_cand": [
+     0.0,
+     1.0
+    ],
+    "energetic": {
+     "n": 117,
+     "n_differing": 42,
+     "max_abs": {"value": 7.15255737e-07, "ix": 29, "iy": 5, "ref": 0.996496916, "cand": 0.996496201},
+     "max_rel": {"value": 1.29294107e-06, "ix": 28, "iy": 23, "ref": 0.0316937827, "cand": 0.0316937417}
+    },
+    "calm": {
+     "n": 1415,
+     "n_differing": 58,
+     "max_abs": {"value": 1.3038516e-08, "ix": 27, "iy": 5, "ref": 0.00533326436, "cand": 0.00533325132},
+     "max_rel": {"value": 7.64779841e-06, "ix": 24, "iy": 21, "ref": 5.89748944e-11, "cand": 5.89744434e-11}
+    },
+    "strata": {
+     "shoreline": {"n": 36, "n_differing": 7, "max_abs": {"value": 7.15255737e-07, "ix": 29, "iy": 5, "ref": 0.996496916, "cand": 0.996496201}, "max_rel": {"value": 3.82593049e-06, "ix": 32, "iy": 1, "ref": 1.90174851e-05, "cand": 1.90174123e-05}},
+     "qb_none": {"n": 1303, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 112, "n_differing": 58, "max_abs": {"value": 1.3038516e-08, "ix": 27, "iy": 5, "ref": 0.00533326436, "cand": 0.00533325132}, "max_rel": {"value": 7.64779841e-06, "ix": 24, "iy": 21, "ref": 5.89748944e-11, "cand": 5.89744434e-11}},
+     "qb_active": {"n": 102, "n_differing": 42, "max_abs": {"value": 7.15255737e-07, "ix": 29, "iy": 5, "ref": 0.996496916, "cand": 0.996496201}, "max_rel": {"value": 1.29294107e-06, "ix": 28, "iy": 23, "ref": 0.0316937827, "cand": 0.0316937417}},
+     "qb_saturated": {"n": 15, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 30, "iy": 2, "ref": 1.0, "cand": 1.0}, "max_rel": {"value": 0.0, "ix": 30, "iy": 2, "ref": 1.0, "cand": 1.0}},
+     "all_valid": {"n": 1532, "n_differing": 100, "max_abs": {"value": 7.15255737e-07, "ix": 29, "iy": 5, "ref": 0.996496916, "cand": 0.996496201}, "max_rel": {"value": 7.64779841e-06, "ix": 24, "iy": 21, "ref": 5.89748944e-11, "cand": 5.89744434e-11}}
+    },
+    "off_grid_table": {
+     "field": "m1b_nl_triad.tab.Qb",
+     "n_points": 5,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   },
+   "m1b_nl_triad/o0": {
+    "role": "roi_calibration",
+    "n_valid": 1532,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.0,
+    "range_ref": [
+     0.0,
+     1.0
+    ],
+    "range_cand": [
+     0.0,
+     1.0
+    ],
+    "energetic": {
+     "n": 117,
+     "n_differing": 27,
+     "max_abs": {"value": 5.36441803e-07, "ix": 29, "iy": 4, "ref": 0.681519926, "cand": 0.681519389},
+     "max_rel": {"value": 1.31686825e-06, "ix": 32, "iy": 28, "ref": 0.0240456611, "cand": 0.0240456294}
+    },
+    "calm": {
+     "n": 1415,
+     "n_differing": 26,
+     "max_abs": {"value": 6.51925802e-09, "ix": 32, "iy": 29, "ref": 0.00653618528, "cand": 0.00653617876},
+     "max_rel": {"value": 3.89503193e-06, "ix": 24, "iy": 13, "ref": 2.10213805e-10, "cand": 2.10212986e-10}
+    },
+    "strata": {
+     "shoreline": {"n": 36, "n_differing": 5, "max_abs": {"value": 5.36441803e-07, "ix": 29, "iy": 4, "ref": 0.681519926, "cand": 0.681519389}, "max_rel": {"value": 9.91066169e-07, "ix": 33, "iy": 13, "ref": 0.0206737928, "cand": 0.0206738133}},
+     "qb_none": {"n": 1303, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 112, "n_differing": 26, "max_abs": {"value": 6.51925802e-09, "ix": 32, "iy": 29, "ref": 0.00653618528, "cand": 0.00653617876}, "max_rel": {"value": 3.89503193e-06, "ix": 24, "iy": 13, "ref": 2.10213805e-10, "cand": 2.10212986e-10}},
+     "qb_active": {"n": 102, "n_differing": 27, "max_abs": {"value": 5.36441803e-07, "ix": 29, "iy": 4, "ref": 0.681519926, "cand": 0.681519389}, "max_rel": {"value": 1.31686825e-06, "ix": 32, "iy": 28, "ref": 0.0240456611, "cand": 0.0240456294}},
+     "qb_saturated": {"n": 15, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 30, "iy": 2, "ref": 1.0, "cand": 1.0}, "max_rel": {"value": 0.0, "ix": 30, "iy": 2, "ref": 1.0, "cand": 1.0}},
+     "all_valid": {"n": 1532, "n_differing": 53, "max_abs": {"value": 5.36441803e-07, "ix": 29, "iy": 4, "ref": 0.681519926, "cand": 0.681519389}, "max_rel": {"value": 3.89503193e-06, "ix": 24, "iy": 13, "ref": 2.10213805e-10, "cand": 2.10212986e-10}}
+    },
+    "off_grid_table": {
+     "field": "m1b_nl_triad.tab.Qb",
+     "n_points": 5,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   },
+   "m1b_nl_triad_lta/fma": {
+    "role": "roi_calibration",
+    "n_valid": 1532,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.0,
+    "range_ref": [
+     0.0,
+     1.0
+    ],
+    "range_cand": [
+     0.0,
+     1.0
+    ],
+    "energetic": {
+     "n": 116,
+     "n_differing": 55,
+     "max_abs": {"value": 1.37090683e-06, "ix": 29, "iy": 10, "ref": 0.924439728, "cand": 0.924438357},
+     "max_rel": {"value": 1.0876293e-05, "ix": 33, "iy": 13, "ref": 0.0207221396, "cand": 0.020722365}
+    },
+    "calm": {
+     "n": 1416,
+     "n_differing": 76,
+     "max_abs": {"value": 3.7252903e-08, "ix": 32, "iy": 30, "ref": 0.009233905, "cand": 0.00923386775},
+     "max_rel": {"value": 6.11013915e-05, "ix": 33, "iy": 14, "ref": 3.83754113e-08, "cand": 3.83777561e-08}
+    },
+    "strata": {
+     "shoreline": {"n": 36, "n_differing": 14, "max_abs": {"value": 1.37090683e-06, "ix": 29, "iy": 10, "ref": 0.924439728, "cand": 0.924438357}, "max_rel": {"value": 6.11013915e-05, "ix": 33, "iy": 14, "ref": 3.83754113e-08, "cand": 3.83777561e-08}},
+     "qb_none": {"n": 1294, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 122, "n_differing": 76, "max_abs": {"value": 3.7252903e-08, "ix": 32, "iy": 30, "ref": 0.009233905, "cand": 0.00923386775}, "max_rel": {"value": 6.11013915e-05, "ix": 33, "iy": 14, "ref": 3.83754113e-08, "cand": 3.83777561e-08}},
+     "qb_active": {"n": 111, "n_differing": 55, "max_abs": {"value": 1.37090683e-06, "ix": 29, "iy": 10, "ref": 0.924439728, "cand": 0.924438357}, "max_rel": {"value": 1.0876293e-05, "ix": 33, "iy": 13, "ref": 0.0207221396, "cand": 0.020722365}},
+     "qb_saturated": {"n": 5, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 30, "iy": 2, "ref": 1.0, "cand": 1.0}, "max_rel": {"value": 0.0, "ix": 30, "iy": 2, "ref": 1.0, "cand": 1.0}},
+     "all_valid": {"n": 1532, "n_differing": 131, "max_abs": {"value": 1.37090683e-06, "ix": 29, "iy": 10, "ref": 0.924439728, "cand": 0.924438357}, "max_rel": {"value": 6.11013915e-05, "ix": 33, "iy": 14, "ref": 3.83754113e-08, "cand": 3.83777561e-08}}
+    },
+    "off_grid_table": {
+     "field": "m1b_nl_triad_lta.tab.Qb",
+     "n_points": 5,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   },
+   "m1b_nl_triad_lta/o0": {
+    "role": "roi_calibration",
+    "n_valid": 1532,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.0,
+    "range_ref": [
+     0.0,
+     1.0
+    ],
+    "range_cand": [
+     0.0,
+     1.0
+    ],
+    "energetic": {
+     "n": 116,
+     "n_differing": 27,
+     "max_abs": {"value": 4.17232513e-07, "ix": 30, "iy": 17, "ref": 0.49197042, "cand": 0.491970837},
+     "max_rel": {"value": 4.41883082e-06, "ix": 32, "iy": 29, "ref": 0.0143318307, "cand": 0.014331894}
+    },
+    "calm": {
+     "n": 1416,
+     "n_differing": 35,
+     "max_abs": {"value": 4.65661287e-09, "ix": 27, "iy": 6, "ref": 0.00519745098, "cand": 0.00519744633},
+     "max_rel": {"value": 1.52251668e-05, "ix": 33, "iy": 29, "ref": 2.97514635e-09, "cand": 2.97519165e-09}
+    },
+    "strata": {
+     "shoreline": {"n": 36, "n_differing": 5, "max_abs": {"value": 2.38418579e-07, "ix": 29, "iy": 10, "ref": 0.924439728, "cand": 0.92443949}, "max_rel": {"value": 3.83335286e-06, "ix": 32, "iy": 1, "ref": 0.000208787285, "cand": 0.000208786485}},
+     "qb_none": {"n": 1294, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 122, "n_differing": 35, "max_abs": {"value": 4.65661287e-09, "ix": 27, "iy": 6, "ref": 0.00519745098, "cand": 0.00519744633}, "max_rel": {"value": 1.52251668e-05, "ix": 33, "iy": 29, "ref": 2.97514635e-09, "cand": 2.97519165e-09}},
+     "qb_active": {"n": 111, "n_differing": 27, "max_abs": {"value": 4.17232513e-07, "ix": 30, "iy": 17, "ref": 0.49197042, "cand": 0.491970837}, "max_rel": {"value": 4.41883082e-06, "ix": 32, "iy": 29, "ref": 0.0143318307, "cand": 0.014331894}},
+     "qb_saturated": {"n": 5, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 30, "iy": 2, "ref": 1.0, "cand": 1.0}, "max_rel": {"value": 0.0, "ix": 30, "iy": 2, "ref": 1.0, "cand": 1.0}},
+     "all_valid": {"n": 1532, "n_differing": 62, "max_abs": {"value": 4.17232513e-07, "ix": 30, "iy": 17, "ref": 0.49197042, "cand": 0.491970837}, "max_rel": {"value": 1.52251668e-05, "ix": 33, "iy": 29, "ref": 2.97514635e-09, "cand": 2.97519165e-09}}
+    },
+    "off_grid_table": {
+     "field": "m1b_nl_triad_lta.tab.Qb",
+     "n_points": 5,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   },
+   "m1b_roi_surfspot_a/fma": {
+    "role": "roi_holdout",
+    "n_valid": 2122,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.0,
+    "range_ref": [
+     0.0,
+     1.0
+    ],
+    "range_cand": [
+     0.0,
+     1.0
+    ],
+    "energetic": {
+     "n": 399,
+     "n_differing": 153,
+     "max_abs": {"value": 6.55651093e-07, "ix": 37, "iy": 20, "ref": 0.777721882, "cand": 0.777722538},
+     "max_rel": {"value": 3.93725108e-06, "ix": 51, "iy": 6, "ref": 0.0548775867, "cand": 0.0548778027}
+    },
+    "calm": {
+     "n": 1723,
+     "n_differing": 737,
+     "max_abs": {"value": 2.91038305e-08, "ix": 48, "iy": 27, "ref": 0.00287792925, "cand": 0.00287790014},
+     "max_rel": {"value": 0.000140191168, "ix": 45, "iy": 27, "ref": 3.20321897e-06, "cand": 3.2027699e-06}
+    },
+    "strata": {
+     "shoreline": {"n": 65, "n_differing": 26, "max_abs": {"value": 4.32133675e-07, "ix": 52, "iy": 6, "ref": 0.130833119, "cand": 0.130832687}, "max_rel": {"value": 3.30293795e-06, "ix": 52, "iy": 6, "ref": 0.130833119, "cand": 0.130832687}},
+     "qb_none": {"n": 402, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 1321, "n_differing": 737, "max_abs": {"value": 2.91038305e-08, "ix": 48, "iy": 27, "ref": 0.00287792925, "cand": 0.00287790014}, "max_rel": {"value": 0.000140191168, "ix": 45, "iy": 27, "ref": 3.20321897e-06, "cand": 3.2027699e-06}},
+     "qb_active": {"n": 388, "n_differing": 153, "max_abs": {"value": 6.55651093e-07, "ix": 37, "iy": 20, "ref": 0.777721882, "cand": 0.777722538}, "max_rel": {"value": 3.93725108e-06, "ix": 51, "iy": 6, "ref": 0.0548775867, "cand": 0.0548778027}},
+     "qb_saturated": {"n": 11, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 38, "iy": 1, "ref": 1.0, "cand": 1.0}, "max_rel": {"value": 0.0, "ix": 38, "iy": 1, "ref": 1.0, "cand": 1.0}},
+     "all_valid": {"n": 2122, "n_differing": 890, "max_abs": {"value": 6.55651093e-07, "ix": 37, "iy": 20, "ref": 0.777721882, "cand": 0.777722538}, "max_rel": {"value": 0.000140191168, "ix": 45, "iy": 27, "ref": 3.20321897e-06, "cand": 3.2027699e-06}}
+    },
+    "off_grid_table": {
+     "field": "m1b_roi_surfspot_a.tab.Qb",
+     "n_points": 6,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   },
+   "m1b_roi_surfspot_a/o0": {
+    "role": "roi_holdout",
+    "n_valid": 2122,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.0,
+    "range_ref": [
+     0.0,
+     1.0
+    ],
+    "range_cand": [
+     0.0,
+     1.0
+    ],
+    "energetic": {
+     "n": 399,
+     "n_differing": 124,
+     "max_abs": {"value": 7.15255737e-07, "ix": 37, "iy": 19, "ref": 0.886249721, "cand": 0.886250436},
+     "max_rel": {"value": 1.46107744e-06, "ix": 49, "iy": 7, "ref": 0.0152981225, "cand": 0.0152981449}
+    },
+    "calm": {
+     "n": 1723,
+     "n_differing": 361,
+     "max_abs": {"value": 1.67638063e-08, "ix": 46, "iy": 14, "ref": 0.00266085868, "cand": 0.00266084191},
+     "max_rel": {"value": 8.02062571e-05, "ix": 40, "iy": 18, "ref": 1.67597045e-05, "cand": 1.67583603e-05}
+    },
+    "strata": {
+     "shoreline": {"n": 65, "n_differing": 25, "max_abs": {"value": 1.78813934e-07, "ix": 39, "iy": 23, "ref": 0.320634633, "cand": 0.320634454}, "max_rel": {"value": 3.79759386e-06, "ix": 40, "iy": 19, "ref": 0.000705065497, "cand": 0.000705062819}},
+     "qb_none": {"n": 402, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 1321, "n_differing": 361, "max_abs": {"value": 1.67638063e-08, "ix": 46, "iy": 14, "ref": 0.00266085868, "cand": 0.00266084191}, "max_rel": {"value": 8.02062571e-05, "ix": 40, "iy": 18, "ref": 1.67597045e-05, "cand": 1.67583603e-05}},
+     "qb_active": {"n": 388, "n_differing": 124, "max_abs": {"value": 7.15255737e-07, "ix": 37, "iy": 19, "ref": 0.886249721, "cand": 0.886250436}, "max_rel": {"value": 1.46107744e-06, "ix": 49, "iy": 7, "ref": 0.0152981225, "cand": 0.0152981449}},
+     "qb_saturated": {"n": 11, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 38, "iy": 1, "ref": 1.0, "cand": 1.0}, "max_rel": {"value": 0.0, "ix": 38, "iy": 1, "ref": 1.0, "cand": 1.0}},
+     "all_valid": {"n": 2122, "n_differing": 485, "max_abs": {"value": 7.15255737e-07, "ix": 37, "iy": 19, "ref": 0.886249721, "cand": 0.886250436}, "max_rel": {"value": 8.02062571e-05, "ix": 40, "iy": 18, "ref": 1.67597045e-05, "cand": 1.67583603e-05}}
+    },
+    "off_grid_table": {
+     "field": "m1b_roi_surfspot_a.tab.Qb",
+     "n_points": 6,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   },
+   "m1b_roi_surfspot_b/fma": {
+    "role": "roi_holdout",
+    "n_valid": 2195,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.0,
+    "range_ref": [
+     0.0,
+     1.0
+    ],
+    "range_cand": [
+     0.0,
+     1.0
+    ],
+    "energetic": {
+     "n": 479,
+     "n_differing": 183,
+     "max_abs": {"value": 1.7285347e-06, "ix": 37, "iy": 30, "ref": 0.520350993, "cand": 0.520349264},
+     "max_rel": {"value": 3.32186298e-06, "ix": 37, "iy": 30, "ref": 0.520350993, "cand": 0.520349264}
+    },
+    "calm": {
+     "n": 1716,
+     "n_differing": 512,
+     "max_abs": {"value": 1.49011612e-08, "ix": 30, "iy": 26, "ref": 0.00978500582, "cand": 0.00978499092},
+     "max_rel": {"value": 3.24735178e-05, "ix": 59, "iy": 13, "ref": 2.89919044e-09, "cand": 2.8990963e-09}
+    },
+    "strata": {
+     "shoreline": {"n": 49, "n_differing": 22, "max_abs": {"value": 8.34465027e-07, "ix": 38, "iy": 31, "ref": 0.79224658, "cand": 0.792245746}, "max_rel": {"value": 1.05328953e-06, "ix": 38, "iy": 31, "ref": 0.79224658, "cand": 0.792245746}},
+     "qb_none": {"n": 711, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 1005, "n_differing": 512, "max_abs": {"value": 1.49011612e-08, "ix": 30, "iy": 26, "ref": 0.00978500582, "cand": 0.00978499092}, "max_rel": {"value": 3.24735178e-05, "ix": 59, "iy": 13, "ref": 2.89919044e-09, "cand": 2.8990963e-09}},
+     "qb_active": {"n": 474, "n_differing": 183, "max_abs": {"value": 1.7285347e-06, "ix": 37, "iy": 30, "ref": 0.520350993, "cand": 0.520349264}, "max_rel": {"value": 3.32186298e-06, "ix": 37, "iy": 30, "ref": 0.520350993, "cand": 0.520349264}},
+     "qb_saturated": {"n": 5, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 39, "iy": 30, "ref": 1.0, "cand": 1.0}, "max_rel": {"value": 0.0, "ix": 39, "iy": 30, "ref": 1.0, "cand": 1.0}},
+     "all_valid": {"n": 2195, "n_differing": 695, "max_abs": {"value": 1.7285347e-06, "ix": 37, "iy": 30, "ref": 0.520350993, "cand": 0.520349264}, "max_rel": {"value": 3.24735178e-05, "ix": 59, "iy": 13, "ref": 2.89919044e-09, "cand": 2.8990963e-09}}
+    },
+    "off_grid_table": {
+     "field": "m1b_roi_surfspot_b.tab.Qb",
+     "n_points": 6,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   },
+   "m1b_roi_surfspot_b/o0": {
+    "role": "roi_holdout",
+    "n_valid": 2195,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.0,
+    "range_ref": [
+     0.0,
+     1.0
+    ],
+    "range_cand": [
+     0.0,
+     1.0
+    ],
+    "energetic": {
+     "n": 479,
+     "n_differing": 155,
+     "max_abs": {"value": 4.76837158e-07, "ix": 39, "iy": 28, "ref": 0.409492284, "cand": 0.409492761},
+     "max_rel": {"value": 2.00750727e-06, "ix": 40, "iy": 26, "ref": 0.027835194, "cand": 0.0278351381}
+    },
+    "calm": {
+     "n": 1716,
+     "n_differing": 280,
+     "max_abs": {"value": 1.02445483e-08, "ix": 56, "iy": 2, "ref": 0.00697071152, "cand": 0.00697070127},
+     "max_rel": {"value": 9.50572748e-06, "ix": 28, "iy": 7, "ref": 1.40519185e-11, "cand": 1.40520521e-11}
+    },
+    "strata": {
+     "shoreline": {"n": 49, "n_differing": 16, "max_abs": {"value": 2.38418579e-07, "ix": 38, "iy": 32, "ref": 0.934057474, "cand": 0.934057236}, "max_rel": {"value": 6.96412616e-07, "ix": 54, "iy": 26, "ref": 0.0962866321, "cand": 0.0962866992}},
+     "qb_none": {"n": 711, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 1005, "n_differing": 280, "max_abs": {"value": 1.02445483e-08, "ix": 56, "iy": 2, "ref": 0.00697071152, "cand": 0.00697070127}, "max_rel": {"value": 9.50572748e-06, "ix": 28, "iy": 7, "ref": 1.40519185e-11, "cand": 1.40520521e-11}},
+     "qb_active": {"n": 474, "n_differing": 155, "max_abs": {"value": 4.76837158e-07, "ix": 39, "iy": 28, "ref": 0.409492284, "cand": 0.409492761}, "max_rel": {"value": 2.00750727e-06, "ix": 40, "iy": 26, "ref": 0.027835194, "cand": 0.0278351381}},
+     "qb_saturated": {"n": 5, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 39, "iy": 30, "ref": 1.0, "cand": 1.0}, "max_rel": {"value": 0.0, "ix": 39, "iy": 30, "ref": 1.0, "cand": 1.0}},
+     "all_valid": {"n": 2195, "n_differing": 435, "max_abs": {"value": 4.76837158e-07, "ix": 39, "iy": 28, "ref": 0.409492284, "cand": 0.409492761}, "max_rel": {"value": 9.50572748e-06, "ix": 28, "iy": 7, "ref": 1.40519185e-11, "cand": 1.40520521e-11}}
+    },
+    "off_grid_table": {
+     "field": "m1b_roi_surfspot_b.tab.Qb",
+     "n_points": 6,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   },
+   "m1b_surf/fma": {
+    "role": "roi_calibration",
+    "n_valid": 1767,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 0.495574743,
+    "range_ref": [
+     0.0,
+     0.495574743
+    ],
+    "range_cand": [
+     0.0,
+     0.495575011
+    ],
+    "energetic": {
+     "n": 466,
+     "n_differing": 278,
+     "max_abs": {"value": 6.2584877e-07, "ix": 53, "iy": 8, "ref": 0.268907309, "cand": 0.268907934},
+     "max_rel": {"value": 2.47773364e-06, "ix": 46, "iy": 12, "ref": 0.00770547427, "cand": 0.00770545518}
+    },
+    "calm": {
+     "n": 1301,
+     "n_differing": 504,
+     "max_abs": {"value": 7.4505806e-09, "ix": 45, "iy": 12, "ref": 0.00406082394, "cand": 0.00406081649},
+     "max_rel": {"value": 1.14833793e-05, "ix": 39, "iy": 2, "ref": 2.90042591e-11, "cand": 2.90045921e-11}
+    },
+    "strata": {
+     "shoreline": {"n": 31, "n_differing": 22, "max_abs": {"value": 3.87430191e-07, "ix": 57, "iy": 10, "ref": 0.267305613, "cand": 0.267306}, "max_rel": {"value": 1.44939041e-06, "ix": 57, "iy": 10, "ref": 0.267305613, "cand": 0.267306}},
+     "qb_none": {"n": 341, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 995, "n_differing": 525, "max_abs": {"value": 1.90921128e-08, "ix": 46, "iy": 12, "ref": 0.00770547427, "cand": 0.00770545518}, "max_rel": {"value": 1.14833793e-05, "ix": 39, "iy": 2, "ref": 2.90042591e-11, "cand": 2.90045921e-11}},
+     "qb_active": {"n": 431, "n_differing": 257, "max_abs": {"value": 6.2584877e-07, "ix": 53, "iy": 8, "ref": 0.268907309, "cand": 0.268907934}, "max_rel": {"value": 2.44731232e-06, "ix": 56, "iy": 12, "ref": 0.176574796, "cand": 0.176574364}},
+     "qb_saturated": {"n": 0, "n_differing": 0},
+     "all_valid": {"n": 1767, "n_differing": 782, "max_abs": {"value": 6.2584877e-07, "ix": 53, "iy": 8, "ref": 0.268907309, "cand": 0.268907934}, "max_rel": {"value": 1.14833793e-05, "ix": 39, "iy": 2, "ref": 2.90042591e-11, "cand": 2.90045921e-11}}
+    },
+    "off_grid_table": {
+     "field": "m1b_surf.tab.Qb",
+     "n_points": 7,
+     "n_differing_as_printed": 1,
+     "max_abs_as_printed": {"value": 1e-06, "point": 6, "ref": 0.353744, "cand": 0.353743}
+    }
+   },
+   "m1b_surf/o0": {
+    "role": "roi_calibration",
+    "n_valid": 1767,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 0.495574743,
+    "range_ref": [
+     0.0,
+     0.495574743
+    ],
+    "range_cand": [
+     0.0,
+     0.495574743
+    ],
+    "energetic": {
+     "n": 466,
+     "n_differing": 194,
+     "max_abs": {"value": 2.68220901e-07, "ix": 54, "iy": 18, "ref": 0.262998551, "cand": 0.262998283},
+     "max_rel": {"value": 2.43140401e-06, "ix": 47, "iy": 28, "ref": 0.00632014358, "cand": 0.00632015895}
+    },
+    "calm": {
+     "n": 1301,
+     "n_differing": 224,
+     "max_abs": {"value": 7.4505806e-09, "ix": 45, "iy": 12, "ref": 0.00406082394, "cand": 0.00406081649},
+     "max_rel": {"value": 7.57451358e-06, "ix": 35, "iy": 1, "ref": 7.42028383e-11, "cand": 7.42034004e-11}
+    },
+    "strata": {
+     "shoreline": {"n": 31, "n_differing": 14, "max_abs": {"value": 2.23517418e-07, "ix": 57, "iy": 17, "ref": 0.193472579, "cand": 0.193472356}, "max_rel": {"value": 1.15529249e-06, "ix": 57, "iy": 17, "ref": 0.193472579, "cand": 0.193472356}},
+     "qb_none": {"n": 341, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 995, "n_differing": 238, "max_abs": {"value": 1.53668225e-08, "ix": 47, "iy": 28, "ref": 0.00632014358, "cand": 0.00632015895}, "max_rel": {"value": 7.57451358e-06, "ix": 35, "iy": 1, "ref": 7.42028383e-11, "cand": 7.42034004e-11}},
+     "qb_active": {"n": 431, "n_differing": 180, "max_abs": {"value": 2.68220901e-07, "ix": 54, "iy": 18, "ref": 0.262998551, "cand": 0.262998283}, "max_rel": {"value": 1.4526978e-06, "ix": 32, "iy": 2, "ref": 0.0153863672, "cand": 0.0153863896}},
+     "qb_saturated": {"n": 0, "n_differing": 0},
+     "all_valid": {"n": 1767, "n_differing": 418, "max_abs": {"value": 2.68220901e-07, "ix": 54, "iy": 18, "ref": 0.262998551, "cand": 0.262998283}, "max_rel": {"value": 7.57451358e-06, "ix": 35, "iy": 1, "ref": 7.42028383e-11, "cand": 7.42034004e-11}}
+    },
+    "off_grid_table": {
+     "field": "m1b_surf.tab.Qb",
+     "n_points": 7,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   }
+  },
+  "Ssurf": {
+   "m1b_roi_surfspot_a/fma": {
+    "role": "roi_holdout",
+    "n_valid": 2122,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 0.0203966461,
+    "range_ref": [
+     -0.000142393168,
+     0.0203966461
+    ],
+    "range_cand": [
+     -0.000142393867,
+     0.0203966442
+    ],
+    "energetic": {
+     "n": 600,
+     "n_differing": 531,
+     "max_abs": {"value": 2.23517418e-08, "ix": 37, "iy": 4, "ref": 0.00994247384, "cand": 0.0099424962},
+     "max_rel": {"value": 9.74109196e-06, "ix": 48, "iy": 27, "ref": 0.000228561956, "cand": 0.000228559729}
+    },
+    "calm": {
+     "n": 1522,
+     "n_differing": 1093,
+     "max_abs": {"value": 3.17231752e-09, "ix": 47, "iy": 27, "ref": 6.9076108e-05, "cand": 6.90729357e-05},
+     "max_rel": {"value": 0.000121411325, "ix": 45, "iy": 27, "ref": 1.0131605e-06, "cand": 1.01303749e-06}
+    },
+    "strata": {
+     "shoreline": {"n": 65, "n_differing": 55, "max_abs": {"value": 3.49245965e-10, "ix": 38, "iy": 22, "ref": 0.00138700847, "cand": 0.00138700812}, "max_rel": {"value": 1.98743499e-06, "ix": 52, "iy": 6, "ref": 9.88464308e-05, "cand": 9.88466272e-05}},
+     "qb_none": {"n": 402, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 1321, "n_differing": 1284, "max_abs": {"value": 3.17231752e-09, "ix": 47, "iy": 27, "ref": 6.9076108e-05, "cand": 6.90729357e-05}, "max_rel": {"value": 0.000121411325, "ix": 45, "iy": 27, "ref": 1.0131605e-06, "cand": 1.01303749e-06}},
+     "qb_active": {"n": 388, "n_differing": 330, "max_abs": {"value": 7.4505806e-09, "ix": 36, "iy": 23, "ref": 0.0203401111, "cand": 0.0203401186}, "max_rel": {"value": 2.15759756e-05, "ix": 38, "iy": 17, "ref": -4.38392453e-06, "cand": -4.38382995e-06}},
+     "qb_saturated": {"n": 11, "n_differing": 10, "max_abs": {"value": 2.23517418e-08, "ix": 37, "iy": 4, "ref": 0.00994247384, "cand": 0.0099424962}, "max_rel": {"value": 2.24810667e-06, "ix": 37, "iy": 4, "ref": 0.00994247384, "cand": 0.0099424962}},
+     "all_valid": {"n": 2122, "n_differing": 1624, "max_abs": {"value": 2.23517418e-08, "ix": 37, "iy": 4, "ref": 0.00994247384, "cand": 0.0099424962}, "max_rel": {"value": 0.000121411325, "ix": 45, "iy": 27, "ref": 1.0131605e-06, "cand": 1.01303749e-06}}
+    },
+    "off_grid_table": {
+     "field": "m1b_roi_surfspot_a.tab.Ssurf",
+     "n_points": 6,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   },
+   "m1b_roi_surfspot_a/o0": {
+    "role": "roi_holdout",
+    "n_valid": 2122,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 0.0203966461,
+    "range_ref": [
+     -0.000142393168,
+     0.0203966461
+    ],
+    "range_cand": [
+     -0.000142395031,
+     0.0203966461
+    ],
+    "energetic": {
+     "n": 600,
+     "n_differing": 518,
+     "max_abs": {"value": 9.31322575e-09, "ix": 35, "iy": 29, "ref": 0.0185677912, "cand": 0.0185677819},
+     "max_rel": {"value": 8.6033182e-06, "ix": 38, "iy": 28, "ref": 0.000274011749, "cand": 0.000274009391}
+    },
+    "calm": {
+     "n": 1522,
+     "n_differing": 1031,
+     "max_abs": {"value": 1.86264515e-09, "ix": 38, "iy": 6, "ref": -0.000142393168, "cand": -0.000142395031},
+     "max_rel": {"value": 7.50534639e-05, "ix": 42, "iy": 27, "ref": 9.52632417e-10, "cand": 9.52560919e-10}
+    },
+    "strata": {
+     "shoreline": {"n": 65, "n_differing": 55, "max_abs": {"value": 4.65661287e-10, "ix": 38, "iy": 20, "ref": 0.00129807903, "cand": 0.00129807857}, "max_rel": {"value": 3.35985081e-06, "ix": 40, "iy": 3, "ref": 8.03625682e-08, "cand": 8.03628382e-08}},
+     "qb_none": {"n": 402, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 1321, "n_differing": 1222, "max_abs": {"value": 2.35741027e-09, "ix": 38, "iy": 28, "ref": 0.000274011749, "cand": 0.000274009391}, "max_rel": {"value": 7.50534639e-05, "ix": 42, "iy": 27, "ref": 9.52632417e-10, "cand": 9.52560919e-10}},
+     "qb_active": {"n": 388, "n_differing": 319, "max_abs": {"value": 9.31322575e-09, "ix": 35, "iy": 29, "ref": 0.0185677912, "cand": 0.0185677819}, "max_rel": {"value": 3.31938087e-05, "ix": 38, "iy": 17, "ref": -4.38392453e-06, "cand": -4.38377901e-06}},
+     "qb_saturated": {"n": 11, "n_differing": 8, "max_abs": {"value": 3.7252903e-09, "ix": 37, "iy": 4, "ref": 0.00994247384, "cand": 0.00994247012}, "max_rel": {"value": 3.74684445e-07, "ix": 37, "iy": 4, "ref": 0.00994247384, "cand": 0.00994247012}},
+     "all_valid": {"n": 2122, "n_differing": 1549, "max_abs": {"value": 9.31322575e-09, "ix": 35, "iy": 29, "ref": 0.0185677912, "cand": 0.0185677819}, "max_rel": {"value": 7.50534639e-05, "ix": 42, "iy": 27, "ref": 9.52632417e-10, "cand": 9.52560919e-10}}
+    },
+    "off_grid_table": {
+     "field": "m1b_roi_surfspot_a.tab.Ssurf",
+     "n_points": 6,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   },
+   "m1b_roi_surfspot_b/fma": {
+    "role": "roi_holdout",
+    "n_valid": 2195,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 0.0310449135,
+    "range_ref": [
+     -0.00013746653,
+     0.0310449135
+    ],
+    "range_cand": [
+     -0.000137466268,
+     0.0310449209
+    ],
+    "energetic": {
+     "n": 668,
+     "n_differing": 609,
+     "max_abs": {"value": 2.04890966e-08, "ix": 37, "iy": 30, "ref": 0.019526124, "cand": 0.0195261035},
+     "max_rel": {"value": 2.96490781e-06, "ix": 38, "iy": 30, "ref": 0.00408349745, "cand": 0.00408348534}
+    },
+    "calm": {
+     "n": 1527,
+     "n_differing": 790,
+     "max_abs": {"value": 2.09547579e-09, "ix": 39, "iy": 27, "ref": 0.000245292496, "cand": 0.000245294592},
+     "max_rel": {"value": 5.83073295e-05, "ix": 59, "iy": 13, "ref": 2.87993351e-10, "cand": 2.87976559e-10}
+    },
+    "strata": {
+     "shoreline": {"n": 49, "n_differing": 39, "max_abs": {"value": 8.38190317e-09, "ix": 38, "iy": 31, "ref": 0.00867044367, "cand": 0.00867043529}, "max_rel": {"value": 2.12877043e-06, "ix": 39, "iy": 30, "ref": 0.000314448233, "cand": 0.000314448902}},
+     "qb_none": {"n": 711, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 1005, "n_differing": 973, "max_abs": {"value": 5.58793545e-09, "ix": 30, "iy": 25, "ref": 0.00425703218, "cand": 0.00425702659}, "max_rel": {"value": 5.83073295e-05, "ix": 59, "iy": 13, "ref": 2.87993351e-10, "cand": 2.87976559e-10}},
+     "qb_active": {"n": 474, "n_differing": 423, "max_abs": {"value": 2.04890966e-08, "ix": 37, "iy": 30, "ref": 0.019526124, "cand": 0.0195261035}, "max_rel": {"value": 8.54276353e-06, "ix": 39, "iy": 27, "ref": 0.000245292496, "cand": 0.000245294592}},
+     "qb_saturated": {"n": 5, "n_differing": 3, "max_abs": {"value": 9.31322575e-10, "ix": 38, "iy": 33, "ref": 0.0125262355, "cand": 0.0125262365}, "max_rel": {"value": 2.12877043e-06, "ix": 39, "iy": 30, "ref": 0.000314448233, "cand": 0.000314448902}},
+     "all_valid": {"n": 2195, "n_differing": 1399, "max_abs": {"value": 2.04890966e-08, "ix": 37, "iy": 30, "ref": 0.019526124, "cand": 0.0195261035}, "max_rel": {"value": 5.83073295e-05, "ix": 59, "iy": 13, "ref": 2.87993351e-10, "cand": 2.87976559e-10}}
+    },
+    "off_grid_table": {
+     "field": "m1b_roi_surfspot_b.tab.Ssurf",
+     "n_points": 6,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   },
+   "m1b_roi_surfspot_b/o0": {
+    "role": "roi_holdout",
+    "n_valid": 2195,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 0.0310449135,
+    "range_ref": [
+     -0.00013746653,
+     0.0310449135
+    ],
+    "range_cand": [
+     -0.000137466501,
+     0.0310449246
+    ],
+    "energetic": {
+     "n": 668,
+     "n_differing": 572,
+     "max_abs": {"value": 1.3038516e-08, "ix": 34, "iy": 21, "ref": 0.0298863109, "cand": 0.029886324},
+     "max_rel": {"value": 2.15783693e-06, "ix": 28, "iy": 22, "ref": 0.000566475093, "cand": 0.000566476316}
+    },
+    "calm": {
+     "n": 1527,
+     "n_differing": 776,
+     "max_abs": {"value": 8.14907253e-10, "ix": 39, "iy": 27, "ref": 0.000245292496, "cand": 0.000245293311},
+     "max_rel": {"value": 1.48494786e-05, "ix": 58, "iy": 13, "ref": 5.84102489e-11, "cand": 5.84111162e-11}
+    },
+    "strata": {
+     "shoreline": {"n": 49, "n_differing": 39, "max_abs": {"value": 3.7252903e-09, "ix": 39, "iy": 41, "ref": 0.00916672125, "cand": 0.00916672498}, "max_rel": {"value": 4.06392885e-07, "ix": 39, "iy": 41, "ref": 0.00916672125, "cand": 0.00916672498}},
+     "qb_none": {"n": 711, "n_differing": 0, "max_abs": {"value": 0.0, "ix": 1, "iy": 1, "ref": 0.0, "cand": 0.0}},
+     "qb_incipient": {"n": 1005, "n_differing": 945, "max_abs": {"value": 4.65661287e-09, "ix": 26, "iy": 38, "ref": 0.00412631454, "cand": 0.00412630988}, "max_rel": {"value": 1.48494786e-05, "ix": 58, "iy": 13, "ref": 5.84102489e-11, "cand": 5.84111162e-11}},
+     "qb_active": {"n": 474, "n_differing": 398, "max_abs": {"value": 1.3038516e-08, "ix": 34, "iy": 21, "ref": 0.0298863109, "cand": 0.029886324}, "max_rel": {"value": 3.32218582e-06, "ix": 39, "iy": 27, "ref": 0.000245292496, "cand": 0.000245293311}},
+     "qb_saturated": {"n": 5, "n_differing": 5, "max_abs": {"value": 1.86264515e-09, "ix": 39, "iy": 38, "ref": 0.00675110426, "cand": 0.00675110612}, "max_rel": {"value": 2.75902294e-07, "ix": 39, "iy": 38, "ref": 0.00675110426, "cand": 0.00675110612}},
+     "all_valid": {"n": 2195, "n_differing": 1348, "max_abs": {"value": 1.3038516e-08, "ix": 34, "iy": 21, "ref": 0.0298863109, "cand": 0.029886324}, "max_rel": {"value": 1.48494786e-05, "ix": 58, "iy": 13, "ref": 5.84102489e-11, "cand": 5.84111162e-11}}
+    },
+    "off_grid_table": {
+     "field": "m1b_roi_surfspot_b.tab.Ssurf",
+     "n_points": 6,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   },
+   "m1b_surf/fma": {
+    "role": "roi_calibration",
+    "n_valid": 1767,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 0.0122952592,
+    "range_ref": [
+     -2.22094453e-15,
+     0.0122952592
+    ],
+    "range_cand": [
+     -2.21863425e-15,
+     0.012295262
+    ],
+    "energetic": {
+     "n": 569,
+     "n_differing": 532,
+     "max_abs": {"value": 5.58793545e-09, "ix": 30, "iy": 30, "ref": 0.0108060604, "cand": 0.0108060548},
+     "max_rel": {"value": 2.70212029e-06, "ix": 56, "iy": 12, "ref": 0.000172331813, "cand": 0.000172331347}
+    },
+    "calm": {
+     "n": 1198,
+     "n_differing": 823,
+     "max_abs": {"value": 4.36557457e-10, "ix": 47, "iy": 4, "ref": 0.000100942081, "cand": 0.000100941645},
+     "max_rel": {"value": 0.00104022515, "ix": 38, "iy": 4, "ref": -2.22094453e-15, "cand": -2.21863425e-15}
+    },
+    "strata": {
+     "shoreline": {"n": 31, "n_differing": 29, "max_abs": {"value": 1.74622983e-10, "ix": 57, "iy": 12, "ref": 0.000164116296, "cand": 0.000164116122}, "max_rel": {"value": 1.06401976e-06, "ix": 57, "iy": 12, "ref": 0.000164116296, "cand": 0.000164116122}},
+     "qb_none": {"n": 341, "n_differing": 1, "max_abs": {"value": 2.31028236e-18, "ix": 38, "iy": 4, "ref": -2.22094453e-15, "cand": -2.21863425e-15}, "max_rel": {"value": 0.00104022515, "ix": 38, "iy": 4, "ref": -2.22094453e-15, "cand": -2.21863425e-15}},
+     "qb_incipient": {"n": 995, "n_differing": 951, "max_abs": {"value": 1.45519152e-09, "ix": 28, "iy": 16, "ref": 0.000820048444, "cand": 0.000820046989}, "max_rel": {"value": 1.84752656e-05, "ix": 39, "iy": 2, "ref": 3.26282946e-12, "cand": 3.26288974e-12}},
+     "qb_active": {"n": 431, "n_differing": 403, "max_abs": {"value": 5.58793545e-09, "ix": 30, "iy": 30, "ref": 0.0108060604, "cand": 0.0108060548}, "max_rel": {"value": 6.70133491e-06, "ix": 56, "iy": 8, "ref": 3.80011625e-05, "cand": 3.80009078e-05}},
+     "qb_saturated": {"n": 0, "n_differing": 0},
+     "all_valid": {"n": 1767, "n_differing": 1355, "max_abs": {"value": 5.58793545e-09, "ix": 30, "iy": 30, "ref": 0.0108060604, "cand": 0.0108060548}, "max_rel": {"value": 0.00104022515, "ix": 38, "iy": 4, "ref": -2.22094453e-15, "cand": -2.21863425e-15}}
+    },
+    "off_grid_table": {
+     "field": "m1b_surf.tab.Ssurf",
+     "n_points": 7,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   },
+   "m1b_surf/o0": {
+    "role": "roi_calibration",
+    "n_valid": 1767,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 0.0122952592,
+    "range_ref": [
+     -2.22094453e-15,
+     0.0122952592
+    ],
+    "range_cand": [
+     -2.22341342e-15,
+     0.012295262
+    ],
+    "energetic": {
+     "n": 569,
+     "n_differing": 501,
+     "max_abs": {"value": 3.7252903e-09, "ix": 30, "iy": 5, "ref": 0.00719290692, "cand": 0.00719291065},
+     "max_rel": {"value": 1.90854774e-06, "ix": 45, "iy": 16, "ref": 0.000381230057, "cand": 0.000381230784}
+    },
+    "calm": {
+     "n": 1198,
+     "n_differing": 733,
+     "max_abs": {"value": 2.32830644e-10, "ix": 44, "iy": 24, "ref": 0.000115609786, "cand": 0.000115609553},
+     "max_rel": {"value": 0.00111163933, "ix": 38, "iy": 4, "ref": -2.22094453e-15, "cand": -2.22341342e-15}
+    },
+    "strata": {
+     "shoreline": {"n": 31, "n_differing": 26, "max_abs": {"value": 5.82076609e-11, "ix": 57, "iy": 5, "ref": 0.000204226642, "cand": 0.000204226584}, "max_rel": {"value": 4.29449223e-07, "ix": 57, "iy": 17, "ref": 0.000135540264, "cand": 0.000135540206}},
+     "qb_none": {"n": 341, "n_differing": 1, "max_abs": {"value": 2.46888928e-18, "ix": 38, "iy": 4, "ref": -2.22094453e-15, "cand": -2.22341342e-15}, "max_rel": {"value": 0.00111163933, "ix": 38, "iy": 4, "ref": -2.22094453e-15, "cand": -2.22341342e-15}},
+     "qb_incipient": {"n": 995, "n_differing": 859, "max_abs": {"value": 9.31322575e-10, "ix": 28, "iy": 15, "ref": 0.000735887676, "cand": 0.000735886744}, "max_rel": {"value": 1.44213404e-05, "ix": 39, "iy": 2, "ref": 3.26282946e-12, "cand": 3.26287651e-12}},
+     "qb_active": {"n": 431, "n_differing": 374, "max_abs": {"value": 3.7252903e-09, "ix": 30, "iy": 5, "ref": 0.00719290692, "cand": 0.00719291065}, "max_rel": {"value": 1.34026698e-06, "ix": 56, "iy": 8, "ref": 3.80011625e-05, "cand": 3.80011115e-05}},
+     "qb_saturated": {"n": 0, "n_differing": 0},
+     "all_valid": {"n": 1767, "n_differing": 1234, "max_abs": {"value": 3.7252903e-09, "ix": 30, "iy": 5, "ref": 0.00719290692, "cand": 0.00719291065}, "max_rel": {"value": 0.00111163933, "ix": 38, "iy": 4, "ref": -2.22094453e-15, "cand": -2.22341342e-15}}
+    },
+    "off_grid_table": {
+     "field": "m1b_surf.tab.Ssurf",
+     "n_points": 7,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.0, "cand": 0.0}
+    }
+   }
+  },
+  "Ubot": {
+   "m1b_roi_surfspot_a/fma": {
+    "role": "roi_holdout",
+    "n_valid": 2122,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.12474096,
+    "range_ref": [
+     0.0851883218,
+     1.12474096
+    ],
+    "range_cand": [
+     0.0851883292,
+     1.12474096
+    ],
+    "energetic": {
+     "n": 2122,
+     "n_differing": 934,
+     "max_abs": {"value": 2.38418579e-07, "ix": 51, "iy": 6, "ref": 0.309492111, "cand": 0.30949235},
+     "max_rel": {"value": 7.70354301e-07, "ix": 51, "iy": 6, "ref": 0.309492111, "cand": 0.30949235}
+    },
+    "calm": {
+     "n": 0,
+     "n_differing": 0
+    },
+    "strata": {
+     "shoreline": {"n": 65, "n_differing": 29, "max_abs": {"value": 5.96046448e-08, "ix": 52, "iy": 27, "ref": 0.275346309, "cand": 0.275346369}, "max_rel": {"value": 2.16471559e-07, "ix": 52, "iy": 27, "ref": 0.275346309, "cand": 0.275346369}},
+     "qb_none": {"n": 402, "n_differing": 207, "max_abs": {"value": 1.1920929e-07, "ix": 2, "iy": 3, "ref": 0.535345852, "cand": 0.535345733}, "max_rel": {"value": 2.33543148e-07, "ix": 44, "iy": 40, "ref": 0.127609491, "cand": 0.127609521}},
+     "qb_incipient": {"n": 1321, "n_differing": 568, "max_abs": {"value": 1.78813934e-07, "ix": 29, "iy": 12, "ref": 0.847313225, "cand": 0.847313046}, "max_rel": {"value": 5.16803451e-07, "ix": 46, "iy": 27, "ref": 0.288333237, "cand": 0.288333088}},
+     "qb_active": {"n": 388, "n_differing": 155, "max_abs": {"value": 2.38418579e-07, "ix": 51, "iy": 6, "ref": 0.309492111, "cand": 0.30949235}, "max_rel": {"value": 7.70354301e-07, "ix": 51, "iy": 6, "ref": 0.309492111, "cand": 0.30949235}},
+     "qb_saturated": {"n": 11, "n_differing": 4, "max_abs": {"value": 2.98023224e-08, "ix": 38, "iy": 1, "ref": 0.494738162, "cand": 0.494738191}, "max_rel": {"value": 6.2596324e-08, "ix": 38, "iy": 2, "ref": 0.476103395, "cand": 0.476103365}},
+     "all_valid": {"n": 2122, "n_differing": 934, "max_abs": {"value": 2.38418579e-07, "ix": 51, "iy": 6, "ref": 0.309492111, "cand": 0.30949235}, "max_rel": {"value": 7.70354301e-07, "ix": 51, "iy": 6, "ref": 0.309492111, "cand": 0.30949235}}
+    },
+    "off_grid_table": {
+     "field": "m1b_roi_surfspot_a.tab.Ubot",
+     "n_points": 6,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.577592, "cand": 0.577592}
+    }
+   },
+   "m1b_roi_surfspot_a/o0": {
+    "role": "roi_holdout",
+    "n_valid": 2122,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.12474096,
+    "range_ref": [
+     0.0851883218,
+     1.12474096
+    ],
+    "range_cand": [
+     0.0851883367,
+     1.12474096
+    ],
+    "energetic": {
+     "n": 2122,
+     "n_differing": 446,
+     "max_abs": {"value": 1.1920929e-07, "ix": 31, "iy": 2, "ref": 0.545270383, "cand": 0.545270264},
+     "max_rel": {"value": 3.27751936e-07, "ix": 40, "iy": 6, "ref": 0.272788525, "cand": 0.272788614}
+    },
+    "calm": {
+     "n": 0,
+     "n_differing": 0
+    },
+    "strata": {
+     "shoreline": {"n": 65, "n_differing": 21, "max_abs": {"value": 5.96046448e-08, "ix": 52, "iy": 2, "ref": 0.25357461, "cand": 0.253574669}, "max_rel": {"value": 2.38105414e-07, "ix": 52, "iy": 22, "ref": 0.250328809, "cand": 0.250328869}},
+     "qb_none": {"n": 402, "n_differing": 55, "max_abs": {"value": 5.96046448e-08, "ix": 18, "iy": 4, "ref": 0.515172899, "cand": 0.515172958}, "max_rel": {"value": 2.49190551e-07, "ix": 43, "iy": 3, "ref": 0.119596519, "cand": 0.119596548}},
+     "qb_incipient": {"n": 1321, "n_differing": 268, "max_abs": {"value": 1.1920929e-07, "ix": 31, "iy": 2, "ref": 0.545270383, "cand": 0.545270264}, "max_rel": {"value": 3.27751936e-07, "ix": 40, "iy": 6, "ref": 0.272788525, "cand": 0.272788614}},
+     "qb_active": {"n": 388, "n_differing": 120, "max_abs": {"value": 1.1920929e-07, "ix": 35, "iy": 4, "ref": 0.860289395, "cand": 0.860289514}, "max_rel": {"value": 2.47070567e-07, "ix": 51, "iy": 8, "ref": 0.361868143, "cand": 0.361868232}},
+     "qb_saturated": {"n": 11, "n_differing": 3, "max_abs": {"value": 5.96046448e-08, "ix": 37, "iy": 4, "ref": 0.885835707, "cand": 0.885835767}, "max_rel": {"value": 6.72863425e-08, "ix": 37, "iy": 4, "ref": 0.885835707, "cand": 0.885835767}},
+     "all_valid": {"n": 2122, "n_differing": 446, "max_abs": {"value": 1.1920929e-07, "ix": 31, "iy": 2, "ref": 0.545270383, "cand": 0.545270264}, "max_rel": {"value": 3.27751936e-07, "ix": 40, "iy": 6, "ref": 0.272788525, "cand": 0.272788614}}
+    },
+    "off_grid_table": {
+     "field": "m1b_roi_surfspot_a.tab.Ubot",
+     "n_points": 6,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.577592, "cand": 0.577592}
+    }
+   },
+   "m1b_roi_surfspot_b/fma": {
+    "role": "roi_holdout",
+    "n_valid": 2195,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.29121876,
+    "range_ref": [
+     0.076337412,
+     1.29121876
+    ],
+    "range_cand": [
+     0.076337412,
+     1.29121876
+    ],
+    "energetic": {
+     "n": 2195,
+     "n_differing": 1011,
+     "max_abs": {"value": 7.15255737e-07, "ix": 37, "iy": 30, "ref": 0.934266746, "cand": 0.934266031},
+     "max_rel": {"value": 8.07722846e-07, "ix": 38, "iy": 30, "ref": 0.516554058, "cand": 0.51655364}
+    },
+    "calm": {
+     "n": 0,
+     "n_differing": 0
+    },
+    "strata": {
+     "shoreline": {"n": 49, "n_differing": 22, "max_abs": {"value": 1.1920929e-07, "ix": 38, "iy": 32, "ref": 0.781833291, "cand": 0.78183341}, "max_rel": {"value": 1.9467288e-07, "ix": 58, "iy": 16, "ref": 0.459267706, "cand": 0.459267795}},
+     "qb_none": {"n": 711, "n_differing": 356, "max_abs": {"value": 1.78813934e-07, "ix": 17, "iy": 12, "ref": 0.636850953, "cand": 0.636850774}, "max_rel": {"value": 2.8077831e-07, "ix": 17, "iy": 12, "ref": 0.636850953, "cand": 0.636850774}},
+     "qb_incipient": {"n": 1005, "n_differing": 474, "max_abs": {"value": 2.38418579e-07, "ix": 30, "iy": 18, "ref": 1.01294446, "cand": 1.01294422}, "max_rel": {"value": 2.4378879e-07, "ix": 21, "iy": 15, "ref": 0.733478904, "cand": 0.733478725}},
+     "qb_active": {"n": 474, "n_differing": 180, "max_abs": {"value": 7.15255737e-07, "ix": 37, "iy": 30, "ref": 0.934266746, "cand": 0.934266031}, "max_rel": {"value": 8.07722846e-07, "ix": 38, "iy": 30, "ref": 0.516554058, "cand": 0.51655364}},
+     "qb_saturated": {"n": 5, "n_differing": 1, "max_abs": {"value": 5.96046448e-08, "ix": 39, "iy": 37, "ref": 0.706827164, "cand": 0.706827223}, "max_rel": {"value": 8.43270432e-08, "ix": 39, "iy": 37, "ref": 0.706827164, "cand": 0.706827223}},
+     "all_valid": {"n": 2195, "n_differing": 1011, "max_abs": {"value": 7.15255737e-07, "ix": 37, "iy": 30, "ref": 0.934266746, "cand": 0.934266031}, "max_rel": {"value": 8.07722846e-07, "ix": 38, "iy": 30, "ref": 0.516554058, "cand": 0.51655364}}
+    },
+    "off_grid_table": {
+     "field": "m1b_roi_surfspot_b.tab.Ubot",
+     "n_points": 6,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.672511, "cand": 0.672511}
+    }
+   },
+   "m1b_roi_surfspot_b/o0": {
+    "role": "roi_holdout",
+    "n_valid": 2195,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.29121876,
+    "range_ref": [
+     0.076337412,
+     1.29121876
+    ],
+    "range_cand": [
+     0.076337412,
+     1.29121888
+    ],
+    "energetic": {
+     "n": 2195,
+     "n_differing": 559,
+     "max_abs": {"value": 2.38418579e-07, "ix": 29, "iy": 27, "ref": 1.14905894, "cand": 1.14905918},
+     "max_rel": {"value": 2.92349135e-07, "ix": 55, "iy": 10, "ref": 0.152911291, "cand": 0.152911335}
+    },
+    "calm": {
+     "n": 0,
+     "n_differing": 0
+    },
+    "strata": {
+     "shoreline": {"n": 49, "n_differing": 20, "max_abs": {"value": 1.1920929e-07, "ix": 38, "iy": 34, "ref": 0.853905022, "cand": 0.853904903}, "max_rel": {"value": 1.9467288e-07, "ix": 58, "iy": 16, "ref": 0.459267706, "cand": 0.459267795}},
+     "qb_none": {"n": 711, "n_differing": 154, "max_abs": {"value": 8.94069672e-08, "ix": 36, "iy": 11, "ref": 0.493018746, "cand": 0.493018836}, "max_rel": {"value": 2.92349135e-07, "ix": 55, "iy": 10, "ref": 0.152911291, "cand": 0.152911335}},
+     "qb_incipient": {"n": 1005, "n_differing": 256, "max_abs": {"value": 2.38418579e-07, "ix": 29, "iy": 27, "ref": 1.14905894, "cand": 1.14905918}, "max_rel": {"value": 2.16382632e-07, "ix": 43, "iy": 15, "ref": 0.413189203, "cand": 0.413189292}},
+     "qb_active": {"n": 474, "n_differing": 147, "max_abs": {"value": 2.38418579e-07, "ix": 33, "iy": 27, "ref": 1.27398181, "cand": 1.27398157}, "max_rel": {"value": 2.27581082e-07, "ix": 39, "iy": 28, "ref": 0.392857641, "cand": 0.39285773}},
+     "qb_saturated": {"n": 5, "n_differing": 2, "max_abs": {"value": 5.96046448e-08, "ix": 47, "iy": 34, "ref": 0.356253088, "cand": 0.356253147}, "max_rel": {"value": 1.67309834e-07, "ix": 47, "iy": 34, "ref": 0.356253088, "cand": 0.356253147}},
+     "all_valid": {"n": 2195, "n_differing": 559, "max_abs": {"value": 2.38418579e-07, "ix": 29, "iy": 27, "ref": 1.14905894, "cand": 1.14905918}, "max_rel": {"value": 2.92349135e-07, "ix": 55, "iy": 10, "ref": 0.152911291, "cand": 0.152911335}}
+    },
+    "off_grid_table": {
+     "field": "m1b_roi_surfspot_b.tab.Ubot",
+     "n_points": 6,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.672511, "cand": 0.672511}
+    }
+   },
+   "m1b_sbot/fma": {
+    "role": "roi_calibration",
+    "n_valid": 1165,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 4.42605925,
+    "range_ref": [
+     0.105833635,
+     4.42605925
+    ],
+    "range_cand": [
+     0.10583362,
+     4.42605877
+    ],
+    "energetic": {
+     "n": 1165,
+     "n_differing": 796,
+     "max_abs": {"value": 4.76837158e-07, "ix": 40, "iy": 5, "ref": 1.84596479, "cand": 1.84596431},
+     "max_rel": {"value": 3.45926535e-07, "ix": 33, "iy": 7, "ref": 0.43076086, "cand": 0.430760711}
+    },
+    "calm": {
+     "n": 0,
+     "n_differing": 0
+    },
+    "strata": {
+     "shoreline": {"n": 29, "n_differing": 19, "max_abs": {"value": 4.76837158e-07, "ix": 40, "iy": 5, "ref": 1.84596479, "cand": 1.84596431}, "max_rel": {"value": 3.36655931e-07, "ix": 40, "iy": 6, "ref": 1.41639316, "cand": 1.41639268}},
+     "all_valid": {"n": 1165, "n_differing": 796, "max_abs": {"value": 4.76837158e-07, "ix": 40, "iy": 5, "ref": 1.84596479, "cand": 1.84596431}, "max_rel": {"value": 3.45926535e-07, "ix": 33, "iy": 7, "ref": 0.43076086, "cand": 0.430760711}}
+    },
+    "off_grid_table": {
+     "field": "m1b_sbot.tab.Ubot",
+     "n_points": 5,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.2213, "cand": 0.2213}
+    }
+   },
+   "m1b_sbot/o0": {
+    "role": "roi_calibration",
+    "n_valid": 1165,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 4.42605925,
+    "range_ref": [
+     0.105833635,
+     4.42605925
+    ],
+    "range_cand": [
+     0.10583362,
+     4.42605925
+    ],
+    "energetic": {
+     "n": 1165,
+     "n_differing": 265,
+     "max_abs": {"value": 4.76837158e-07, "ix": 37, "iy": 17, "ref": 2.85598445, "cand": 2.85598397},
+     "max_rel": {"value": 2.34231625e-07, "ix": 38, "iy": 6, "ref": 0.763406456, "cand": 0.763406277}
+    },
+    "calm": {
+     "n": 0,
+     "n_differing": 0
+    },
+    "strata": {
+     "shoreline": {"n": 29, "n_differing": 12, "max_abs": {"value": 4.76837158e-07, "ix": 37, "iy": 17, "ref": 2.85598445, "cand": 2.85598397}, "max_rel": {"value": 1.79154416e-07, "ix": 41, "iy": 7, "ref": 1.99619901, "cand": 1.99619865}},
+     "all_valid": {"n": 1165, "n_differing": 265, "max_abs": {"value": 4.76837158e-07, "ix": 37, "iy": 17, "ref": 2.85598445, "cand": 2.85598397}, "max_rel": {"value": 2.34231625e-07, "ix": 38, "iy": 6, "ref": 0.763406456, "cand": 0.763406277}}
+    },
+    "off_grid_table": {
+     "field": "m1b_sbot.tab.Ubot",
+     "n_points": 5,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.2213, "cand": 0.2213}
+    }
+   },
+   "m1b_surf/fma": {
+    "role": "roi_calibration",
+    "n_valid": 1767,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.17003429,
+    "range_ref": [
+     0.324302346,
+     1.17003429
+    ],
+    "range_cand": [
+     0.324302346,
+     1.17003429
+    ],
+    "energetic": {
+     "n": 1767,
+     "n_differing": 852,
+     "max_abs": {"value": 3.57627869e-07, "ix": 53, "iy": 8, "ref": 0.875140429, "cand": 0.875140786},
+     "max_rel": {"value": 5.57790332e-07, "ix": 56, "iy": 17, "ref": 0.480863303, "cand": 0.480863035}
+    },
+    "calm": {
+     "n": 0,
+     "n_differing": 0
+    },
+    "strata": {
+     "shoreline": {"n": 31, "n_differing": 21, "max_abs": {"value": 1.1920929e-07, "ix": 57, "iy": 7, "ref": 0.404332161, "cand": 0.40433228}, "max_rel": {"value": 2.94830095e-07, "ix": 57, "iy": 7, "ref": 0.404332161, "cand": 0.40433228}},
+     "qb_none": {"n": 341, "n_differing": 180, "max_abs": {"value": 1.1920929e-07, "ix": 6, "iy": 8, "ref": 0.606318116, "cand": 0.606317997}, "max_rel": {"value": 2.15843907e-07, "ix": 37, "iy": 2, "ref": 0.414220482, "cand": 0.414220572}},
+     "qb_incipient": {"n": 995, "n_differing": 444, "max_abs": {"value": 1.78813934e-07, "ix": 27, "iy": 6, "ref": 0.74091208, "cand": 0.740912259}, "max_rel": {"value": 2.65805316e-07, "ix": 43, "iy": 8, "ref": 0.672725201, "cand": 0.672725379}},
+     "qb_active": {"n": 431, "n_differing": 228, "max_abs": {"value": 3.57627869e-07, "ix": 53, "iy": 8, "ref": 0.875140429, "cand": 0.875140786}, "max_rel": {"value": 5.57790332e-07, "ix": 56, "iy": 17, "ref": 0.480863303, "cand": 0.480863035}},
+     "qb_saturated": {"n": 0, "n_differing": 0},
+     "all_valid": {"n": 1767, "n_differing": 852, "max_abs": {"value": 3.57627869e-07, "ix": 53, "iy": 8, "ref": 0.875140429, "cand": 0.875140786}, "max_rel": {"value": 5.57790332e-07, "ix": 56, "iy": 17, "ref": 0.480863303, "cand": 0.480863035}}
+    },
+    "off_grid_table": {
+     "field": "m1b_surf.tab.Ubot",
+     "n_points": 7,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.620053, "cand": 0.620053}
+    }
+   },
+   "m1b_surf/o0": {
+    "role": "roi_calibration",
+    "n_valid": 1767,
+    "validity_mask_differs": 0,
+    "nonfinite_valid": 0,
+    "identical": false,
+    "ref_peak": 1.17003429,
+    "range_ref": [
+     0.324302346,
+     1.17003429
+    ],
+    "range_cand": [
+     0.324302346,
+     1.17003429
+    ],
+    "energetic": {
+     "n": 1767,
+     "n_differing": 377,
+     "max_abs": {"value": 2.38418579e-07, "ix": 54, "iy": 3, "ref": 0.779740632, "cand": 0.77974087},
+     "max_rel": {"value": 3.09883518e-07, "ix": 56, "iy": 17, "ref": 0.480863303, "cand": 0.480863154}
+    },
+    "calm": {
+     "n": 0,
+     "n_differing": 0
+    },
+    "strata": {
+     "shoreline": {"n": 31, "n_differing": 13, "max_abs": {"value": 8.94069672e-08, "ix": 57, "iy": 7, "ref": 0.404332161, "cand": 0.40433225}, "max_rel": {"value": 2.21122571e-07, "ix": 57, "iy": 7, "ref": 0.404332161, "cand": 0.40433225}},
+     "qb_none": {"n": 341, "n_differing": 20, "max_abs": {"value": 5.96046448e-08, "ix": 15, "iy": 2, "ref": 0.437928975, "cand": 0.437928915}, "max_rel": {"value": 1.38163101e-07, "ix": 37, "iy": 4, "ref": 0.431407839, "cand": 0.431407899}},
+     "qb_incipient": {"n": 995, "n_differing": 188, "max_abs": {"value": 1.78813934e-07, "ix": 46, "iy": 2, "ref": 0.616113424, "cand": 0.616113603}, "max_rel": {"value": 2.90228921e-07, "ix": 46, "iy": 2, "ref": 0.616113424, "cand": 0.616113603}},
+     "qb_active": {"n": 431, "n_differing": 169, "max_abs": {"value": 2.38418579e-07, "ix": 54, "iy": 3, "ref": 0.779740632, "cand": 0.77974087}, "max_rel": {"value": 3.09883518e-07, "ix": 56, "iy": 17, "ref": 0.480863303, "cand": 0.480863154}},
+     "qb_saturated": {"n": 0, "n_differing": 0},
+     "all_valid": {"n": 1767, "n_differing": 377, "max_abs": {"value": 2.38418579e-07, "ix": 54, "iy": 3, "ref": 0.779740632, "cand": 0.77974087}, "max_rel": {"value": 3.09883518e-07, "ix": 56, "iy": 17, "ref": 0.480863303, "cand": 0.480863154}}
+    },
+    "off_grid_table": {
+     "field": "m1b_surf.tab.Ubot",
+     "n_points": 7,
+     "n_differing_as_printed": 0,
+     "max_abs_as_printed": {"value": 0.0, "point": 1, "ref": 0.620053, "cand": 0.620053}
+    }
+   }
+  }
+ },
+ "holdout_test": {
+  "m1b_nl_triad.fma": {
+   "case": "m1b_nl_triad",
+   "twin": "fma",
+   "role": "roi_calibration",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {
+     "m1b_nl_triad.mat.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.0715255737, "loc": {"index": [5, 29]}, "class": "bounded"},
+     "m1b_nl_triad.tab.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"}
+    },
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {
+    "m1b_nl_triad.mat.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.0715255737,
+     "loc": {"index": [5, 29]},
+     "class": "bounded"
+    },
+    "m1b_nl_triad.tab.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    }
+   },
+   "binary_pass": true
+  },
+  "m1b_nl_triad.o0": {
+   "case": "m1b_nl_triad",
+   "twin": "o0",
+   "role": "roi_calibration",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {
+     "m1b_nl_triad.mat.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.0536441803, "loc": {"index": [4, 29]}, "class": "bounded"},
+     "m1b_nl_triad.tab.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"}
+    },
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {
+    "m1b_nl_triad.mat.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.0536441803,
+     "loc": {"index": [4, 29]},
+     "class": "bounded"
+    },
+    "m1b_nl_triad.tab.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    }
+   },
+   "binary_pass": true
+  },
+  "m1b_nl_triad_lta.fma": {
+   "case": "m1b_nl_triad_lta",
+   "twin": "fma",
+   "role": "roi_calibration",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {
+     "m1b_nl_triad_lta.mat.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.217525861, "loc": {"index": [13, 33]}, "class": "bounded"},
+     "m1b_nl_triad_lta.tab.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"}
+    },
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {
+    "m1b_nl_triad_lta.mat.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.217525861,
+     "loc": {"index": [13, 33]},
+     "class": "bounded"
+    },
+    "m1b_nl_triad_lta.tab.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    }
+   },
+   "binary_pass": true
+  },
+  "m1b_nl_triad_lta.o0": {
+   "case": "m1b_nl_triad_lta",
+   "twin": "o0",
+   "role": "roi_calibration",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {
+     "m1b_nl_triad_lta.mat.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.0883766164, "loc": {"index": [29, 32]}, "class": "bounded"},
+     "m1b_nl_triad_lta.tab.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"}
+    },
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {
+    "m1b_nl_triad_lta.mat.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.0883766164,
+     "loc": {"index": [29, 32]},
+     "class": "bounded"
+    },
+    "m1b_nl_triad_lta.tab.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    }
+   },
+   "binary_pass": true
+  },
+  "m1b_roi_surfspot_a.fma": {
+   "case": "m1b_roi_surfspot_a",
+   "twin": "fma",
+   "role": "roi_holdout",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {
+     "m1b_roi_surfspot_a.mat.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.0787450216, "loc": {"index": [6, 51]}, "class": "bounded"},
+     "m1b_roi_surfspot_a.mat.Ssurf": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.8515625, "loc": {"index": [27, 47]}, "class": "bounded"},
+     "m1b_roi_surfspot_a.mat.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.125, "loc": {"index": [6, 51]}, "class": "bounded"},
+     "m1b_roi_surfspot_a.tab.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"},
+     "m1b_roi_surfspot_a.tab.Ssurf": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"},
+     "m1b_roi_surfspot_a.tab.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"}
+    },
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {
+    "m1b_roi_surfspot_a.mat.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.0787450216,
+     "loc": {"index": [6, 51]},
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_a.mat.Ssurf": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.8515625,
+     "loc": {"index": [27, 47]},
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_a.mat.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.125,
+     "loc": {"index": [6, 51]},
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_a.tab.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_a.tab.Ssurf": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_a.tab.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    }
+   },
+   "binary_pass": true
+  },
+  "m1b_roi_surfspot_a.o0": {
+   "case": "m1b_roi_surfspot_a",
+   "twin": "o0",
+   "role": "roi_holdout",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {
+     "m1b_roi_surfspot_a.mat.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.0715255737, "loc": {"index": [19, 37]}, "class": "bounded"},
+     "m1b_roi_surfspot_a.mat.Ssurf": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.5, "loc": {"index": [6, 38]}, "class": "bounded"},
+     "m1b_roi_surfspot_a.mat.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.0596046448, "loc": {"index": [22, 17]}, "class": "bounded"},
+     "m1b_roi_surfspot_a.tab.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"},
+     "m1b_roi_surfspot_a.tab.Ssurf": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"},
+     "m1b_roi_surfspot_a.tab.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"}
+    },
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {
+    "m1b_roi_surfspot_a.mat.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.0715255737,
+     "loc": {"index": [19, 37]},
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_a.mat.Ssurf": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.5,
+     "loc": {"index": [6, 38]},
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_a.mat.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.0596046448,
+     "loc": {"index": [22, 17]},
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_a.tab.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_a.tab.Ssurf": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_a.tab.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    }
+   },
+   "binary_pass": true
+  },
+  "m1b_roi_surfspot_b.fma": {
+   "case": "m1b_roi_surfspot_b",
+   "twin": "fma",
+   "role": "roi_holdout",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {
+     "m1b_roi_surfspot_b.mat.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.17285347, "loc": {"index": [30, 37]}, "class": "bounded"},
+     "m1b_roi_surfspot_b.mat.Ssurf": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.427138177, "loc": {"index": [27, 39]}, "class": "bounded"},
+     "m1b_roi_surfspot_b.mat.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.357627869, "loc": {"index": [30, 37]}, "class": "bounded"},
+     "m1b_roi_surfspot_b.tab.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"},
+     "m1b_roi_surfspot_b.tab.Ssurf": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"},
+     "m1b_roi_surfspot_b.tab.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"}
+    },
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {
+    "m1b_roi_surfspot_b.mat.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.17285347,
+     "loc": {"index": [30, 37]},
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_b.mat.Ssurf": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.427138177,
+     "loc": {"index": [27, 39]},
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_b.mat.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.357627869,
+     "loc": {"index": [30, 37]},
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_b.tab.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_b.tab.Ssurf": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_b.tab.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    }
+   },
+   "binary_pass": true
+  },
+  "m1b_roi_surfspot_b.o0": {
+   "case": "m1b_roi_surfspot_b",
+   "twin": "o0",
+   "role": "roi_holdout",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {
+     "m1b_roi_surfspot_b.mat.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.0476837158, "loc": {"index": [28, 39]}, "class": "bounded"},
+     "m1b_roi_surfspot_b.mat.Ssurf": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.260770321, "loc": {"index": [21, 34]}, "class": "bounded"},
+     "m1b_roi_surfspot_b.mat.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.11920929, "loc": {"index": [27, 29]}, "class": "bounded"},
+     "m1b_roi_surfspot_b.tab.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"},
+     "m1b_roi_surfspot_b.tab.Ssurf": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"},
+     "m1b_roi_surfspot_b.tab.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"}
+    },
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {
+    "m1b_roi_surfspot_b.mat.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.0476837158,
+     "loc": {"index": [28, 39]},
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_b.mat.Ssurf": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.260770321,
+     "loc": {"index": [21, 34]},
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_b.mat.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.11920929,
+     "loc": {"index": [27, 29]},
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_b.tab.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_b.tab.Ssurf": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "m1b_roi_surfspot_b.tab.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    }
+   },
+   "binary_pass": true
+  },
+  "m1b_sbot.fma": {
+   "case": "m1b_sbot",
+   "twin": "fma",
+   "role": "roi_calibration",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {
+     "m1b_sbot.mat.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.238418579, "loc": {"index": [21, 35]}, "class": "bounded"},
+     "m1b_sbot.tab.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"}
+    },
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {
+    "m1b_sbot.mat.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.238418579,
+     "loc": {"index": [21, 35]},
+     "class": "bounded"
+    },
+    "m1b_sbot.tab.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    }
+   },
+   "binary_pass": true
+  },
+  "m1b_sbot.o0": {
+   "case": "m1b_sbot",
+   "twin": "o0",
+   "role": "roi_calibration",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {
+     "m1b_sbot.mat.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.238418579, "loc": {"index": [22, 35]}, "class": "bounded"},
+     "m1b_sbot.tab.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"}
+    },
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {
+    "m1b_sbot.mat.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.238418579,
+     "loc": {"index": [22, 35]},
+     "class": "bounded"
+    },
+    "m1b_sbot.tab.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    }
+   },
+   "binary_pass": true
+  },
+  "m1b_spherical.fma": {
+   "case": "m1b_spherical",
+   "twin": "fma",
+   "role": "other",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {},
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {},
+   "binary_pass": true
+  },
+  "m1b_spherical.o0": {
+   "case": "m1b_spherical",
+   "twin": "o0",
+   "role": "other",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {},
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {},
+   "binary_pass": true
+  },
+  "m1b_surf.fma": {
+   "case": "m1b_surf",
+   "twin": "fma",
+   "role": "roi_calibration",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {
+     "m1b_surf.mat.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.062584877, "loc": {"index": [8, 53]}, "class": "bounded"},
+     "m1b_surf.mat.Ssurf": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.125, "loc": {"index": [12, 56]}, "class": "bounded"},
+     "m1b_surf.mat.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.178813934, "loc": {"index": [8, 53]}, "class": "bounded"},
+     "m1b_surf.tab.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.1, "loc": {"index": [6]}, "class": "bounded"},
+     "m1b_surf.tab.Ssurf": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"},
+     "m1b_surf.tab.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"}
+    },
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {
+    "m1b_surf.mat.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.062584877,
+     "loc": {"index": [8, 53]},
+     "class": "bounded"
+    },
+    "m1b_surf.mat.Ssurf": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.125,
+     "loc": {"index": [12, 56]},
+     "class": "bounded"
+    },
+    "m1b_surf.mat.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.178813934,
+     "loc": {"index": [8, 53]},
+     "class": "bounded"
+    },
+    "m1b_surf.tab.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.1,
+     "loc": {"index": [6]},
+     "class": "bounded"
+    },
+    "m1b_surf.tab.Ssurf": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "m1b_surf.tab.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    }
+   },
+   "binary_pass": true
+  },
+  "m1b_surf.o0": {
+   "case": "m1b_surf",
+   "twin": "o0",
+   "role": "roi_calibration",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {
+     "m1b_surf.mat.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.0322265625, "loc": {"index": [28, 47]}, "class": "bounded"},
+     "m1b_surf.mat.Ssurf": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.0954273868, "loc": {"index": [16, 45]}, "class": "bounded"},
+     "m1b_surf.mat.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": 0.11920929, "loc": {"index": [3, 54]}, "class": "bounded"},
+     "m1b_surf.tab.Qb": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"},
+     "m1b_surf.tab.Ssurf": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"},
+     "m1b_surf.tab.Ubot": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "bounded"}
+    },
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {
+    "m1b_surf.mat.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.0322265625,
+     "loc": {"index": [28, 47]},
+     "class": "bounded"
+    },
+    "m1b_surf.mat.Ssurf": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.0954273868,
+     "loc": {"index": [16, 45]},
+     "class": "bounded"
+    },
+    "m1b_surf.mat.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": 0.11920929,
+     "loc": {"index": [3, 54]},
+     "class": "bounded"
+    },
+    "m1b_surf.tab.Qb": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "m1b_surf.tab.Ssurf": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "m1b_surf.tab.Ubot": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    }
+   },
+   "binary_pass": true
+  },
+  "m1b_wcap_calm.fma": {
+   "case": "m1b_wcap_calm",
+   "twin": "fma",
+   "role": "other",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {},
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {},
+   "binary_pass": true
+  },
+  "m1b_wcap_calm.o0": {
+   "case": "m1b_wcap_calm",
+   "twin": "o0",
+   "role": "other",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {},
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {},
+   "binary_pass": true
+  },
+  "m1b_wind_cap.fma": {
+   "case": "m1b_wind_cap",
+   "twin": "fma",
+   "role": "other",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {},
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {},
+   "binary_pass": true
+  },
+  "m1b_wind_cap.o0": {
+   "case": "m1b_wind_cap",
+   "twin": "o0",
+   "role": "other",
+   "committed": {
+    "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+    "fields": {},
+    "binary_pass": true,
+    "table_fields_pass": true
+   },
+   "fields": {},
+   "binary_pass": true
+  }
+ },
+ "verdict": {
+  "Qb": {
+   "status": "proposed",
+   "row": {
+    "class": "bounded",
+    "rel": 5e-05,
+    "abs_floor": 4.76837158e-07,
+    "abs_error_max": 1e-05,
+    "formats": [
+     "mat5-f4"
+    ]
+   },
+   "committed_rows_reproduced": true,
+   "holdout_pairs": [
+    "m1b_roi_surfspot_a/fma",
+    "m1b_roi_surfspot_a/o0",
+    "m1b_roi_surfspot_b/fma",
+    "m1b_roi_surfspot_b/o0"
+   ],
+   "holdout_binary_judge_pass": true,
+   "holdout_binary_judge_reasons": {
+    "m1b_roi_surfspot_a/o0": {
+     "m1b_roi_surfspot_a.mat.Qb": []
+    },
+    "m1b_roi_surfspot_a/fma": {
+     "m1b_roi_surfspot_a.mat.Qb": []
+    },
+    "m1b_roi_surfspot_b/o0": {
+     "m1b_roi_surfspot_b.mat.Qb": []
+    },
+    "m1b_roi_surfspot_b/fma": {
+     "m1b_roi_surfspot_b.mat.Qb": []
+    }
+   },
+   "holdout_formatted_fields": {
+    "m1b_roi_surfspot_a/o0": {
+     "m1b_roi_surfspot_a.tab.Qb": "PASS"
+    },
+    "m1b_roi_surfspot_a/fma": {
+     "m1b_roi_surfspot_a.tab.Qb": "PASS"
+    },
+    "m1b_roi_surfspot_b/o0": {
+     "m1b_roi_surfspot_b.tab.Qb": "PASS"
+    },
+    "m1b_roi_surfspot_b/fma": {
+     "m1b_roi_surfspot_b.tab.Qb": "PASS"
+    }
+   },
+   "holdout_strata_present": {
+    "m1b_roi_surfspot_a/fma": [
+     "all_valid",
+     "qb_active",
+     "qb_incipient",
+     "qb_none",
+     "qb_saturated",
+     "shoreline"
+    ],
+    "m1b_roi_surfspot_a/o0": [
+     "all_valid",
+     "qb_active",
+     "qb_incipient",
+     "qb_none",
+     "qb_saturated",
+     "shoreline"
+    ],
+    "m1b_roi_surfspot_b/fma": [
+     "all_valid",
+     "qb_active",
+     "qb_incipient",
+     "qb_none",
+     "qb_saturated",
+     "shoreline"
+    ],
+    "m1b_roi_surfspot_b/o0": [
+     "all_valid",
+     "qb_active",
+     "qb_incipient",
+     "qb_none",
+     "qb_saturated",
+     "shoreline"
+    ]
+   },
+   "holdout_all_six_strata": true,
+   "holdout_strata_max_abs": {
+    "shoreline": {
+     "value": 8.34465027e-07,
+     "ix": 38,
+     "iy": 31,
+     "ref": 0.79224658,
+     "cand": 0.792245746,
+     "pair": "m1b_roi_surfspot_b/fma"
+    },
+    "qb_none": {
+     "value": 0.0,
+     "ix": 1,
+     "iy": 1,
+     "ref": 0.0,
+     "cand": 0.0,
+     "pair": "m1b_roi_surfspot_a/fma"
+    },
+    "qb_incipient": {
+     "value": 2.91038305e-08,
+     "ix": 48,
+     "iy": 27,
+     "ref": 0.00287792925,
+     "cand": 0.00287790014,
+     "pair": "m1b_roi_surfspot_a/fma"
+    },
+    "qb_active": {
+     "value": 1.7285347e-06,
+     "ix": 37,
+     "iy": 30,
+     "ref": 0.520350993,
+     "cand": 0.520349264,
+     "pair": "m1b_roi_surfspot_b/fma"
+    },
+    "qb_saturated": {
+     "value": 0.0,
+     "ix": 38,
+     "iy": 1,
+     "ref": 1.0,
+     "cand": 1.0,
+     "pair": "m1b_roi_surfspot_a/fma"
+    },
+    "all_valid": {
+     "value": 1.7285347e-06,
+     "ix": 37,
+     "iy": 30,
+     "ref": 0.520350993,
+     "cand": 0.520349264,
+     "pair": "m1b_roi_surfspot_b/fma"
+    }
+   },
+   "holdout_strata_within_cap": true,
+   "qualified_binary_scope": true
+  },
+  "Ssurf": {
+   "status": "proposed",
+   "row": {
+    "class": "bounded",
+    "rel": 2e-05,
+    "abs_floor": 3.7252903e-09,
+    "abs_error_max": 5e-08,
+    "formats": [
+     "mat5-f4"
+    ]
+   },
+   "committed_rows_reproduced": true,
+   "holdout_pairs": [
+    "m1b_roi_surfspot_a/fma",
+    "m1b_roi_surfspot_a/o0",
+    "m1b_roi_surfspot_b/fma",
+    "m1b_roi_surfspot_b/o0"
+   ],
+   "holdout_binary_judge_pass": true,
+   "holdout_binary_judge_reasons": {
+    "m1b_roi_surfspot_a/o0": {
+     "m1b_roi_surfspot_a.mat.Ssurf": []
+    },
+    "m1b_roi_surfspot_a/fma": {
+     "m1b_roi_surfspot_a.mat.Ssurf": []
+    },
+    "m1b_roi_surfspot_b/o0": {
+     "m1b_roi_surfspot_b.mat.Ssurf": []
+    },
+    "m1b_roi_surfspot_b/fma": {
+     "m1b_roi_surfspot_b.mat.Ssurf": []
+    }
+   },
+   "holdout_formatted_fields": {
+    "m1b_roi_surfspot_a/o0": {
+     "m1b_roi_surfspot_a.tab.Ssurf": "PASS"
+    },
+    "m1b_roi_surfspot_a/fma": {
+     "m1b_roi_surfspot_a.tab.Ssurf": "PASS"
+    },
+    "m1b_roi_surfspot_b/o0": {
+     "m1b_roi_surfspot_b.tab.Ssurf": "PASS"
+    },
+    "m1b_roi_surfspot_b/fma": {
+     "m1b_roi_surfspot_b.tab.Ssurf": "PASS"
+    }
+   },
+   "holdout_strata_present": {
+    "m1b_roi_surfspot_a/fma": [
+     "all_valid",
+     "qb_active",
+     "qb_incipient",
+     "qb_none",
+     "qb_saturated",
+     "shoreline"
+    ],
+    "m1b_roi_surfspot_a/o0": [
+     "all_valid",
+     "qb_active",
+     "qb_incipient",
+     "qb_none",
+     "qb_saturated",
+     "shoreline"
+    ],
+    "m1b_roi_surfspot_b/fma": [
+     "all_valid",
+     "qb_active",
+     "qb_incipient",
+     "qb_none",
+     "qb_saturated",
+     "shoreline"
+    ],
+    "m1b_roi_surfspot_b/o0": [
+     "all_valid",
+     "qb_active",
+     "qb_incipient",
+     "qb_none",
+     "qb_saturated",
+     "shoreline"
+    ]
+   },
+   "holdout_all_six_strata": true,
+   "holdout_strata_max_abs": {
+    "shoreline": {
+     "value": 8.38190317e-09,
+     "ix": 38,
+     "iy": 31,
+     "ref": 0.00867044367,
+     "cand": 0.00867043529,
+     "pair": "m1b_roi_surfspot_b/fma"
+    },
+    "qb_none": {
+     "value": 0.0,
+     "ix": 1,
+     "iy": 1,
+     "ref": 0.0,
+     "cand": 0.0,
+     "pair": "m1b_roi_surfspot_a/fma"
+    },
+    "qb_incipient": {
+     "value": 5.58793545e-09,
+     "ix": 30,
+     "iy": 25,
+     "ref": 0.00425703218,
+     "cand": 0.00425702659,
+     "pair": "m1b_roi_surfspot_b/fma"
+    },
+    "qb_active": {
+     "value": 2.04890966e-08,
+     "ix": 37,
+     "iy": 30,
+     "ref": 0.019526124,
+     "cand": 0.0195261035,
+     "pair": "m1b_roi_surfspot_b/fma"
+    },
+    "qb_saturated": {
+     "value": 2.23517418e-08,
+     "ix": 37,
+     "iy": 4,
+     "ref": 0.00994247384,
+     "cand": 0.0099424962,
+     "pair": "m1b_roi_surfspot_a/fma"
+    },
+    "all_valid": {
+     "value": 2.23517418e-08,
+     "ix": 37,
+     "iy": 4,
+     "ref": 0.00994247384,
+     "cand": 0.0099424962,
+     "pair": "m1b_roi_surfspot_a/fma"
+    }
+   },
+   "holdout_strata_within_cap": true,
+   "qualified_binary_scope": true
+  },
+  "Ubot": {
+   "status": "proposed",
+   "row": {
+    "class": "bounded",
+    "rel": 5e-06,
+    "abs_floor": 1.90734863e-06,
+    "abs_error_max": 2e-06,
+    "formats": [
+     "mat5-f4"
+    ]
+   },
+   "committed_rows_reproduced": true,
+   "holdout_pairs": [
+    "m1b_roi_surfspot_a/fma",
+    "m1b_roi_surfspot_a/o0",
+    "m1b_roi_surfspot_b/fma",
+    "m1b_roi_surfspot_b/o0"
+   ],
+   "holdout_binary_judge_pass": true,
+   "holdout_binary_judge_reasons": {
+    "m1b_roi_surfspot_a/o0": {
+     "m1b_roi_surfspot_a.mat.Ubot": []
+    },
+    "m1b_roi_surfspot_a/fma": {
+     "m1b_roi_surfspot_a.mat.Ubot": []
+    },
+    "m1b_roi_surfspot_b/o0": {
+     "m1b_roi_surfspot_b.mat.Ubot": []
+    },
+    "m1b_roi_surfspot_b/fma": {
+     "m1b_roi_surfspot_b.mat.Ubot": []
+    }
+   },
+   "holdout_formatted_fields": {
+    "m1b_roi_surfspot_a/o0": {
+     "m1b_roi_surfspot_a.tab.Ubot": "PASS"
+    },
+    "m1b_roi_surfspot_a/fma": {
+     "m1b_roi_surfspot_a.tab.Ubot": "PASS"
+    },
+    "m1b_roi_surfspot_b/o0": {
+     "m1b_roi_surfspot_b.tab.Ubot": "PASS"
+    },
+    "m1b_roi_surfspot_b/fma": {
+     "m1b_roi_surfspot_b.tab.Ubot": "PASS"
+    }
+   },
+   "holdout_strata_present": {
+    "m1b_roi_surfspot_a/fma": [
+     "all_valid",
+     "qb_active",
+     "qb_incipient",
+     "qb_none",
+     "qb_saturated",
+     "shoreline"
+    ],
+    "m1b_roi_surfspot_a/o0": [
+     "all_valid",
+     "qb_active",
+     "qb_incipient",
+     "qb_none",
+     "qb_saturated",
+     "shoreline"
+    ],
+    "m1b_roi_surfspot_b/fma": [
+     "all_valid",
+     "qb_active",
+     "qb_incipient",
+     "qb_none",
+     "qb_saturated",
+     "shoreline"
+    ],
+    "m1b_roi_surfspot_b/o0": [
+     "all_valid",
+     "qb_active",
+     "qb_incipient",
+     "qb_none",
+     "qb_saturated",
+     "shoreline"
+    ]
+   },
+   "holdout_all_six_strata": true,
+   "holdout_strata_max_abs": {
+    "shoreline": {
+     "value": 1.1920929e-07,
+     "ix": 38,
+     "iy": 32,
+     "ref": 0.781833291,
+     "cand": 0.78183341,
+     "pair": "m1b_roi_surfspot_b/fma"
+    },
+    "qb_none": {
+     "value": 1.78813934e-07,
+     "ix": 17,
+     "iy": 12,
+     "ref": 0.636850953,
+     "cand": 0.636850774,
+     "pair": "m1b_roi_surfspot_b/fma"
+    },
+    "qb_incipient": {
+     "value": 2.38418579e-07,
+     "ix": 30,
+     "iy": 18,
+     "ref": 1.01294446,
+     "cand": 1.01294422,
+     "pair": "m1b_roi_surfspot_b/fma"
+    },
+    "qb_active": {
+     "value": 7.15255737e-07,
+     "ix": 37,
+     "iy": 30,
+     "ref": 0.934266746,
+     "cand": 0.934266031,
+     "pair": "m1b_roi_surfspot_b/fma"
+    },
+    "qb_saturated": {
+     "value": 5.96046448e-08,
+     "ix": 37,
+     "iy": 4,
+     "ref": 0.885835707,
+     "cand": 0.885835767,
+     "pair": "m1b_roi_surfspot_a/o0"
+    },
+    "all_valid": {
+     "value": 7.15255737e-07,
+     "ix": 37,
+     "iy": 30,
+     "ref": 0.934266746,
+     "cand": 0.934266031,
+     "pair": "m1b_roi_surfspot_b/fma"
+    }
+   },
+   "holdout_strata_within_cap": true,
+   "qualified_binary_scope": true
+  }
+ },
+ "mutants": {
+  "m1b_nl_triad": {
+   "case": "m1b_nl_triad",
+   "isurf": true,
+   "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+   "quantities": {
+    "Qb": [
+     "m1b_nl_triad.mat.Qb"
+    ],
+    "Dspr": [
+     "m1b_nl_triad.mat.Dspr"
+    ],
+    "Dir": [
+     "m1b_nl_triad.mat.Dir"
+    ]
+   },
+   "mutants": {
+    "qb_displaced": {
+     "field": "m1b_nl_triad.mat.Qb",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 2097151.86, "loc": {"index": [30, 32]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "qb_wrong_value": {
+     "field": "m1b_nl_triad.mat.Qb",
+     "at": {"ix": 29, "iy": 5, "ref": 0.996496916, "neighbour": 0.133662105},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 86283.4811, "loc": {"index": [5, 29]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dspr_energetic_0.2deg": {
+     "field": "m1b_nl_triad.mat.Dspr",
+     "at": {"ix": 32, "iy": 30, "Dspr_ref": 48.2999191, "Hsig_ref": 0.0661357194},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 2.00000763, "loc": {"index": [30, 32]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dir_energetic_1deg": {
+     "field": "m1b_nl_triad.mat.Dir",
+     "at": {"ix": 27, "iy": 16, "Dir_ref": 1.37552261, "Hsig_ref": 1.92818022},
+     "committed": {"verdict": "FAIL", "reasons": ["circular"], "max_over_allowed": null, "loc": null, "class": "circular", "killed_by_mutation": true, "want": "circular", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    }
+   },
+   "controls": {
+    "Qb/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dspr/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dir/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "circular"
+    }
+   },
+   "not_applicable": {},
+   "q1_exclusion": {
+    "isurf": true,
+    "qb_output_requested": true,
+    "a_no_qb_output_on_isurf0": null,
+    "jqb_undefined_masked": 0,
+    "jqb_points": 1582,
+    "jqb_bump_0.05": {
+     "index0": 871,
+     "cell": 872,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.949999988,
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "mutant": {"verdict": "FAIL", "reasons": ["rel"], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {}
+    },
+    "jqb_one_ulp_prod_informational": {
+     "index0": 871,
+     "cell": 872,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.99999994,
+     "mutant": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {}
+    },
+    "jqb_strict_one_ulp": {
+     "index0": 871,
+     "cell": 872,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.99999994,
+     "mode": "strict",
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "exact"},
+     "mutant": {"verdict": "FAIL", "reasons": ["differs"], "max_over_allowed": null, "loc": null, "class": "exact"},
+     "masked_undefined": {}
+    },
+    "c_strict_one_ulp_killed_on_isurf1": true,
+    "c_scope_bump_killed_on_isurf1": true
+   }
+  },
+  "m1b_nl_triad_lta": {
+   "case": "m1b_nl_triad_lta",
+   "isurf": true,
+   "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+   "quantities": {
+    "Qb": [
+     "m1b_nl_triad_lta.mat.Qb"
+    ],
+    "Dspr": [
+     "m1b_nl_triad_lta.mat.Dspr"
+    ],
+    "Dir": [
+     "m1b_nl_triad_lta.mat.Dir"
+    ]
+   },
+   "mutants": {
+    "qb_displaced": {
+     "field": "m1b_nl_triad_lta.mat.Qb",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 1431234.03, "loc": {"index": [17, 32]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "qb_wrong_value": {
+     "field": "m1b_nl_triad_lta.mat.Qb",
+     "at": {"ix": 29, "iy": 8, "ref": 0.994642317, "neighbour": 0.136713371},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 85792.8947, "loc": {"index": [8, 29]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dspr_energetic_0.2deg": {
+     "field": "m1b_nl_triad_lta.mat.Dspr",
+     "at": {"ix": 33, "iy": 16, "Dspr_ref": 36.1693497, "Hsig_ref": 0.068941474},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 2.00000763, "loc": {"index": [16, 33]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dir_energetic_1deg": {
+     "field": "m1b_nl_triad_lta.mat.Dir",
+     "at": {"ix": 27, "iy": 19, "Dir_ref": 2.29675984, "Hsig_ref": 1.87919056},
+     "committed": {"verdict": "FAIL", "reasons": ["circular"], "max_over_allowed": null, "loc": null, "class": "circular", "killed_by_mutation": true, "want": "circular", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    }
+   },
+   "controls": {
+    "Qb/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dspr/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dir/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "circular"
+    }
+   },
+   "not_applicable": {},
+   "q1_exclusion": {
+    "isurf": true,
+    "qb_output_requested": true,
+    "a_no_qb_output_on_isurf0": null,
+    "jqb_undefined_masked": 0,
+    "jqb_points": 1582,
+    "jqb_bump_0.05": {
+     "index0": 871,
+     "cell": 872,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.949999988,
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "mutant": {"verdict": "FAIL", "reasons": ["rel"], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {}
+    },
+    "jqb_one_ulp_prod_informational": {
+     "index0": 871,
+     "cell": 872,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.99999994,
+     "mutant": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {}
+    },
+    "jqb_strict_one_ulp": {
+     "index0": 871,
+     "cell": 872,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.99999994,
+     "mode": "strict",
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "exact"},
+     "mutant": {"verdict": "FAIL", "reasons": ["differs"], "max_over_allowed": null, "loc": null, "class": "exact"},
+     "masked_undefined": {}
+    },
+    "c_strict_one_ulp_killed_on_isurf1": true,
+    "c_scope_bump_killed_on_isurf1": true
+   }
+  },
+  "m1b_roi_surfspot_a": {
+   "case": "m1b_roi_surfspot_a",
+   "isurf": true,
+   "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+   "quantities": {
+    "Qb": [
+     "m1b_roi_surfspot_a.mat.Qb"
+    ],
+    "Ssurf": [
+     "m1b_roi_surfspot_a.mat.Ssurf"
+    ],
+    "Ubot": [
+     "m1b_roi_surfspot_a.mat.Ubot"
+    ],
+    "Dspr": [
+     "m1b_roi_surfspot_a.mat.Dspr"
+    ],
+    "Dir": [
+     "m1b_roi_surfspot_a.mat.Dir"
+    ]
+   },
+   "mutants": {
+    "qb_displaced": {
+     "field": "m1b_roi_surfspot_a.mat.Qb",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 677055.444, "loc": {"index": [4, 39]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "qb_wrong_value": {
+     "field": "m1b_roi_surfspot_a.mat.Qb",
+     "at": {"ix": 37, "iy": 18, "ref": 0.934316099, "neighbour": 0.389769018},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 54454.7081, "loc": {"index": [18, 37]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ssurf_divided_by_rhog": {
+     "field": "m1b_roi_surfspot_a.mat.Ssurf",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 407892.353, "loc": {"index": [24, 36]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ssurf_times_rhog": {
+     "field": "m1b_roi_surfspot_a.mat.Ssurf",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 4101459440.0, "loc": {"index": [24, 36]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ssurf_sign_flipped": {
+     "field": "m1b_roi_surfspot_a.mat.Ssurf",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 815865.844, "loc": {"index": [24, 36]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ssurf_clamped_at_zero": {
+     "field": "m1b_roi_surfspot_a.mat.Ssurf",
+     "at": {"ix": 38, "iy": 6, "ref_min": -0.000142393168, "n_negative": 5},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 38223.375, "loc": {"index": [6, 38]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ubot_urms": {
+     "field": "m1b_roi_surfspot_a.mat.Ubot",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 164714.485, "loc": {"index": [29, 34]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dspr_energetic_0.2deg": {
+     "field": "m1b_roi_surfspot_a.mat.Dspr",
+     "at": {"ix": 41, "iy": 20, "Dspr_ref": 76.2876205, "Hsig_ref": 0.259021491},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 1.99996948, "loc": {"index": [20, 41]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dir_energetic_1deg": {
+     "field": "m1b_roi_surfspot_a.mat.Dir",
+     "at": {"ix": 30, "iy": 29, "Dir_ref": 8.27744102, "Hsig_ref": 2.00542688},
+     "committed": {"verdict": "FAIL", "reasons": ["circular"], "max_over_allowed": null, "loc": null, "class": "circular", "killed_by_mutation": true, "want": "circular", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    }
+   },
+   "controls": {
+    "Qb/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Ssurf/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Ubot/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dspr/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dir/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "circular"
+    }
+   },
+   "not_applicable": {},
+   "q1_exclusion": {
+    "isurf": true,
+    "qb_output_requested": true,
+    "a_no_qb_output_on_isurf0": null,
+    "jqb_undefined_masked": 0,
+    "jqb_points": 2502,
+    "jqb_bump_0.05": {
+     "index0": 1407,
+     "cell": 1408,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.949999988,
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "mutant": {"verdict": "FAIL", "reasons": ["rel"], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {}
+    },
+    "jqb_one_ulp_prod_informational": {
+     "index0": 1407,
+     "cell": 1408,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.99999994,
+     "mutant": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {}
+    },
+    "jqb_strict_one_ulp": {
+     "index0": 1407,
+     "cell": 1408,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.99999994,
+     "mode": "strict",
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "exact"},
+     "mutant": {"verdict": "FAIL", "reasons": ["differs"], "max_over_allowed": null, "loc": null, "class": "exact"},
+     "masked_undefined": {}
+    },
+    "c_strict_one_ulp_killed_on_isurf1": true,
+    "c_scope_bump_killed_on_isurf1": true
+   }
+  },
+  "m1b_roi_surfspot_b": {
+   "case": "m1b_roi_surfspot_b",
+   "isurf": true,
+   "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+   "quantities": {
+    "Qb": [
+     "m1b_roi_surfspot_b.mat.Qb"
+    ],
+    "Ssurf": [
+     "m1b_roi_surfspot_b.mat.Ssurf"
+    ],
+    "Ubot": [
+     "m1b_roi_surfspot_b.mat.Ubot"
+    ],
+    "Dspr": [
+     "m1b_roi_surfspot_b.mat.Dspr"
+    ],
+    "Dir": [
+     "m1b_roi_surfspot_b.mat.Dir"
+    ]
+   },
+   "mutants": {
+    "qb_displaced": {
+     "field": "m1b_roi_surfspot_b.mat.Qb",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 841311.351, "loc": {"index": [34, 48]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "qb_wrong_value": {
+     "field": "m1b_roi_surfspot_b.mat.Qb",
+     "at": {"ix": 38, "iy": 32, "ref": 0.934057474, "neighbour": 0.45756346},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 47649.4014, "loc": {"index": [32, 38]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ssurf_divided_by_rhog": {
+     "field": "m1b_roi_surfspot_b.mat.Ssurf",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 620836.52, "loc": {"index": [23, 34]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ssurf_times_rhog": {
+     "field": "m1b_roi_surfspot_b.mat.Ssurf",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 6242666460.0, "loc": {"index": [23, 34]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ssurf_sign_flipped": {
+     "field": "m1b_roi_surfspot_b.mat.Ssurf",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 1241796.54, "loc": {"index": [23, 34]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ssurf_clamped_at_zero": {
+     "field": "m1b_roi_surfspot_b.mat.Ssurf",
+     "at": {"ix": 39, "iy": 28, "ref_min": -0.00013746653, "n_negative": 1},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 36900.8906, "loc": {"index": [28, 39]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ubot_urms": {
+     "field": "m1b_roi_surfspot_b.mat.Ubot",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 189094.603, "loc": {"index": [22, 33]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dspr_energetic_0.2deg": {
+     "field": "m1b_roi_surfspot_b.mat.Dspr",
+     "at": {"ix": 40, "iy": 26, "Dspr_ref": 42.3955727, "Hsig_ref": 0.506383598},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 2.00000763, "loc": {"index": [26, 40]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dir_energetic_1deg": {
+     "field": "m1b_roi_surfspot_b.mat.Dir",
+     "at": {"ix": 29, "iy": 28, "Dir_ref": 23.2902603, "Hsig_ref": 2.86795235},
+     "committed": {"verdict": "FAIL", "reasons": ["circular"], "max_over_allowed": null, "loc": null, "class": "circular", "killed_by_mutation": true, "want": "circular", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    }
+   },
+   "controls": {
+    "Qb/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Ssurf/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Ubot/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dspr/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dir/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "circular"
+    }
+   },
+   "not_applicable": {},
+   "q1_exclusion": {
+    "isurf": true,
+    "qb_output_requested": true,
+    "a_no_qb_output_on_isurf0": null,
+    "jqb_undefined_masked": 0,
+    "jqb_points": 2502,
+    "jqb_bump_0.05": {
+     "index0": 1501,
+     "cell": 1502,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.949999988,
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "mutant": {"verdict": "FAIL", "reasons": ["rel"], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {}
+    },
+    "jqb_one_ulp_prod_informational": {
+     "index0": 1501,
+     "cell": 1502,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.99999994,
+     "mutant": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {}
+    },
+    "jqb_strict_one_ulp": {
+     "index0": 1501,
+     "cell": 1502,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.99999994,
+     "mode": "strict",
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "exact"},
+     "mutant": {"verdict": "FAIL", "reasons": ["differs"], "max_over_allowed": null, "loc": null, "class": "exact"},
+     "masked_undefined": {}
+    },
+    "c_strict_one_ulp_killed_on_isurf1": true,
+    "c_scope_bump_killed_on_isurf1": true
+   }
+  },
+  "m1b_sbot": {
+   "case": "m1b_sbot",
+   "isurf": false,
+   "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+   "quantities": {
+    "Ubot": [
+     "m1b_sbot.mat.Ubot"
+    ],
+    "Dspr": [
+     "m1b_sbot.mat.Dspr"
+    ],
+    "Dir": [
+     "m1b_sbot.mat.Dir"
+    ]
+   },
+   "mutants": {
+    "ubot_urms": {
+     "field": "m1b_sbot.mat.Ubot",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 648181.319, "loc": {"index": [24, 35]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dspr_energetic_0.2deg": {
+     "field": "m1b_sbot.mat.Dspr",
+     "at": {"ix": 1, "iy": 1, "Dspr_ref": 24.2394066, "Hsig_ref": 1.20273113},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 2.00000763, "loc": {"index": [1, 1]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dir_energetic_1deg": {
+     "field": "m1b_sbot.mat.Dir",
+     "at": {"ix": 34, "iy": 24, "Dir_ref": 2.04790187, "Hsig_ref": 1.75153875},
+     "committed": {"verdict": "FAIL", "reasons": ["circular"], "max_over_allowed": null, "loc": null, "class": "circular", "killed_by_mutation": true, "want": "circular", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    }
+   },
+   "controls": {
+    "Ubot/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dspr/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dir/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "circular"
+    }
+   },
+   "not_applicable": {},
+   "q1_exclusion": {
+    "isurf": false,
+    "qb_output_requested": false,
+    "a_no_qb_output_on_isurf0": true,
+    "jqb_undefined_masked": 1272,
+    "jqb_points": 1272,
+    "jqb_bump_0.05": {
+     "index0": 1,
+     "cell": 2,
+     "q1_undefined": true,
+     "ref": null,
+     "cand": null,
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "mutant": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {"Q1": 1272}
+    },
+    "jqb_one_ulp_prod_informational": {
+     "index0": 1,
+     "cell": 2,
+     "q1_undefined": true,
+     "ref": null,
+     "cand": null,
+     "mutant": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {"Q1": 1272}
+    },
+    "b_masked_on_isurf0": true
+   }
+  },
+  "m1b_spherical": {
+   "case": "m1b_spherical",
+   "isurf": false,
+   "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+   "quantities": {
+    "Dspr": [
+     "m1b_spherical.mat.Dspr"
+    ],
+    "Dir": [
+     "m1b_spherical.mat.Dir"
+    ]
+   },
+   "mutants": {
+    "dspr_energetic_0.2deg": {
+     "field": "m1b_spherical.mat.Dspr",
+     "at": {"ix": 1, "iy": 1, "Dspr_ref": 19.9261112, "Hsig_ref": 2.00393963},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 2.00742393, "loc": {"index": [1, 1]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dir_energetic_1deg": {
+     "field": "m1b_spherical.mat.Dir",
+     "at": {"ix": 30, "iy": 26, "Dir_ref": 15.2859154, "Hsig_ref": 5.5320096},
+     "committed": {"verdict": "FAIL", "reasons": ["circular"], "max_over_allowed": null, "loc": null, "class": "circular", "killed_by_mutation": true, "want": "circular", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    }
+   },
+   "controls": {
+    "Dspr/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dir/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "circular"
+    }
+   },
+   "not_applicable": {},
+   "q1_exclusion": {
+    "isurf": false,
+    "qb_output_requested": false,
+    "a_no_qb_output_on_isurf0": true,
+    "jqb_undefined_masked": 1272,
+    "jqb_points": 1272,
+    "jqb_bump_0.05": {
+     "index0": 1,
+     "cell": 2,
+     "q1_undefined": true,
+     "ref": null,
+     "cand": null,
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "mutant": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {"Q1": 1272}
+    },
+    "jqb_one_ulp_prod_informational": {
+     "index0": 1,
+     "cell": 2,
+     "q1_undefined": true,
+     "ref": null,
+     "cand": null,
+     "mutant": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {"Q1": 1272}
+    },
+    "b_masked_on_isurf0": true
+   }
+  },
+  "m1b_surf": {
+   "case": "m1b_surf",
+   "isurf": true,
+   "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+   "quantities": {
+    "Qb": [
+     "m1b_surf.mat.Qb"
+    ],
+    "Ssurf": [
+     "m1b_surf.mat.Ssurf"
+    ],
+    "Ubot": [
+     "m1b_surf.mat.Ubot"
+    ],
+    "Dspr": [
+     "m1b_surf.mat.Dspr"
+    ],
+    "Dir": [
+     "m1b_surf.mat.Dir"
+    ]
+   },
+   "mutants": {
+    "qb_displaced": {
+     "field": "m1b_surf.mat.Qb",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 108896.723, "loc": {"index": [30, 33]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "qb_wrong_value": {
+     "field": "m1b_surf.mat.Qb",
+     "at": {"ix": 54, "iy": 9, "ref": 0.495574743, "neighbour": 0.238001749},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 25757.2994, "loc": {"index": [9, 54]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ssurf_divided_by_rhog": {
+     "field": "m1b_surf.mat.Ssurf",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 245880.728, "loc": {"index": [26, 30]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ssurf_times_rhog": {
+     "field": "m1b_surf.mat.Ssurf",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 2472392190.0, "loc": {"index": [26, 30]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ssurf_sign_flipped": {
+     "field": "m1b_surf.mat.Ssurf",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 491810.367, "loc": {"index": [26, 30]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "ubot_urms": {
+     "field": "m1b_surf.mat.Ubot",
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 171347.558, "loc": {"index": [26, 30]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dspr_energetic_0.2deg": {
+     "field": "m1b_surf.mat.Dspr",
+     "at": {"ix": 1, "iy": 1, "Dspr_ref": 19.9260902, "Hsig_ref": 2.20649862},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 2.00742605, "loc": {"index": [1, 1]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dir_energetic_1deg": {
+     "field": "m1b_surf.mat.Dir",
+     "at": {"ix": 28, "iy": 20, "Dir_ref": 5.92684221, "Hsig_ref": 2.22720408},
+     "committed": {"verdict": "FAIL", "reasons": ["circular"], "max_over_allowed": null, "loc": null, "class": "circular", "killed_by_mutation": true, "want": "circular", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    }
+   },
+   "controls": {
+    "Qb/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Ssurf/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Ubot/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dspr/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dir/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "circular"
+    }
+   },
+   "not_applicable": {
+    "ssurf_clamped_at_zero": {
+     "field": "m1b_surf.mat.Ssurf",
+     "why": "min valid Ssurf_ref = -2.22e-15 >= -abs_error_max -5e-08"
+    }
+   },
+   "q1_exclusion": {
+    "isurf": true,
+    "qb_output_requested": true,
+    "a_no_qb_output_on_isurf0": null,
+    "jqb_undefined_masked": 0,
+    "jqb_points": 1892,
+    "jqb_bump_0.05": {
+     "index0": 1621,
+     "cell": 1622,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.949999988,
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "mutant": {"verdict": "FAIL", "reasons": ["rel"], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {}
+    },
+    "jqb_one_ulp_prod_informational": {
+     "index0": 1621,
+     "cell": 1622,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.99999994,
+     "mutant": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {}
+    },
+    "jqb_strict_one_ulp": {
+     "index0": 1621,
+     "cell": 1622,
+     "q1_undefined": false,
+     "ref": 1.0,
+     "cand": 0.99999994,
+     "mode": "strict",
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "exact"},
+     "mutant": {"verdict": "FAIL", "reasons": ["differs"], "max_over_allowed": null, "loc": null, "class": "exact"},
+     "masked_undefined": {}
+    },
+    "c_strict_one_ulp_killed_on_isurf1": true,
+    "c_scope_bump_killed_on_isurf1": true
+   }
+  },
+  "m1b_wcap_calm": {
+   "case": "m1b_wcap_calm",
+   "isurf": false,
+   "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+   "quantities": {
+    "Dir": [
+     "m1b_wcap_calm.mat.Dir"
+    ]
+   },
+   "mutants": {},
+   "controls": {
+    "Dir/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "circular"
+    }
+   },
+   "not_applicable": {
+    "dir_energetic_1deg": {
+     "field": "m1b_wcap_calm.mat.Dir",
+     "why": "no valid Dir inside the Hsig mask with a witnessed resultant (FF >= 0.5)"
+    }
+   },
+   "q1_exclusion": {
+    "isurf": false,
+    "qb_output_requested": false,
+    "a_no_qb_output_on_isurf0": true,
+    "jqb_undefined_masked": 1272,
+    "jqb_points": 1272,
+    "jqb_bump_0.05": {
+     "index0": 1,
+     "cell": 2,
+     "q1_undefined": true,
+     "ref": null,
+     "cand": null,
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "mutant": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {"Q1": 1272}
+    },
+    "jqb_one_ulp_prod_informational": {
+     "index0": 1,
+     "cell": 2,
+     "q1_undefined": true,
+     "ref": null,
+     "cand": null,
+     "mutant": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {"Q1": 1272}
+    },
+    "b_masked_on_isurf0": true
+   }
+  },
+  "m1b_wind_cap": {
+   "case": "m1b_wind_cap",
+   "isurf": false,
+   "table_sha256": "21b6166741bb4e2285e453b77a58dd280549ef5f51dc30608cd715781b3cde61",
+   "quantities": {
+    "Dspr": [
+     "m1b_wind_cap.mat.Dspr"
+    ],
+    "Dir": [
+     "m1b_wind_cap.mat.Dir"
+    ]
+   },
+   "mutants": {
+    "dspr_energetic_0.2deg": {
+     "field": "m1b_wind_cap.mat.Dspr",
+     "at": {"ix": 27, "iy": 18, "Dspr_ref": 18.8811111, "Hsig_ref": 0.58032757},
+     "committed": {"verdict": "FAIL", "reasons": ["bounded"], "max_over_allowed": 2.11852747, "loc": {"index": [18, 27]}, "class": "bounded", "killed_by_mutation": true, "want": "bounded", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    },
+    "dir_energetic_1deg": {
+     "field": "m1b_wind_cap.mat.Dir",
+     "at": {"ix": 41, "iy": 30, "Dir_ref": 19.6499939, "Hsig_ref": 0.824292243},
+     "committed": {"verdict": "FAIL", "reasons": ["circular"], "max_over_allowed": null, "loc": null, "class": "circular", "killed_by_mutation": true, "want": "circular", "control_reasons": []},
+     "views": ["committed"],
+     "killed": true
+    }
+   },
+   "controls": {
+    "Dspr/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "bounded"
+    },
+    "Dir/committed": {
+     "verdict": "PASS",
+     "reasons": [],
+     "max_over_allowed": null,
+     "loc": null,
+     "class": "circular"
+    }
+   },
+   "not_applicable": {},
+   "q1_exclusion": {
+    "isurf": false,
+    "qb_output_requested": false,
+    "a_no_qb_output_on_isurf0": true,
+    "jqb_undefined_masked": 1272,
+    "jqb_points": 1272,
+    "jqb_bump_0.05": {
+     "index0": 1,
+     "cell": 2,
+     "q1_undefined": true,
+     "ref": null,
+     "cand": null,
+     "control": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "mutant": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {"Q1": 1272}
+    },
+    "jqb_one_ulp_prod_informational": {
+     "index0": 1,
+     "cell": 2,
+     "q1_undefined": true,
+     "ref": null,
+     "cand": null,
+     "mutant": {"verdict": "PASS", "reasons": [], "max_over_allowed": null, "loc": null, "class": "real"},
+     "masked_undefined": {"Q1": 1272}
+    },
+    "b_masked_on_isurf0": true
+   }
+  }
+ },
+ "mutant_families": {
+  "qb_displaced": {
+   "n": 10,
+   "all_killed": true,
+   "committed_view": true,
+   "items": [
+    {
+     "case": "m1b_nl_triad",
+     "mutant": "qb_displaced",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_nl_triad",
+     "mutant": "qb_wrong_value",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_nl_triad_lta",
+     "mutant": "qb_displaced",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_nl_triad_lta",
+     "mutant": "qb_wrong_value",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_a",
+     "mutant": "qb_displaced",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_a",
+     "mutant": "qb_wrong_value",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_b",
+     "mutant": "qb_displaced",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_b",
+     "mutant": "qb_wrong_value",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_surf",
+     "mutant": "qb_displaced",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_surf",
+     "mutant": "qb_wrong_value",
+     "killed": true,
+     "views": ["committed"]
+    }
+   ]
+  },
+  "ssurf_omitted_rhog": {
+   "n": 6,
+   "all_killed": true,
+   "committed_view": true,
+   "items": [
+    {
+     "case": "m1b_roi_surfspot_a",
+     "mutant": "ssurf_divided_by_rhog",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_a",
+     "mutant": "ssurf_times_rhog",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_b",
+     "mutant": "ssurf_divided_by_rhog",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_b",
+     "mutant": "ssurf_times_rhog",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_surf",
+     "mutant": "ssurf_divided_by_rhog",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_surf",
+     "mutant": "ssurf_times_rhog",
+     "killed": true,
+     "views": ["committed"]
+    }
+   ]
+  },
+  "ssurf_sign": {
+   "n": 5,
+   "all_killed": true,
+   "committed_view": true,
+   "items": [
+    {
+     "case": "m1b_roi_surfspot_a",
+     "mutant": "ssurf_sign_flipped",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_a",
+     "mutant": "ssurf_clamped_at_zero",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_b",
+     "mutant": "ssurf_sign_flipped",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_b",
+     "mutant": "ssurf_clamped_at_zero",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_surf",
+     "mutant": "ssurf_sign_flipped",
+     "killed": true,
+     "views": ["committed"]
+    }
+   ]
+  },
+  "ubot_urms": {
+   "n": 4,
+   "all_killed": true,
+   "committed_view": true,
+   "items": [
+    {
+     "case": "m1b_roi_surfspot_a",
+     "mutant": "ubot_urms",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_b",
+     "mutant": "ubot_urms",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_sbot",
+     "mutant": "ubot_urms",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_surf",
+     "mutant": "ubot_urms",
+     "killed": true,
+     "views": ["committed"]
+    }
+   ]
+  },
+  "q1_exclusion": {
+   "n": 18,
+   "all_killed": true,
+   "committed_view": true,
+   "items": [
+    {
+     "case": "m1b_nl_triad",
+     "check": "c_strict_one_ulp_killed_on_isurf1",
+     "ok": true
+    },
+    {
+     "case": "m1b_nl_triad",
+     "check": "c_scope_bump_killed_on_isurf1",
+     "ok": true
+    },
+    {
+     "case": "m1b_nl_triad_lta",
+     "check": "c_strict_one_ulp_killed_on_isurf1",
+     "ok": true
+    },
+    {
+     "case": "m1b_nl_triad_lta",
+     "check": "c_scope_bump_killed_on_isurf1",
+     "ok": true
+    },
+    {
+     "case": "m1b_roi_surfspot_a",
+     "check": "c_strict_one_ulp_killed_on_isurf1",
+     "ok": true
+    },
+    {
+     "case": "m1b_roi_surfspot_a",
+     "check": "c_scope_bump_killed_on_isurf1",
+     "ok": true
+    },
+    {
+     "case": "m1b_roi_surfspot_b",
+     "check": "c_strict_one_ulp_killed_on_isurf1",
+     "ok": true
+    },
+    {
+     "case": "m1b_roi_surfspot_b",
+     "check": "c_scope_bump_killed_on_isurf1",
+     "ok": true
+    },
+    {
+     "case": "m1b_sbot",
+     "check": "a_no_qb_output_on_isurf0",
+     "ok": true
+    },
+    {
+     "case": "m1b_sbot",
+     "check": "b_masked_on_isurf0",
+     "ok": true
+    },
+    {
+     "case": "m1b_spherical",
+     "check": "a_no_qb_output_on_isurf0",
+     "ok": true
+    },
+    {
+     "case": "m1b_spherical",
+     "check": "b_masked_on_isurf0",
+     "ok": true
+    },
+    {
+     "case": "m1b_surf",
+     "check": "c_strict_one_ulp_killed_on_isurf1",
+     "ok": true
+    },
+    {
+     "case": "m1b_surf",
+     "check": "c_scope_bump_killed_on_isurf1",
+     "ok": true
+    },
+    {
+     "case": "m1b_wcap_calm",
+     "check": "a_no_qb_output_on_isurf0",
+     "ok": true
+    },
+    {
+     "case": "m1b_wcap_calm",
+     "check": "b_masked_on_isurf0",
+     "ok": true
+    },
+    {
+     "case": "m1b_wind_cap",
+     "check": "a_no_qb_output_on_isurf0",
+     "ok": true
+    },
+    {
+     "case": "m1b_wind_cap",
+     "check": "b_masked_on_isurf0",
+     "ok": true
+    }
+   ]
+  },
+  "dspr_energetic": {
+   "n": 8,
+   "all_killed": true,
+   "committed_view": true,
+   "items": [
+    {
+     "case": "m1b_nl_triad",
+     "mutant": "dspr_energetic_0.2deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_nl_triad_lta",
+     "mutant": "dspr_energetic_0.2deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_a",
+     "mutant": "dspr_energetic_0.2deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_b",
+     "mutant": "dspr_energetic_0.2deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_sbot",
+     "mutant": "dspr_energetic_0.2deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_spherical",
+     "mutant": "dspr_energetic_0.2deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_surf",
+     "mutant": "dspr_energetic_0.2deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_wind_cap",
+     "mutant": "dspr_energetic_0.2deg",
+     "killed": true,
+     "views": ["committed"]
+    }
+   ]
+  },
+  "dir_energetic": {
+   "n": 8,
+   "all_killed": true,
+   "committed_view": true,
+   "items": [
+    {
+     "case": "m1b_nl_triad",
+     "mutant": "dir_energetic_1deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_nl_triad_lta",
+     "mutant": "dir_energetic_1deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_a",
+     "mutant": "dir_energetic_1deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_roi_surfspot_b",
+     "mutant": "dir_energetic_1deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_sbot",
+     "mutant": "dir_energetic_1deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_spherical",
+     "mutant": "dir_energetic_1deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_surf",
+     "mutant": "dir_energetic_1deg",
+     "killed": true,
+     "views": ["committed"]
+    },
+    {
+     "case": "m1b_wind_cap",
+     "mutant": "dir_energetic_1deg",
+     "killed": true,
+     "views": ["committed"]
+    }
+   ]
+  }
+ },
+ "not_applicable": {
+  "m1b_surf": {
+   "ssurf_clamped_at_zero": {
+    "field": "m1b_surf.mat.Ssurf",
+    "why": "min valid Ssurf_ref = -2.22e-15 >= -abs_error_max -5e-08"
+   }
+  },
+  "m1b_wcap_calm": {
+   "dir_energetic_1deg": {
+    "field": "m1b_wcap_calm.mat.Dir",
+    "why": "no valid Dir inside the Hsig mask with a witnessed resultant (FF >= 0.5)"
+   }
+  }
+ },
+ "mutant_families_killed": 5,
+ "trap_families_killed": {
+  "dspr_energetic": true,
+  "dir_energetic": true
+ }
+}

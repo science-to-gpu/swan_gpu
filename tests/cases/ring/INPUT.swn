@@ -1,0 +1,54 @@
+$********************* START-UP COMMANDS *********************
+$
+PROJECT 'ring002' 'R02'
+$
+$********************* COMPUTATIONAL GRID ********************
+$
+CGRID 0. -4000. 0. 4000. 8000. 80 160  SECTOR -40. 40. 40 0.005 0.085 45
+$
+$************************* BATHYMETRY and CURRENT ************
+$
+INPGRID BOTTOM 0. -4000. 0. 1 1 4000. 8000.
+READINP BOTTOM 10. 'ring.bot'  1 0 FREE
+
+INPGRID CURRENT 0. -4000. 0. 160 320 25. 25.
+READINP CURRENT 1. 'ring.cur'  3 0 FREE
+$
+$******************** BOUNDARY CONDITIONS ********************
+$
+BOUN SIDE W CCW CON FILE 'ring.spc'
+$
+$************************** PHYSICS **************************
+$
+OFF QUAD
+OFF WCAP
+OFF BREAK
+$
+$ QC scattering source term including
+$ wave-current interaction, current refraction and Doppler shift
+$ note: because of uniform bed, the associated scattering
+$ is excluded from computation ...
+SCAT 2
+$
+$ ... and, in addition, deactivate bottom refraction
+OFF REFRAC
+$
+$********************** OUTPUT REQUESTS **********************
+$
+CURVE  'A' 1000. -2000.  80  1000. 2000.
+CURVE  'B' 2000. -2000.  80  2000. 2000.
+CURVE  'C' 3000. -2000.  80  3000. 2000.
+CURVE  'D' 4000. -2000.  80  4000. 2000.
+TABLE  'A' HEAD   'sectA.tab' YP HS DSPR
+TABLE  'B' HEAD   'sectB.tab' YP HS DSPR
+TABLE  'C' HEAD   'sectC.tab' YP HS DSPR
+TABLE  'D' HEAD   'sectD.tab' YP HS DSPR
+$
+BLOCK 'COMPGRID' NOHEAD 'interference.vtk' DEP VEL HS
+$
+$********************* CLOSING COMMANDS **********************
+$
+TEST 1,0
+COMPUTE
+HOTFILE 'swg_final.hot' UNFORMATTED
+STOP

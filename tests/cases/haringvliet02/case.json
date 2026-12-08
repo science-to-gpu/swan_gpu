@@ -1,0 +1,198 @@
+{
+ "case": "haringvliet02",
+ "title": "Haringvliet 02",
+ "kind": "structured",
+ "source": "official SWAN test case, haringvliet.tar.gz (pinned in oracle/SHA256SUMS)",
+ "deck": "INPUT.swn",
+ "deck_sha256": "82eb11ef91b810fd86c106568a301e5f685a29c264ebb2a9d8e7bc1644a289ed",
+ "deck_origin": {
+  "path": "external/testcases/haringvliet/haringvliet/f31har02.swn",
+  "sha256": "202aec6c9f9e8185be86b601d6f592aeb143401aa2481e60d7347e070add5e2f",
+  "changes": [
+   "appended: HOTFILE 'swg_final.hot' UNFORMATTED (bit-preserving output, no effect on the solve)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "f31hari.bot",
+   "src": "external/testcases/haringvliet/haringvliet/f31hari.bot",
+   "sha256": "b4149c0733880c404b40f675a50273bf9cd3ca97b9e7e5ca6b58b04ee1b86b42"
+  },
+  {
+   "name": "f31hari.loc",
+   "src": "external/testcases/haringvliet/haringvliet/f31hari.loc",
+   "sha256": "3e3d79f80fae20b9d48c6ec5b471cc6e0fdc3e77e4a770d155c3a788c42f8fbb"
+  },
+  {
+   "name": "f31har02.bnd",
+   "src": "external/testcases/haringvliet/haringvliet/f31har02.bnd",
+   "sha256": "648f6391c4b644c180c23295d4e6acc498adfa7f38b963885c22eb114f221713"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 900,
+ "grid": {
+  "mxc": 99,
+  "myc": 89,
+  "mcgrd": 5165,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 99,
+  "MYC": 89,
+  "MCGRD": 5165,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 50,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 1,
+  "ISURF": 1,
+  "IWCAP": 7,
+  "IWIND": 5,
+  "ITRIAD": 5,
+  "IQUAD": 2,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 150.9,
+  "DY": 250.0,
+  "df/f": 0.1,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 17.0,
+  "DIR": 8.8,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 0.1,
+  "LEVEL": 0.9,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "LAMBDA": 0.25,
+  "CNL4": 30000000.0,
+  "CSH1": 5.5,
+  "CSH2": 0.833,
+  "CSH3": -1.25,
+  "TRFAC": 4.4,
+  "POWER": 1.333,
+  "URCRI": 0.63,
+  "GAMMA": 0.038,
+  "CDS2": 5e-05,
+  "BR": 0.00175,
+  "ALPHA": 1.0,
+  "GAMMA#2": 0.73,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "DCTA (Booij et al, 2009) is employed",
+  "Biphase based on Eldeberky (1996)",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Wind drag is Wu",
+  "Yan/Westhuysen wind input",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [
+  {
+   "IWIND": 2,
+   "IWCAP": 0,
+   "IQUAD": 0
+  },
+  {
+   "IWIND": 5,
+   "IWCAP": 7,
+   "IQUAD": 2
+  }
+ ],
+ "iterations": 18,
+ "accuracy_log_last": [
+  99.77,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 21.896,
+  "label": "[M] single run, nice 19, taskset 1, shared host (not a benchmark timing)",
+  "utc": "2026-12-05T13:27:38Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "f31har02.spc": "252687ae805bbadadcf7c8a47e79c477be551519586101c281f6c35cfaa1360c",
+   "f31har02.tab": "3629f1ccc10c2f170db5dc3b4e022c4777ee288a46224ab4e7aefbf126386425",
+   "f31har02.tbl": "8300bb41669fff5e0769f9e7c7bb745f82f82b16989346176db75ca3432585fd",
+   "swg_final.hot": "b9279954aa11e7213ada1a0c96b6dceed56485386920faaad4fdda2302df4da5"
+  },
+  "reproduced_from": {
+   "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+   "host": "old host (Ryzen 9 9950X, glibc 2.43, conda gcc 14.3.0-19, exe af337272)",
+   "utc": "2026-12-05T01:59:19Z",
+   "wall_s": 16.972,
+   "label": "[M] single run, nice 19, taskset 14, shared host (not a benchmark timing)",
+   "note": "this executable produced the output hashes first; the present producer reproduces every output file byte for byte (PRINT: rule L0012)",
+   "proof": {
+    "file": "tests/oracle/crosshost/crosshost.json",
+    "sha256": "921394f299948941260f65228f19bb9f6309e05922932666516ee9b160e3a27e",
+    "verdict": "IDENTICAL",
+    "utc": "2026-12-05T11:58:43Z",
+    "files_compared": 7,
+    "bytes_compared": 24106623
+   }
+  }
+ }
+}

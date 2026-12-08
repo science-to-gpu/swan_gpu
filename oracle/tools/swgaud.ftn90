@@ -1,0 +1,27 @@
+!
+!   SWGAUD -- access-audit hooks of the SWGSP runtime: no-op stubs.
+!
+!   Project file, not part of SWAN (added by oracle/patches/0001-swgsp-runtime.patch).  In the `audit`
+!   variant this object is replaced by oracle/tools/swg_audit_rt.c, which implements the same entry points
+!   and receives every memory access from compiler-inserted hooks.  In `inst` they do nothing.
+!
+subroutine SWGAUS ( NSOLVE, IT )              ! solver entry
+  integer :: NSOLVE, IT
+end subroutine SWGAUS
+subroutine SWGAUR ( NAME, A, ELSZ, GSIZE, N1, N2 )   ! register an array: N1*N2 granules of GSIZE elements
+  character(len=*) :: NAME
+  integer :: A(*), ELSZ, GSIZE, N1, N2
+end subroutine SWGAUR
+subroutine SWGAUI ( ITER )                    ! iteration begin
+  integer :: ITER
+end subroutine SWGAUI
+subroutine SWGAUW ( SWPDIR )                  ! sweep begin
+  integer :: SWPDIR
+end subroutine SWGAUW
+subroutine SWGAUB ( IX, IY, IRANK )           ! task begin
+  integer :: IX, IY, IRANK
+end subroutine SWGAUB
+subroutine SWGAUE                             ! task end
+end subroutine SWGAUE
+subroutine SWGAUX                             ! solver exit
+end subroutine SWGAUX

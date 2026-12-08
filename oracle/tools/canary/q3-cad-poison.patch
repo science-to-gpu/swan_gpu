@@ -1,0 +1,43 @@
+--- a/swancom1.ftn
++++ b/swancom1.ftn
+@@ -3391,6 +3391,7 @@
+      &               XCGRID         ,YCGRID         ,                     40.03
+      &               IDDLOW         ,IDDTOP                               40.61
+      &                                                            )
++        CALL SWGQ3P(CAS,CAD,IDDLOW,IDDTOP)
+ !TIMG      CALL SWTSTO(113)                                                    40.23
+ 
+ !TIMG      CALL SWTSTA(114)                                                    40.23
+@@ -12121,3 +12122,32 @@
+ 
+       RETURN
+       END
++!
++!     SWAN_GPU canary q3: poison CAS/CAD outside SPROSD writes
++      SUBROUTINE SWGQ3P (CAS, CAD, IDDLOW, IDDTOP)
++      USE SWCOMM3
++      USE SWCOMM4
++      IMPLICIT NONE
++      INTEGER IDDLOW, IDDTOP, ID, IDDUM, IS, IC
++      REAL CAS(MDC,MSC,MICMAX), CAD(MDC,MSC,MICMAX), PNAN
++      LOGICAL KEEP(MDC)
++      PNAN = TRANSFER(2141192192,1.)
++      KEEP = .FALSE.
++      DO IDDUM = IDDLOW-1, IDDTOP+1
++        ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
++        KEEP(ID) = .TRUE.
++      ENDDO
++      DO IS = 1, MSC
++        DO ID = 1, MDC
++          IF (.NOT.KEEP(ID)) THEN
++            IF (ITFRE.NE.0) CAS(ID,IS,1) = PNAN
++            IF (IREFR.NE.0) CAD(ID,IS,1) = PNAN
++          ENDIF
++        ENDDO
++      ENDDO
++      DO IC = 2, MICMAX
++        CAS(:,:,IC) = PNAN
++        CAD(:,:,IC) = PNAN
++      ENDDO
++      RETURN
++      END

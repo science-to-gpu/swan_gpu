@@ -1,0 +1,4783 @@
+{
+ "classes": [
+  "host-io",
+  "gpu-validated",
+  "gpu-implemented",
+  "release-1-gap",
+  "release-2-full"
+ ],
+ "counts": {
+  "gpu-implemented": 3,
+  "gpu-validated": 44,
+  "host-io": 7,
+  "release-1-gap": 4,
+  "release-2-full": 70
+ },
+ "features_yaml_rows": 25,
+ "gate_audit": {
+  "emitted_rows": [
+   "bragg.ibrag",
+   "breaking.isurf",
+   "current.icur",
+   "diffraction.idiffr",
+   "friction.ibot",
+   "friction.varfr",
+   "grid.oned",
+   "grid.repeating_x",
+   "grid.spherical",
+   "grid.type",
+   "ice.iice",
+   "mode.nstatc",
+   "mud.imud",
+   "obstacles.numobs",
+   "propagation.scheme",
+   "qcm.iqcm",
+   "quadruplets.iquad",
+   "setup.lsetup",
+   "surfbeat.lsrfb",
+   "triads.itriad",
+   "turbulence.iturbv",
+   "vegetation.iveg",
+   "whitecapping.iwcap",
+   "wind.iwind"
+  ],
+  "row_if_nonzero": [
+   "bragg.ibrag",
+   "current.icur",
+   "diffraction.idiffr",
+   "friction.varfr",
+   "ice.iice",
+   "mud.imud",
+   "obstacles.numobs",
+   "qcm.iqcm",
+   "setup.lsetup",
+   "surfbeat.lsrfb",
+   "turbulence.iturbv",
+   "vegetation.iveg"
+  ],
+  "unguarded": [
+   "sources.offsrc"
+  ]
+ },
+ "gpu_validated_by_basis": {
+  "features.yaml": 22,
+  "gate-off": 11,
+  "implied": 2,
+  "slice": 9
+ },
+ "options": [
+  {
+   "aliases": [],
+   "gate": "row",
+   "group": "grid",
+   "kind": "int",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "grid.type",
+   "values": [
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "SwanQCM.ftn90:BDISS",
+      "swancom4.ftn:SWBIPM",
+      "swancom5.ftn:DIFPAR",
+      "swanmain.ftn:SINCMP",
+      "swanmain.ftn:SPRCON",
+      "swanmain.ftn:SWINIT",
+      "swanmain.ftn:SWPREP",
+      "swanout1.ftn:SWOEXC",
+      "swanpre1.ftn:SSFILL",
+      "swanpre1.ftn:SWREAD",
+      "swanpre2.ftn:SWREPS",
+      "swn_outnc.ftn90:SWN_OUTNC_OPENBLOCKFILE",
+      "swn_outnc.ftn90:SWN_OUTNC_OPENSPECFILE"
+     ],
+     "row_value": "regular",
+     "set": [
+      "swanmain.ftn:1324",
+      "swanpre1.ftn:1656"
+     ],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "SwanQCM.ftn90:2736",
+      "SwanQCM.ftn90:2918",
+      "swancom4.ftn:5829",
+      "swancom5.ftn:5800",
+      "swancom5.ftn:5848",
+      "swancom5.ftn:5918",
+      "swancom5.ftn:5952",
+      "swancom5.ftn:5969",
+      "swanmain.ftn:4402",
+      "swanmain.ftn:4692",
+      "swanmain.ftn:4794",
+      "swanmain.ftn:6348",
+      "swanout1.ftn:1401",
+      "swanout1.ftn:1407",
+      "swanpre1.ftn:1505",
+      "swanpre1.ftn:1802",
+      "swanpre1.ftn:1821",
+      "swanpre1.ftn:1840",
+      "swanpre1.ftn:2141",
+      "swanpre1.ftn:4852",
+      "swanpre2.ftn:419",
+      "swanpre2.ftn:910",
+      "swn_outnc.ftn90:1150",
+      "swn_outnc.ftn90:1521"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "curvilinear grid",
+     "routines": [
+      "SwanQCM.ftn90:BDISS",
+      "swancom4.ftn:SWBIPM",
+      "swancom5.ftn:DIFPAR",
+      "swancom5.ftn:SPREDT",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SINCMP",
+      "swanout1.ftn:SWOEXC",
+      "swanpre1.ftn:SINPGR",
+      "swanpre1.ftn:SWDIM",
+      "swanpre1.ftn:SWREAD",
+      "swanpre2.ftn:SWBOUN",
+      "swanpre2.ftn:SWREPS",
+      "swanser.ftn:READXY",
+      "swanser.ftn:REFIXY"
+     ],
+     "row_value": "curvilinear",
+     "set": [
+      "swanpre1.ftn:1625"
+     ],
+     "slice": "-",
+     "sprint": "SP-D",
+     "test": [
+      "SwanQCM.ftn90:2762",
+      "SwanQCM.ftn90:2944",
+      "swancom4.ftn:5833",
+      "swancom5.ftn:4508",
+      "swancom5.ftn:5803",
+      "swancom5.ftn:5851",
+      "swancom5.ftn:5920",
+      "swancom5.ftn:5954",
+      "swanmain.ftn:6363",
+      "swanmain.ftn:6816",
+      "swanmain.ftn:6836",
+      "swanout1.ftn:1418",
+      "swanpre1.ftn:1511",
+      "swanpre1.ftn:1718",
+      "swanpre1.ftn:1803",
+      "swanpre1.ftn:1847",
+      "swanpre1.ftn:3942",
+      "swanpre1.ftn:5288",
+      "swanpre1.ftn:5350",
+      "swanpre2.ftn:403",
+      "swanpre2.ftn:915",
+      "swanpre2.ftn:3325",
+      "swanser.ftn:170",
+      "swanser.ftn:177",
+      "swanser.ftn:287",
+      "swanser.ftn:294"
+     ],
+     "value": "3"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "unstructured mesh",
+     "routines": [
+      "SwanQCM.ftn90:BDISS",
+      "SwanQCM.ftn90:QCSOURCE",
+      "SwanQCM.ftn90:SWQCDFT",
+      "SwanQCM.ftn90:SWQCINIT",
+      "SwanQCM.ftn90:SWQCUFT",
+      "SwanQCM.ftn90:VARCHK",
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:PLTSRC",
+      "swancom4.ftn:SWBIPM",
+      "swanmain.ftn:(file scope)",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SINCMP",
+      "swanmain.ftn:SNEXTI",
+      "swanmain.ftn:SPRCON",
+      "swanmain.ftn:SWPREP",
+      "swanout1.ftn:SWOEXA",
+      "swanout1.ftn:SWOEXD",
+      "swanout1.ftn:SWOUTP",
+      "swanout2.ftn:SWBLKV",
+      "swanout2.ftn:SWCMSP",
+      "swanout2.ftn:SWSPEC",
+      "swanparll.ftn:SWCOLBLK",
+      "swanparll.ftn:SWCOLOUT",
+      "swanparll.ftn:SWCOLSPC",
+      "swanparll.ftn:SWCOLTAB",
+      "swanpre1.ftn:BACKUP",
+      "swanpre1.ftn:INITVA",
+      "swanpre1.ftn:SINPGR",
+      "swanpre1.ftn:SWREAD",
+      "swanpre2.ftn:RETSTP",
+      "swanpre2.ftn:SWBCPT",
+      "swanpre2.ftn:SWBOUN",
+      "swanpre2.ftn:SWREPS",
+      "swanser.ftn:AC2TST",
+      "swanser.ftn:SWTRCF",
+      "swn_outnc.ftn90:SWN_OUTNC_COLSPC",
+      "swn_outnc.ftn90:SWN_OUTNC_OPENSPECFILE",
+      "swn_outnc.ftn90:SWN_OUTNC_SPCAUX",
+      "swn_outnc.ftn90:SWN_OUTNC_SPCFLAGS"
+     ],
+     "row_value": "unstructured",
+     "set": [
+      "swanpre1.ftn:1648"
+     ],
+     "slice": "-",
+     "sprint": "SP-E",
+     "test": [
+      "SwanQCM.ftn90:310",
+      "SwanQCM.ftn90:319",
+      "SwanQCM.ftn90:805",
+      "SwanQCM.ftn90:1047",
+      "SwanQCM.ftn90:1314",
+      "SwanQCM.ftn90:1394",
+      "SwanQCM.ftn90:2830",
+      "SwanQCM.ftn90:3012",
+      "SwanQCM.ftn90:3149",
+      "SwanQCM.ftn90:3162",
+      "swancom1.ftn:3941",
+      "swancom1.ftn:3970",
+      "swancom1.ftn:4009",
+      "swancom1.ftn:4022",
+      "swancom1.ftn:7293",
+      "swancom2.ftn:3526",
+      "swancom4.ftn:5861",
+      "swanmain.ftn:489",
+      "swanmain.ftn:510",
+      "swanmain.ftn:563",
+      "swanmain.ftn:759",
+      "swanmain.ftn:990",
+      "swanmain.ftn:998",
+      "swanmain.ftn:3975",
+      "swanmain.ftn:4016",
+      "swanmain.ftn:4123",
+      "swanmain.ftn:4278",
+      "swanmain.ftn:4325",
+      "swanmain.ftn:4744",
+      "swanmain.ftn:6376",
+      "swanmain.ftn:6818",
+      "swanmain.ftn:7234",
+      "swanmain.ftn:7243",
+      "swanmain.ftn:7300",
+      "swanmain.ftn:7314",
+      "swanmain.ftn:7342",
+      "swanmain.ftn:7412",
+      "swanmain.ftn:7487",
+      "swanmain.ftn:7501",
+      "swanmain.ftn:7528",
+      "swanmain.ftn:7555",
+      "swanmain.ftn:7582",
+      "swanmain.ftn:7609",
+      "swanmain.ftn:7636",
+      "swanmain.ftn:7663",
+      "swanmain.ftn:7690",
+      "swanmain.ftn:7717",
+      "swanout1.ftn:368",
+      "swanout1.ftn:410",
+      "swanout1.ftn:1649",
+      "swanout1.ftn:1672",
+      "swanout1.ftn:1690",
+      "swanout1.ftn:1722",
+      "swanout1.ftn:1743",
+      "swanout1.ftn:1759",
+      "swanout1.ftn:1779",
+      "swanout1.ftn:1801",
+      "swanout1.ftn:1828",
+      "swanout1.ftn:1855",
+      "swanout1.ftn:1882",
+      "swanout1.ftn:1909",
+      "swanout1.ftn:1936",
+      "swanout1.ftn:1963",
+      "swanout1.ftn:1993",
+      "swanout1.ftn:2020",
+      "swanout1.ftn:2048",
+      "swanout1.ftn:2071",
+      "swanout1.ftn:2098",
+      "swanout1.ftn:2125",
+      "swanout1.ftn:2152",
+      "swanout1.ftn:2179",
+      "swanout1.ftn:2206",
+      "swanout1.ftn:2233",
+      "swanout1.ftn:2260",
+      "swanout1.ftn:2287",
+      "swanout1.ftn:2314",
+      "swanout1.ftn:2341",
+      "swanout1.ftn:2368",
+      "swanout1.ftn:2395",
+      "swanout1.ftn:2416",
+      "swanout1.ftn:2436",
+      "swanout1.ftn:2452",
+      "swanout1.ftn:2475",
+      "swanout1.ftn:2509",
+      "swanout1.ftn:2524",
+      "swanout1.ftn:2539",
+      "swanout1.ftn:2561",
+      "swanout1.ftn:2582",
+      "swanout1.ftn:2603",
+      "swanout1.ftn:2624",
+      "swanout1.ftn:2645",
+      "swanout1.ftn:2662",
+      "swanout1.ftn:2678",
+      "swanout1.ftn:2693",
+      "swanout1.ftn:2713",
+      "swanout1.ftn:2734",
+      "swanout1.ftn:2763",
+      "swanout1.ftn:2799",
+      "swanout1.ftn:2833",
+      "swanout1.ftn:2871",
+      "swanout1.ftn:3428",
+      "swanout1.ftn:3440",
+      "swanout2.ftn:929",
+      "swanout2.ftn:2025",
+      "swanout2.ftn:2062",
+      "swanout2.ftn:2254",
+      "swanparll.ftn:4175",
+      "swanparll.ftn:4208",
+      "swanparll.ftn:4550",
+      "swanparll.ftn:4873",
+      "swanparll.ftn:4880",
+      "swanparll.ftn:4889",
+      "swanparll.ftn:4972",
+      "swanparll.ftn:5357",
+      "swanparll.ftn:5397",
+      "swanpre1.ftn:602",
+      "swanpre1.ftn:797",
+      "swanpre1.ftn:1331",
+      "swanpre1.ftn:1469",
+      "swanpre1.ftn:1522",
+      "swanpre1.ftn:1683",
+      "swanpre1.ftn:1804",
+      "swanpre1.ftn:1806",
+      "swanpre1.ftn:1807",
+      "swanpre1.ftn:1808",
+      "swanpre1.ftn:2093",
+      "swanpre1.ftn:3453",
+      "swanpre1.ftn:3908",
+      "swanpre1.ftn:6316",
+      "swanpre1.ftn:6356",
+      "swanpre1.ftn:6365",
+      "swanpre1.ftn:6409",
+      "swanpre1.ftn:6427",
+      "swanpre1.ftn:6497",
+      "swanpre1.ftn:6641",
+      "swanpre1.ftn:6903",
+      "swanpre1.ftn:6934",
+      "swanpre1.ftn:6965",
+      "swanpre1.ftn:7013",
+      "swanpre2.ftn:378",
+      "swanpre2.ftn:919",
+      "swanpre2.ftn:2703",
+      "swanpre2.ftn:2855",
+      "swanpre2.ftn:2872",
+      "swanpre2.ftn:2904",
+      "swanpre2.ftn:2921",
+      "swanpre2.ftn:2952",
+      "swanpre2.ftn:3032",
+      "swanpre2.ftn:3081",
+      "swanpre2.ftn:3126",
+      "swanpre2.ftn:3154",
+      "swanpre2.ftn:3159",
+      "swanpre2.ftn:3332",
+      "swanpre2.ftn:3369",
+      "swanpre2.ftn:3690",
+      "swanpre2.ftn:3693",
+      "swanpre2.ftn:3821",
+      "swanpre2.ftn:3837",
+      "swanpre2.ftn:5659",
+      "swanpre2.ftn:6156",
+      "swanpre2.ftn:6181",
+      "swanpre2.ftn:6214",
+      "swanpre2.ftn:6217",
+      "swanpre2.ftn:6255",
+      "swanpre2.ftn:6317",
+      "swanpre2.ftn:6437",
+      "swanpre2.ftn:6559",
+      "swanser.ftn:1081",
+      "swanser.ftn:3197",
+      "swanser.ftn:3260",
+      "swn_outnc.ftn90:339",
+      "swn_outnc.ftn90:407",
+      "swn_outnc.ftn90:631",
+      "swn_outnc.ftn90:1143",
+      "swn_outnc.ftn90:1261",
+      "swn_outnc.ftn90:1317"
+     ],
+     "value": "5"
+    }
+   ],
+   "var": "OPTG"
+  },
+  {
+   "aliases": [],
+   "gate": "row",
+   "group": "grid",
+   "kind": "logical",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "grid.oned",
+   "values": [
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWOMPU",
+      "swancom4.ftn:SWBIPM",
+      "swanmain.ftn:SWINCO",
+      "swanmain.ftn:SWINIT",
+      "swanpre1.ftn:SWREAD",
+      "swanpre2.ftn:SWBOUN"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1431",
+      "swanpre1.ftn:765"
+     ],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "swancom1.ftn:3120",
+      "swancom1.ftn:3300",
+      "swancom1.ftn:7742",
+      "swancom1.ftn:7744",
+      "swancom4.ftn:5827",
+      "swanmain.ftn:9364",
+      "swanpre1.ftn:2089",
+      "swanpre2.ftn:3173"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "1-D mode",
+     "routines": [
+      "swancom1.ftn:SETUPP",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWPRSET",
+      "swancom5.ftn:SWGEOM",
+      "swanmain.ftn:(file scope)",
+      "swanmain.ftn:SPRCON",
+      "swanmain.ftn:SWINCO",
+      "swanmain.ftn:SWPREP",
+      "swanout1.ftn:SWIPOL",
+      "swanout1.ftn:SWOEXC",
+      "swanout1.ftn:SWOEXF",
+      "swanout1.ftn:SWOINA",
+      "swanpre1.ftn:CGBOUN",
+      "swanpre1.ftn:CGINIT",
+      "swanpre1.ftn:SINPGR",
+      "swanpre1.ftn:SWREAD",
+      "swanpre2.ftn:SWBOUN",
+      "swanpre2.ftn:SWREOQ",
+      "swanpre2.ftn:SWREPS",
+      "swanser.ftn:CVMESH"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:759"
+     ],
+     "slice": "-",
+     "sprint": "SP-H",
+     "test": [
+      "swancom1.ftn:1823",
+      "swancom1.ftn:3937",
+      "swancom1.ftn:10259",
+      "swancom1.ftn:10274",
+      "swancom5.ftn:150",
+      "swancom5.ftn:172",
+      "swanmain.ftn:604",
+      "swanmain.ftn:4372",
+      "swanmain.ftn:4696",
+      "swanmain.ftn:4805",
+      "swanmain.ftn:9349",
+      "swanout1.ftn:1412",
+      "swanout1.ftn:3129",
+      "swanout1.ftn:5055",
+      "swanout1.ftn:5480",
+      "swanpre1.ftn:974",
+      "swanpre1.ftn:1473",
+      "swanpre1.ftn:1666",
+      "swanpre1.ftn:1690",
+      "swanpre1.ftn:1709",
+      "swanpre1.ftn:2137",
+      "swanpre1.ftn:3903",
+      "swanpre1.ftn:3925",
+      "swanpre1.ftn:3937",
+      "swanpre1.ftn:3979",
+      "swanpre1.ftn:4053",
+      "swanpre1.ftn:5021",
+      "swanpre1.ftn:5583",
+      "swanpre2.ftn:325",
+      "swanpre2.ftn:374",
+      "swanpre2.ftn:611",
+      "swanpre2.ftn:696",
+      "swanpre2.ftn:796",
+      "swanpre2.ftn:1173",
+      "swanpre2.ftn:1997",
+      "swanpre2.ftn:3372",
+      "swanser.ftn:1509"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "ONED"
+  },
+  {
+   "aliases": [],
+   "gate": "row",
+   "group": "grid",
+   "kind": "int",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "grid.repeating_x",
+   "values": [
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "swancom1.ftn:SWCOMP",
+      "swanmain.ftn:SWINIT",
+      "swanout1.ftn:SWIPOL",
+      "swanout1.ftn:SWOEXA",
+      "swanout1.ftn:SWOEXF",
+      "swanout1.ftn:SWOINA",
+      "swanout2.ftn:SWCMSP"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1448"
+     ],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "swancom1.ftn:1746",
+      "swancom1.ftn:1765",
+      "swancom1.ftn:1784",
+      "swancom1.ftn:1803",
+      "swanout1.ftn:3121",
+      "swanout1.ftn:3429",
+      "swanout1.ftn:5038",
+      "swanout1.ftn:5429",
+      "swanout1.ftn:5444",
+      "swanout1.ftn:5450",
+      "swanout2.ftn:2257"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "repeating (circular) x direction",
+     "routines": [
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:855"
+     ],
+     "slice": "-",
+     "sprint": "SP-H",
+     "test": [
+      "swanpre1.ftn:1700"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "KREPTX"
+  },
+  {
+   "aliases": [],
+   "gate": "row",
+   "group": "grid",
+   "kind": "int",
+   "predicates": [
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "grid.spherical",
+   "values": [
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "SwanTranspX.ftn90:SWANTRANSPX",
+      "swancom5.ftn:SANDL",
+      "swancom5.ftn:SORDUP",
+      "swancom5.ftn:STRSXY",
+      "swanmain.ftn:SWINCO",
+      "swanmain.ftn:SWINIT",
+      "swanout2.ftn:SRAWPT",
+      "swanout2.ftn:SWBLOK",
+      "swanout2.ftn:SWSPEC",
+      "swanparll.ftn:SWCOLBLK",
+      "swanpre1.ftn:BACKUP",
+      "swanpre1.ftn:SINPGR",
+      "swanpre1.ftn:SWREAD",
+      "swanpre2.ftn:BCFILE",
+      "swanpre2.ftn:BCWAMN",
+      "swanpre2.ftn:BCWW3N",
+      "swanpre2.ftn:RETSTP",
+      "swanpre2.ftn:SWBCPT",
+      "swn_outnc.ftn90:SWN_OUTNC_OPENBLOCKFILE",
+      "swn_outnc.ftn90:SWN_OUTNC_OPENSPECFILE"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1447",
+      "swanpre1.ftn:824",
+      "swanpre1.ftn:3105"
+     ],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "SwanTranspX.ftn90:109",
+      "swancom5.ftn:2151",
+      "swancom5.ftn:2469",
+      "swancom5.ftn:2500",
+      "swancom5.ftn:2942",
+      "swanmain.ftn:9333",
+      "swanout2.ftn:203",
+      "swanout2.ftn:1128",
+      "swanout2.ftn:1140",
+      "swanout2.ftn:1496",
+      "swanout2.ftn:1919",
+      "swanparll.ftn:5288",
+      "swanpre1.ftn:1657",
+      "swanpre1.ftn:2087",
+      "swanpre1.ftn:3959",
+      "swanpre1.ftn:6958",
+      "swanpre2.ftn:4128",
+      "swanpre2.ftn:4747",
+      "swanpre2.ftn:4771",
+      "swanpre2.ftn:5358",
+      "swanpre2.ftn:5640",
+      "swanpre2.ftn:5667",
+      "swanpre2.ftn:5748",
+      "swanpre2.ftn:6310",
+      "swanpre2.ftn:6430",
+      "swanpre2.ftn:6552",
+      "swn_outnc.ftn90:1188",
+      "swn_outnc.ftn90:1227",
+      "swn_outnc.ftn90:1502",
+      "swn_outnc.ftn90:1554"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "swanpre1.ftn:SWREAD",
+      "swanpre2.ftn:BCFILE"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:826"
+     ],
+     "slice": "m1b-m1pos-integrate",
+     "sprint": "-",
+     "test": [
+      "swanpre2.ftn:4125"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "KSPHER"
+  },
+  {
+   "aliases": [],
+   "gate": "row",
+   "group": "mode",
+   "kind": "int",
+   "predicates": [
+    "src/point/coastal_case.cpp",
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "mode.nstatc",
+   "values": [
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "SwanVTKPDataSets.ftn90:SWANVTKPDATASETS",
+      "swancom1.ftn:SOLPRE",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWOMPU",
+      "swancom2.ftn:SBOT",
+      "swancom3.ftn:SWIND4",
+      "swancom5.ftn:SPROSD",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD",
+      "swn_outnc.ftn90:SWN_OUTNC_OPENBLOCKFILE",
+      "swn_outnc.ftn90:SWN_OUTNC_OPENSPECFILE"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanpre1.ftn:892"
+     ],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "SwanCompUnstruc.ftn90:665",
+      "SwanCompUnstruc.ftn90:1011",
+      "SwanCompUnstruc.ftn90:1416",
+      "SwanCompUnstruc.ftn90:1441",
+      "SwanCompUnstruc.ftn90:1448",
+      "SwanCompUnstruc.ftn90:1505",
+      "SwanCompUnstruc.ftn90:1508",
+      "SwanCompUnstruc.ftn90:1522",
+      "SwanCompUnstruc.ftn90:1526",
+      "SwanCompUnstruc.ftn90:1530",
+      "SwanCompUnstruc.ftn90:1535",
+      "SwanVTKPDataSets.ftn90:251",
+      "swancom1.ftn:1453",
+      "swancom1.ftn:2199",
+      "swancom1.ftn:2203",
+      "swancom1.ftn:2208",
+      "swancom1.ftn:2214",
+      "swancom1.ftn:3460",
+      "swancom1.ftn:6183",
+      "swancom2.ftn:435",
+      "swancom3.ftn:2365",
+      "swancom3.ftn:2373",
+      "swancom5.ftn:1543",
+      "swanmain.ftn:4378",
+      "swanmain.ftn:6831",
+      "swanpre1.ftn:936",
+      "swn_outnc.ftn90:1110",
+      "swn_outnc.ftn90:1278",
+      "swn_outnc.ftn90:1478",
+      "swn_outnc.ftn90:1581"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "SwanTranspX.ftn90:SWANTRANSPX",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWOMPU",
+      "swancom2.ftn:SBOT",
+      "swancom3.ftn:SWIND4",
+      "swancom5.ftn:SORDUP",
+      "swancom5.ftn:STRSXY",
+      "swanmain.ftn:(file scope)",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SNEXTI",
+      "swanparll.ftn:SWCOLOUT",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:743",
+      "swanpre1.ftn:909"
+     ],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "SwanCompUnstruc.ftn90:816",
+      "SwanTranspX.ftn90:141",
+      "swancom1.ftn:1831",
+      "swancom1.ftn:3792",
+      "swancom2.ftn:426",
+      "swancom3.ftn:2356",
+      "swancom5.ftn:2177",
+      "swancom5.ftn:2208",
+      "swancom5.ftn:2420",
+      "swanmain.ftn:601",
+      "swanmain.ftn:612",
+      "swanmain.ftn:916",
+      "swanmain.ftn:6618",
+      "swanmain.ftn:7160",
+      "swanparll.ftn:4047"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "host-io",
+     "note": "unset sentinel before the COMPUTE command; resolved by the front end",
+     "routines": [
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "-1",
+     "set": [
+      "swanmain.ftn:1350"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [],
+     "value": "-1"
+    }
+   ],
+   "var": "NSTATC"
+  },
+  {
+   "aliases": [],
+   "gate": "none",
+   "group": "mode",
+   "kind": "int",
+   "predicates": [
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "init.icond",
+   "values": [
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "host-io",
+     "note": "initial spectrum built / hotfile read by the Fortran front end before the solve",
+     "routines": [
+      "swanmain.ftn:(file scope)",
+      "swanmain.ftn:SWINIT",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:625",
+      "swanmain.ftn:1426"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "swanpre1.ftn:3066",
+      "swanpre1.ftn:3280"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "host-io",
+     "note": "initial spectrum built / hotfile read by the Fortran front end before the solve",
+     "routines": [
+      "swanmain.ftn:(file scope)",
+      "swanpre1.ftn:INITVA",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:746",
+      "swanpre1.ftn:3066",
+      "swanpre1.ftn:3280",
+      "swanpre1.ftn:6756"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "swanmain.ftn:614"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "host-io",
+     "note": "initial spectrum built / hotfile read by the Fortran front end before the solve",
+     "routines": [
+      "swanpre1.ftn:INITVA"
+     ],
+     "row_value": "2",
+     "set": [
+      "swanpre1.ftn:6326"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [],
+     "value": "2"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "host-io",
+     "note": "initial spectrum built / hotfile read by the Fortran front end before the solve",
+     "routines": [
+      "swanpre1.ftn:INITVA"
+     ],
+     "row_value": "3",
+     "set": [
+      "swanpre1.ftn:6402"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [],
+     "value": "3"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-1-gap",
+     "note": "HOTSTART: swancom1.ftn:1453,3460 disable PRECOR + SPREDT inside the solver; hosted stationary solves refuse it (src/point/tcase.cpp:425), only the FullPhysEngine inverse warm-start implements it",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWOMPU",
+      "swancom3.ftn:SWIND4",
+      "swanmain.ftn:(file scope)",
+      "swanpre1.ftn:INITVA"
+     ],
+     "row_value": "4",
+     "set": [
+      "swanmain.ftn:775",
+      "swanpre1.ftn:6413"
+     ],
+     "slice": "-",
+     "sprint": "SP-B",
+     "test": [
+      "SwanCompUnstruc.ftn90:665",
+      "SwanCompUnstruc.ftn90:1011",
+      "swancom1.ftn:1453",
+      "swancom1.ftn:3460",
+      "swancom3.ftn:2365",
+      "swancom3.ftn:2373"
+     ],
+     "value": "4"
+    }
+   ],
+   "var": "ICOND"
+  },
+  {
+   "aliases": [],
+   "gate": "none",
+   "group": "mode",
+   "kind": "logical",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "depth.dyndep",
+   "values": [
+    {
+     "alias": [],
+     "basis": "slice",
+     "class": "gpu-validated",
+     "note": "depth constant in time (tcase.cpp)",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "SwanPropvelS.ftn90:SWANPROPVELS",
+      "swancom5.ftn:SPROSD",
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1407"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "SwanCompUnstruc.ftn90:1236",
+      "SwanPropvelS.ftn90:154",
+      "swancom5.ftn:1543"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-1-gap",
+     "note": "time-dependent depth / water level",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "SwanPropvelS.ftn90:SWANPROPVELS",
+      "SwanTranspAc.ftn90:SWANTRANSPAC",
+      "swancom1.ftn:ACTION",
+      "swancom1.ftn:SOLPRE",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWOMPU",
+      "swancom1.ftn:SWPRSET",
+      "swancom5.ftn:SPROSD",
+      "swanmain.ftn:SWPREP",
+      "swanpre2.ftn:SWREPS"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanmain.ftn:4014"
+     ],
+     "slice": "-",
+     "sprint": "SP-B",
+     "test": [
+      "SwanCompUnstruc.ftn90:590",
+      "SwanCompUnstruc.ftn90:1457",
+      "SwanPropvelS.ftn90:175",
+      "SwanPropvelS.ftn90:179",
+      "SwanTranspAc.ftn90:154",
+      "swancom1.ftn:967",
+      "swancom1.ftn:2310",
+      "swancom1.ftn:3681",
+      "swancom1.ftn:4027",
+      "swancom1.ftn:5439",
+      "swancom1.ftn:6241",
+      "swancom5.ftn:1737",
+      "swanpre2.ftn:713"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "DYNDEP"
+  },
+  {
+   "aliases": [
+    "PROPSN",
+    "PROPSS"
+   ],
+   "gate": "row",
+   "group": "propagation",
+   "kind": "int",
+   "predicates": [
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "propagation.scheme",
+   "values": [
+    {
+     "alias": [
+      "swanmain.ftn:4358",
+      "swanmain.ftn:4359",
+      "swanpre1.ftn:794",
+      "swanpre1.ftn:795"
+     ],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "swancom1.ftn:SWOMPU",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "PROPSC=1",
+     "set": [
+      "swanmain.ftn:1443"
+     ],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "swancom1.ftn:3053",
+      "swanmain.ftn:6820"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [
+      "swanmain.ftn:1441"
+     ],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWPRSET",
+      "swanmain.ftn:ERRCHK"
+     ],
+     "row_value": "PROPSC=2",
+     "set": [],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "swancom1.ftn:999",
+      "swancom1.ftn:4014",
+      "swanmain.ftn:6822",
+      "swanmain.ftn:6828"
+     ],
+     "value": "2"
+    },
+    {
+     "alias": [
+      "swanmain.ftn:1442"
+     ],
+     "basis": "policy",
+     "class": "release-1-gap",
+     "note": "S&L third-order scheme (nonstationary default)",
+     "routines": [
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWOMPU",
+      "swancom1.ftn:SWPRSET",
+      "swanmain.ftn:(file scope)",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SNEXTI",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "PROPSC=3",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-B",
+     "test": [
+      "swancom1.ftn:996",
+      "swancom1.ftn:3063",
+      "swancom1.ftn:4011",
+      "swanmain.ftn:568",
+      "swanmain.ftn:6824",
+      "swanmain.ftn:6831",
+      "swanmain.ftn:6836",
+      "swanmain.ftn:7162",
+      "swanpre1.ftn:797"
+     ],
+     "value": "3"
+    }
+   ],
+   "var": "PROPSC"
+  },
+  {
+   "aliases": [],
+   "gate": "none",
+   "group": "propagation",
+   "kind": "int",
+   "predicates": [
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "propagation.irefr",
+   "values": [
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "refraction off (OFF REF): refused by every GPU slice, src/point/tcase.cpp:434 requires IREFR = 1",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "SwanGradDepthorK.ftn90:SWANGRADDEPTHORK",
+      "SwanGradVel.ftn90:SWANGRADVEL",
+      "SwanPropvelS.ftn90:SWANPROPVELS",
+      "SwanTranspAc.ftn90:SWANTRANSPAC",
+      "swancom1.ftn:ACTION",
+      "swancom1.ftn:SWOMPU",
+      "swancom5.ftn:SPROSD",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:4089",
+      "swanmain.ftn:6728",
+      "swanpre1.ftn:1995",
+      "swanpre1.ftn:3653"
+     ],
+     "slice": "-",
+     "sprint": "SP-H",
+     "test": [
+      "SwanCompUnstruc.ftn90:1211",
+      "SwanGradDepthorK.ftn90:121",
+      "SwanGradDepthorK.ftn90:130",
+      "SwanGradDepthorK.ftn90:238",
+      "SwanGradVel.ftn90:118",
+      "SwanPropvelS.ftn90:154",
+      "SwanPropvelS.ftn90:242",
+      "SwanTranspAc.ftn90:141",
+      "swancom1.ftn:3397",
+      "swancom1.ftn:3656",
+      "swancom1.ftn:5472",
+      "swancom5.ftn:1657",
+      "swanmain.ftn:4027"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "slice",
+     "class": "gpu-validated",
+     "note": "refraction on",
+     "routines": [
+      "swanmain.ftn:SWINIT",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanmain.ftn:1366",
+      "swanpre1.ftn:1993"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [],
+     "value": "1"
+    }
+   ],
+   "var": "IREFR"
+  },
+  {
+   "aliases": [],
+   "gate": "none",
+   "group": "propagation",
+   "kind": "int",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "propagation.itfre",
+   "values": [
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "no frequency shift (OFF FSH): refused by every GPU slice, src/point/tcase.cpp:434 requires ITFRE = 1",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "SwanGradDepthorK.ftn90:SWANGRADDEPTHORK",
+      "SwanGradVel.ftn90:SWANGRADVEL",
+      "SwanPropvelS.ftn90:SWANPROPVELS",
+      "SwanTranspAc.ftn90:SWANTRANSPAC",
+      "swancom1.ftn:ACTION",
+      "swancom1.ftn:SWOMPU",
+      "swancom5.ftn:SPROSD",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:4092",
+      "swanmain.ftn:6745",
+      "swanpre1.ftn:3655"
+     ],
+     "slice": "-",
+     "sprint": "SP-H",
+     "test": [
+      "SwanCompUnstruc.ftn90:1211",
+      "SwanGradDepthorK.ftn90:121",
+      "SwanGradDepthorK.ftn90:130",
+      "SwanGradVel.ftn90:118",
+      "SwanPropvelS.ftn90:154",
+      "SwanPropvelS.ftn90:175",
+      "SwanTranspAc.ftn90:154",
+      "swancom1.ftn:3656",
+      "swancom1.ftn:5439",
+      "swancom5.ftn:1649"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-1-gap",
+     "note": "SWAN default; admitted as a no-op under DYNDEP=0, ICUR=0; active frequency shift (DYNDEP / currents) pending SP-B / SP-D",
+     "routines": [
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanmain.ftn:1367"
+     ],
+     "slice": "-",
+     "sprint": "SP-B",
+     "test": [],
+     "value": "1"
+    }
+   ],
+   "var": "ITFRE"
+  },
+  {
+   "aliases": [],
+   "gate": "row-if-nonzero",
+   "group": "propagation",
+   "kind": "int",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "diffraction.idiffr",
+   "values": [
+    {
+     "alias": [],
+     "basis": "gate-off",
+     "class": "gpu-validated",
+     "note": "no diffraction",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "SwanPropvelS.ftn90:SWANPROPVELS",
+      "SwanPropvelX.ftn90:SWANPROPVELX",
+      "swancom5.ftn:SPROSD",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWINIT",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1757",
+      "swanmain.ftn:6662",
+      "swanmain.ftn:6721",
+      "swanpre1.ftn:3097"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "SwanCompUnstruc.ftn90:781",
+      "SwanPropvelS.ftn90:198",
+      "SwanPropvelS.ftn90:270",
+      "SwanPropvelX.ftn90:94",
+      "swancom5.ftn:1614"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "phase-decoupled diffraction",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom5.ftn:SPROSD",
+      "swancom5.ftn:SPROXY",
+      "swanmain.ftn:SWPREP",
+      "swanout1.ftn:SWOEXD"
+     ],
+     "row_value": "1",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-H",
+     "test": [
+      "swancom1.ftn:4388",
+      "swancom5.ftn:1079",
+      "swancom5.ftn:1607",
+      "swancom5.ftn:1625",
+      "swanmain.ftn:4354",
+      "swanout1.ftn:2731"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "IDIFFR"
+  },
+  {
+   "aliases": [],
+   "gate": "row-if-nonzero",
+   "group": "propagation",
+   "kind": "int",
+   "predicates": [
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "current.icur",
+   "values": [
+    {
+     "alias": [],
+     "basis": "gate-off",
+     "class": "gpu-validated",
+     "note": "no currents",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "SwanGradDepthorK.ftn90:SWANGRADDEPTHORK",
+      "SwanPropvelS.ftn90:SWANPROPVELS",
+      "SwanPropvelX.ftn90:SWANPROPVELX",
+      "SwanSweepSel.ftn90:SWANSWEEPSEL",
+      "SwanTranspAc.ftn90:SWANTRANSPAC",
+      "swancom1.ftn:SOURCE",
+      "swancom3.ftn:WINDP1",
+      "swancom5.ftn:SPROSD",
+      "swancom5.ftn:SWPSEL",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWINIT",
+      "swanout1.ftn:SWOEXA",
+      "swanout2.ftn:SWCMSP"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1357"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "SwanCompUnstruc.ftn90:878",
+      "SwanCompUnstruc.ftn90:1236",
+      "SwanCompUnstruc.ftn90:1457",
+      "SwanGradDepthorK.ftn90:121",
+      "SwanGradDepthorK.ftn90:130",
+      "SwanPropvelS.ftn90:154",
+      "SwanPropvelS.ftn90:175",
+      "SwanPropvelS.ftn90:183",
+      "SwanPropvelS.ftn90:210",
+      "SwanPropvelS.ftn90:271",
+      "SwanPropvelX.ftn90:105",
+      "SwanSweepSel.ftn90:156",
+      "SwanTranspAc.ftn90:154",
+      "swancom1.ftn:7554",
+      "swancom3.ftn:800",
+      "swancom5.ftn:839",
+      "swancom5.ftn:1602",
+      "swanmain.ftn:6712",
+      "swanmain.ftn:6849",
+      "swanout1.ftn:4134",
+      "swanout1.ftn:4207",
+      "swanout2.ftn:2279"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "ambient currents",
+     "routines": [
+      "SwanQCM.ftn90:QCSOURCE",
+      "swancom1.ftn:ACTION",
+      "swancom1.ftn:SOLPRE",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWOMPU",
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SBOT",
+      "swancom2.ftn:SWCAP",
+      "swancom5.ftn:SPROSD",
+      "swancom5.ftn:SPROXY",
+      "swancom5.ftn:SWPSEL",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWRBC",
+      "swanout1.ftn:SWOEXA",
+      "swanout1.ftn:SWOEXD",
+      "swanpre1.ftn:SREDEP"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:4317"
+     ],
+     "slice": "-",
+     "sprint": "SP-D",
+     "test": [
+      "SwanQCM.ftn90:1389",
+      "swancom1.ftn:2310",
+      "swancom1.ftn:3681",
+      "swancom1.ftn:4027",
+      "swancom1.ftn:5439",
+      "swancom1.ftn:6204",
+      "swancom1.ftn:6241",
+      "swancom2.ftn:526",
+      "swancom2.ftn:2596",
+      "swancom5.ftn:708",
+      "swancom5.ftn:752",
+      "swancom5.ftn:1090",
+      "swancom5.ftn:1445",
+      "swancom5.ftn:1491",
+      "swancom5.ftn:1531",
+      "swanmain.ftn:5052",
+      "swanmain.ftn:5176",
+      "swanmain.ftn:5204",
+      "swanmain.ftn:5362",
+      "swanmain.ftn:6751",
+      "swanmain.ftn:6795",
+      "swanout1.ftn:1689",
+      "swanout1.ftn:4159",
+      "swanout1.ftn:4169",
+      "swanout1.ftn:4178",
+      "swanout1.ftn:4232",
+      "swanout1.ftn:4242",
+      "swanout1.ftn:4253"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "ICUR"
+  },
+  {
+   "aliases": [],
+   "gate": "row-if-nonzero",
+   "group": "propagation",
+   "kind": "presence",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "obstacles.numobs",
+   "values": [
+    {
+     "alias": [],
+     "basis": "gate-off",
+     "class": "gpu-validated",
+     "note": "no obstacles",
+     "routines": [
+      "swancom5.ftn:DIFPAR",
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1892"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "swancom5.ftn:5710",
+      "swancom5.ftn:5725",
+      "swancom5.ftn:5739",
+      "swancom5.ftn:5753",
+      "swancom5.ftn:5790",
+      "swancom5.ftn:5838",
+      "swancom5.ftn:5907",
+      "swancom5.ftn:5941"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "obstacles / transmission",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "SwanInterpolateAc.ftn90:SWANINTERPOLATEAC",
+      "SwanInterpolateOutput.ftn90:SWANINTERPOLATEOUTPUT",
+      "SwanPrepComp.ftn90:SWANPREPCOMP",
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWOMPU",
+      "swancom5.ftn:SPREDT",
+      "swancom5.ftn:STRSXY",
+      "swanmain.ftn:(file scope)",
+      "swanmain.ftn:SWPREP",
+      "swanser.ftn:SWOBST"
+     ],
+     "row_value": ">0",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-H",
+     "test": [
+      "SwanCompUnstruc.ftn90:1043",
+      "SwanInterpolateAc.ftn90:233",
+      "SwanInterpolateOutput.ftn90:250",
+      "SwanPrepComp.ftn90:89",
+      "swancom1.ftn:3157",
+      "swancom1.ftn:3499",
+      "swancom1.ftn:7843",
+      "swancom5.ftn:2133",
+      "swancom5.ftn:4555",
+      "swancom5.ftn:4587",
+      "swanmain.ftn:488",
+      "swanmain.ftn:4123",
+      "swanmain.ftn:4175",
+      "swanmain.ftn:4197",
+      "swanmain.ftn:4416",
+      "swanser.ftn:2485"
+     ],
+     "value": ">0"
+    }
+   ],
+   "var": "NUMOBS"
+  },
+  {
+   "aliases": [],
+   "gate": "none",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "generation.igen",
+   "values": [
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "GEN1",
+     "routines": [
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:2814",
+      "swanpre1.ftn:3226"
+     ],
+     "slice": "-",
+     "sprint": "SP-C",
+     "test": [],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "GEN2",
+     "routines": [
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "2",
+     "set": [
+      "swanpre1.ftn:2849",
+      "swanpre1.ftn:3245"
+     ],
+     "slice": "-",
+     "sprint": "SP-C",
+     "test": [],
+     "value": "2"
+    },
+    {
+     "alias": [],
+     "basis": "slice",
+     "class": "gpu-validated",
+     "note": "GEN3 (m1pos_case.cpp)",
+     "routines": [
+      "swancom3.ftn:WNDPAR",
+      "swanmain.ftn:SWINIT",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "3",
+     "set": [
+      "swanmain.ftn:1372",
+      "swanpre1.ftn:2910",
+      "swanpre1.ftn:3263"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "swancom3.ftn:429"
+     ],
+     "value": "3"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "GEN4 (QC scattering)",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "SwanQCM.ftn90:FILQCM",
+      "SwanQCM.ftn90:QCSOURCE",
+      "SwanQCM.ftn90:SWQCINIT",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWOMPU",
+      "swancom2.ftn:SSURF",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "4",
+     "set": [
+      "swanpre1.ftn:3088"
+     ],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "SwanCompUnstruc.ftn90:397",
+      "SwanCompUnstruc.ftn90:554",
+      "SwanCompUnstruc.ftn90:682",
+      "SwanCompUnstruc.ftn90:1141",
+      "SwanCompUnstruc.ftn90:1177",
+      "SwanCompUnstruc.ftn90:1477",
+      "SwanQCM.ftn90:591",
+      "SwanQCM.ftn90:596",
+      "SwanQCM.ftn90:645",
+      "SwanQCM.ftn90:1310",
+      "SwanQCM.ftn90:3304",
+      "swancom1.ftn:1083",
+      "swancom1.ftn:1155",
+      "swancom1.ftn:1346",
+      "swancom1.ftn:1571",
+      "swancom1.ftn:2333",
+      "swancom1.ftn:3547",
+      "swancom1.ftn:3589",
+      "swancom2.ftn:2179",
+      "swanmain.ftn:4030",
+      "swanmain.ftn:6636",
+      "swanmain.ftn:6945"
+     ],
+     "value": "4"
+    }
+   ],
+   "var": "IGEN"
+  },
+  {
+   "aliases": [
+    "LWINDM"
+   ],
+   "gate": "row",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/coastal_case.cpp",
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "wind.iwind",
+   "values": [
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWINIT",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1368",
+      "swanmain.ftn:6641",
+      "swanpre1.ftn:3090",
+      "swanpre1.ftn:3663",
+      "swanpre1.ftn:3672"
+     ],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "swanmain.ftn:4269",
+      "swanmain.ftn:6637",
+      "swanmain.ftn:6887",
+      "swanpre1.ftn:2796"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [
+      "swanpre1.ftn:2815",
+      "swanpre1.ftn:3227"
+     ],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "GEN1 wind",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWOMPU",
+      "swancom3.ftn:WINDP1",
+      "swancom3.ftn:WNDPAR"
+     ],
+     "row_value": "1",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-C",
+     "test": [
+      "SwanCompUnstruc.ftn90:1317",
+      "swancom1.ftn:3815",
+      "swancom1.ftn:7443",
+      "swancom3.ftn:378",
+      "swancom3.ftn:911"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [
+      "swanpre1.ftn:2850",
+      "swanpre1.ftn:3246"
+     ],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "GEN2 wind",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWOMPU",
+      "swancom3.ftn:WINDP1",
+      "swancom3.ftn:WNDPAR"
+     ],
+     "row_value": "2",
+     "set": [
+      "SwanCompUnstruc.ftn90:746",
+      "swancom1.ftn:1630"
+     ],
+     "slice": "-",
+     "sprint": "SP-C",
+     "test": [
+      "SwanCompUnstruc.ftn90:1317",
+      "swancom1.ftn:3815",
+      "swancom1.ftn:7443",
+      "swancom3.ftn:384",
+      "swancom3.ftn:911"
+     ],
+     "value": "2"
+    },
+    {
+     "alias": [
+      "swanpre1.ftn:3041",
+      "swanpre1.ftn:3274"
+     ],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "GEN3 Komen (Snyder)",
+     "routines": [
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWPRSET",
+      "swanmain.ftn:ERRCHK"
+     ],
+     "row_value": "3",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-C",
+     "test": [
+      "swancom1.ftn:4330",
+      "swancom1.ftn:7452",
+      "swanmain.ftn:6683",
+      "swanmain.ftn:6856"
+     ],
+     "value": "3"
+    },
+    {
+     "alias": [
+      "swanpre1.ftn:2913",
+      "swanpre1.ftn:3266"
+     ],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "GEN3 Janssen",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWOMPU",
+      "swancom1.ftn:SWPRSET",
+      "swanmain.ftn:ERRCHK",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "4",
+     "set": [
+      "swanpre1.ftn:2796"
+     ],
+     "slice": "-",
+     "sprint": "SP-C",
+     "test": [
+      "SwanCompUnstruc.ftn90:1117",
+      "swancom1.ftn:3432",
+      "swancom1.ftn:3792",
+      "swancom1.ftn:4332",
+      "swancom1.ftn:7462",
+      "swanmain.ftn:6706",
+      "swanmain.ftn:6856",
+      "swanpre1.ftn:3068"
+     ],
+     "value": "4"
+    },
+    {
+     "alias": [
+      "swanpre1.ftn:453",
+      "swanpre1.ftn:2937",
+      "swanpre1.ftn:2941",
+      "swanpre1.ftn:3271"
+     ],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWPRSET",
+      "swanmain.ftn:ERRCHK"
+     ],
+     "row_value": "5",
+     "set": [],
+     "slice": "m1b-m1pos-integrate",
+     "sprint": "-",
+     "test": [
+      "swancom1.ftn:4334",
+      "swancom1.ftn:7473",
+      "swanmain.ftn:6683",
+      "swanmain.ftn:6690"
+     ],
+     "value": "5"
+    },
+    {
+     "alias": [
+      "swanpre1.ftn:2951",
+      "swanpre1.ftn:2991"
+     ],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "ST6 wind input",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWPRSET",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "8",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "SwanCompUnstruc.ftn90:407",
+      "SwanCompUnstruc.ftn90:680",
+      "SwanCompUnstruc.ftn90:681",
+      "swancom1.ftn:1100",
+      "swancom1.ftn:1156",
+      "swancom1.ftn:1157",
+      "swancom1.ftn:1581",
+      "swancom1.ftn:4336",
+      "swancom1.ftn:7419",
+      "swancom1.ftn:7482",
+      "swanmain.ftn:4048",
+      "swanmain.ftn:6695",
+      "swanmain.ftn:6699",
+      "swanmain.ftn:6857",
+      "swanpre1.ftn:3035",
+      "swanpre1.ftn:3049"
+     ],
+     "value": "8"
+    }
+   ],
+   "var": "IWIND"
+  },
+  {
+   "aliases": [],
+   "gate": "none",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/m1pos_case.cpp"
+   ],
+   "row": "wind.idrag",
+   "values": [
+    {
+     "alias": [],
+     "basis": "slice",
+     "class": "gpu-validated",
+     "note": "Wu drag (m1pos_case.cpp IDRAG=1)",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom3.ftn:WINDP1",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanmain.ftn:4055",
+      "swanpre1.ftn:3054"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "swancom1.ftn:4313",
+      "swancom3.ftn:929",
+      "swancom3.ftn:1014"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "alternative drag formulation",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom3.ftn:WINDP1",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "2",
+     "set": [
+      "swanmain.ftn:4053",
+      "swanpre1.ftn:3056"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4315",
+      "swancom3.ftn:937",
+      "swancom3.ftn:1025"
+     ],
+     "value": "2"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "alternative drag formulation",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom3.ftn:WINDP1",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "3",
+     "set": [
+      "swanpre1.ftn:3058"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4317",
+      "swancom3.ftn:883",
+      "swancom3.ftn:942",
+      "swancom3.ftn:1035"
+     ],
+     "value": "3"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "alternative drag formulation",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom3.ftn:WINDP1",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "4",
+     "set": [
+      "swanmain.ftn:4050",
+      "swanpre1.ftn:2954",
+      "swanpre1.ftn:3009"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4321",
+      "swancom3.ftn:1082"
+     ],
+     "value": "4"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "alternative drag formulation",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom3.ftn:WINDP1",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "5",
+     "set": [
+      "swanpre1.ftn:3011"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4323",
+      "swancom3.ftn:1099"
+     ],
+     "value": "5"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "alternative drag formulation",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom3.ftn:WINDP1",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "6",
+     "set": [
+      "swanpre1.ftn:3013"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4325",
+      "swancom3.ftn:1103"
+     ],
+     "value": "6"
+    }
+   ],
+   "var": "IDRAG"
+  },
+  {
+   "aliases": [],
+   "gate": "row",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/coastal_case.cpp",
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "whitecapping.iwcap",
+   "values": [
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SWCOMP",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "SwanCompUnstruc.ftn90:747",
+      "swancom1.ftn:1631",
+      "swanmain.ftn:6643",
+      "swanpre1.ftn:2818",
+      "swanpre1.ftn:2853",
+      "swanpre1.ftn:3092",
+      "swanpre1.ftn:3659",
+      "swanpre1.ftn:3674"
+     ],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "swanmain.ftn:4028",
+      "swanmain.ftn:6637"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "Komen",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SWCAP",
+      "swanmain.ftn:ERRCHK",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanmain.ftn:6673",
+      "swanpre1.ftn:2470",
+      "swanpre1.ftn:3044"
+     ],
+     "slice": "-",
+     "sprint": "SP-C",
+     "test": [
+      "swancom1.ftn:4254",
+      "swancom2.ftn:2479",
+      "swancom2.ftn:2611",
+      "swanmain.ftn:6683"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "Janssen",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SWCAP",
+      "swanmain.ftn:ERRCHK",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "2",
+     "set": [
+      "swanpre1.ftn:2479",
+      "swanpre1.ftn:2916"
+     ],
+     "slice": "-",
+     "sprint": "SP-C",
+     "test": [
+      "swancom1.ftn:4265",
+      "swancom2.ftn:2480",
+      "swancom2.ftn:2612",
+      "swanmain.ftn:6706"
+     ],
+     "value": "2"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "Longuet-Higgins",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SWCAP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "3",
+     "set": [
+      "swanpre1.ftn:2498"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4269",
+      "swancom2.ftn:2516",
+      "swancom2.ftn:2615"
+     ],
+     "value": "3"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "Battjes-Janssen WCAP",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SWCAP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "4",
+     "set": [
+      "swanpre1.ftn:2502"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4272",
+      "swancom2.ftn:2495",
+      "swancom2.ftn:2501",
+      "swancom2.ftn:2617",
+      "swancom2.ftn:2619",
+      "swancom2.ftn:2653"
+     ],
+     "value": "4"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "Komen + Battjes-Janssen",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SWCAP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "5",
+     "set": [
+      "swanpre1.ftn:2508"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4276",
+      "swancom2.ftn:2481",
+      "swancom2.ftn:2496",
+      "swancom2.ftn:2502",
+      "swancom2.ftn:2613",
+      "swancom2.ftn:2618",
+      "swancom2.ftn:2620",
+      "swancom2.ftn:2654"
+     ],
+     "value": "5"
+    },
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SWCAP",
+      "swancom3.ftn:SWIND5",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWINIT",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "7",
+     "set": [
+      "swanmain.ftn:1374",
+      "swanpre1.ftn:2514",
+      "swanpre1.ftn:2944"
+     ],
+     "slice": "m1b-m1pos-integrate",
+     "sprint": "-",
+     "test": [
+      "swancom1.ftn:4280",
+      "swancom2.ftn:2538",
+      "swancom2.ftn:2671",
+      "swancom3.ftn:2881",
+      "swanmain.ftn:6684",
+      "swanmain.ftn:6690",
+      "swanmain.ftn:6938"
+     ],
+     "value": "7"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "ST6 whitecapping",
+     "routines": [
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SWCAP8",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD",
+      "swanpre2.ftn:RETSTP"
+     ],
+     "row_value": "8",
+     "set": [
+      "swanpre1.ftn:2959",
+      "swanpre1.ftn:2995"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4288",
+      "swancom1.ftn:7513",
+      "swancom1.ftn:7521",
+      "swancom2.ftn:2810",
+      "swanmain.ftn:4081",
+      "swanmain.ftn:6695",
+      "swanmain.ftn:6699",
+      "swanpre1.ftn:3035",
+      "swanpre2.ftn:6333",
+      "swanpre2.ftn:6355",
+      "swanpre2.ftn:6462",
+      "swanpre2.ftn:6479",
+      "swanpre2.ftn:6591",
+      "swanpre2.ftn:6608"
+     ],
+     "value": "8"
+    }
+   ],
+   "var": "IWCAP"
+  },
+  {
+   "aliases": [],
+   "gate": "row",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/coastal_case.cpp",
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "quadruplets.iquad",
+   "values": [
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SWCOMP",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "SwanCompUnstruc.ftn90:748",
+      "swancom1.ftn:1632",
+      "swanmain.ftn:6642",
+      "swanpre1.ftn:2817",
+      "swanpre1.ftn:2852",
+      "swanpre1.ftn:3091",
+      "swanpre1.ftn:3228",
+      "swanpre1.ftn:3247",
+      "swanpre1.ftn:3661",
+      "swanpre1.ftn:3673"
+     ],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "swanmain.ftn:4028",
+      "swanmain.ftn:6637",
+      "swanmain.ftn:6859",
+      "swanmain.ftn:6916"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "DIA semi-implicit",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "mod_xnl4v5.ftn90:Q_SETCONFIG",
+      "mod_xnl4v5.ftn90:XNL_INIT",
+      "mod_xnl4v5.ftn90:XNL_MAIN",
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWCOMP",
+      "swancom2.ftn:PLTSRC",
+      "swanmain.ftn:ERRCHK"
+     ],
+     "row_value": "1",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-C",
+     "test": [
+      "SwanCompUnstruc.ftn90:600",
+      "mod_xnl4v5.ftn90:792",
+      "mod_xnl4v5.ftn90:806",
+      "mod_xnl4v5.ftn90:987",
+      "mod_xnl4v5.ftn90:5692",
+      "swancom1.ftn:1231",
+      "swancom1.ftn:1397",
+      "swancom1.ftn:7606",
+      "swancom2.ftn:3582",
+      "swancom2.ftn:3694",
+      "swanmain.ftn:6849"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "mod_xnl4v5.ftn90:Q_SETCONFIG",
+      "mod_xnl4v5.ftn90:XNL_INIT",
+      "mod_xnl4v5.ftn90:XNL_MAIN",
+      "swancom1.ftn:SOURCE",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "2",
+     "set": [
+      "swanmain.ftn:1373"
+     ],
+     "slice": "m1b-coastal-core",
+     "sprint": "-",
+     "test": [
+      "mod_xnl4v5.ftn90:792",
+      "mod_xnl4v5.ftn90:987",
+      "mod_xnl4v5.ftn90:5700",
+      "swancom1.ftn:7620",
+      "swanmain.ftn:6849"
+     ],
+     "value": "2"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "DIA fully explicit",
+     "routines": [
+      "mod_xnl4v5.ftn90:Q_SETCONFIG",
+      "swancom1.ftn:SOURCE"
+     ],
+     "row_value": "3",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-C",
+     "test": [
+      "mod_xnl4v5.ftn90:5708",
+      "swancom1.ftn:7632"
+     ],
+     "value": "3"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "multi-DIA / XNL exact quadruplets",
+     "routines": [
+      "swancom1.ftn:SOURCE"
+     ],
+     "row_value": "4",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:7668"
+     ],
+     "value": "4"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "multi-DIA / XNL exact quadruplets",
+     "routines": [
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWPRSET",
+      "swanmain.ftn:ERRCHK"
+     ],
+     "row_value": "8",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4045",
+      "swancom1.ftn:7697",
+      "swanmain.ftn:6924"
+     ],
+     "value": "8"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "multi-DIA / XNL exact quadruplets",
+     "routines": [
+      "swancom1.ftn:SOURCE",
+      "swanmain.ftn:ERRCHK"
+     ],
+     "row_value": "51",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:7732",
+      "swanmain.ftn:6938"
+     ],
+     "value": "51"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "multi-DIA / XNL exact quadruplets",
+     "routines": [
+      "swancom1.ftn:SOURCE",
+      "swanmain.ftn:ERRCHK"
+     ],
+     "row_value": "52",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:7732",
+      "swanmain.ftn:6938"
+     ],
+     "value": "52"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "multi-DIA / XNL exact quadruplets",
+     "routines": [
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWCOMP",
+      "swanmain.ftn:ERRCHK"
+     ],
+     "row_value": "53",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:1466",
+      "swancom1.ftn:7732",
+      "swanmain.ftn:6939"
+     ],
+     "value": "53"
+    }
+   ],
+   "var": "IQUAD"
+  },
+  {
+   "aliases": [],
+   "gate": "row",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/coastal_case.cpp",
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "triads.itriad",
+   "values": [
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "swanmain.ftn:SWINIT",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1377",
+      "swanpre1.ftn:3676"
+     ],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "swanmain.ftn:4513"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWOMPU",
+      "swancom1.ftn:SWPRSET",
+      "swancom4.ftn:FAC3WW",
+      "swancom4.ftn:SWLTA",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:3353"
+     ],
+     "slice": "m1b-m1pos-integrate",
+     "sprint": "-",
+     "test": [
+      "SwanCompUnstruc.ftn90:632",
+      "SwanCompUnstruc.ftn90:1121",
+      "swancom1.ftn:1266",
+      "swancom1.ftn:1414",
+      "swancom1.ftn:3438",
+      "swancom1.ftn:4065",
+      "swancom1.ftn:4078",
+      "swancom1.ftn:4091",
+      "swancom1.ftn:4101",
+      "swancom4.ftn:3306",
+      "swancom4.ftn:3956",
+      "swanmain.ftn:4460",
+      "swanpre1.ftn:3405"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "SPB triads",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWOMPU",
+      "swancom1.ftn:SWPRSET",
+      "swancom4.ftn:FAC3WW",
+      "swancom4.ftn:SWFTIM",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "2",
+     "set": [
+      "swanpre1.ftn:3378"
+     ],
+     "slice": "-",
+     "sprint": "SP-C",
+     "test": [
+      "SwanCompUnstruc.ftn90:635",
+      "SwanCompUnstruc.ftn90:1124",
+      "swancom1.ftn:1269",
+      "swancom1.ftn:1416",
+      "swancom1.ftn:3441",
+      "swancom1.ftn:4103",
+      "swancom1.ftn:4131",
+      "swancom1.ftn:7562",
+      "swancom4.ftn:3430",
+      "swancom4.ftn:3517",
+      "swancom4.ftn:3592",
+      "swancom4.ftn:5112",
+      "swanmain.ftn:4466",
+      "swanmain.ftn:6783",
+      "swanpre1.ftn:3409"
+     ],
+     "value": "2"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "FTIM triads",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWOMPU",
+      "swancom1.ftn:SWPRSET",
+      "swancom4.ftn:FAC3WW",
+      "swancom4.ftn:SWFTIM",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "3",
+     "set": [
+      "swanpre1.ftn:3392"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "SwanCompUnstruc.ftn90:635",
+      "SwanCompUnstruc.ftn90:1124",
+      "swancom1.ftn:1269",
+      "swancom1.ftn:1416",
+      "swancom1.ftn:3441",
+      "swancom1.ftn:4067",
+      "swancom1.ftn:4080",
+      "swancom1.ftn:4105",
+      "swancom1.ftn:7562",
+      "swancom4.ftn:3430",
+      "swancom4.ftn:3522",
+      "swancom4.ftn:3597",
+      "swancom4.ftn:5114",
+      "swanmain.ftn:4466",
+      "swanmain.ftn:6769",
+      "swanpre1.ftn:3414"
+     ],
+     "value": "3"
+    },
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWOMPU",
+      "swancom1.ftn:SWPRSET",
+      "swancom4.ftn:FAC3WW",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "5",
+     "set": [
+      "swanpre1.ftn:3343",
+      "swanpre1.ftn:3366"
+     ],
+     "slice": "m1b-m1pos-integrate",
+     "sprint": "-",
+     "test": [
+      "SwanCompUnstruc.ftn90:638",
+      "SwanCompUnstruc.ftn90:1131",
+      "swancom1.ftn:1272",
+      "swancom1.ftn:1416",
+      "swancom1.ftn:3448",
+      "swancom1.ftn:4069",
+      "swancom1.ftn:4082",
+      "swancom1.ftn:4093",
+      "swancom1.ftn:4107",
+      "swancom1.ftn:4112",
+      "swancom1.ftn:4140",
+      "swancom1.ftn:7569",
+      "swancom4.ftn:3611",
+      "swanmain.ftn:4472",
+      "swanpre1.ftn:3417",
+      "swanpre1.ftn:3439"
+     ],
+     "value": "5"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "LTA variant (group velocity)",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWOMPU",
+      "swancom1.ftn:SWPRSET",
+      "swancom4.ftn:FAC3WW",
+      "swancom4.ftn:SWLTA",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "11",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "SwanCompUnstruc.ftn90:632",
+      "SwanCompUnstruc.ftn90:1121",
+      "swancom1.ftn:1266",
+      "swancom1.ftn:1414",
+      "swancom1.ftn:3438",
+      "swancom1.ftn:4065",
+      "swancom1.ftn:4078",
+      "swancom1.ftn:4091",
+      "swancom1.ftn:4109",
+      "swancom1.ftn:7556",
+      "swancom4.ftn:3306",
+      "swancom4.ftn:3366",
+      "swancom4.ftn:4064",
+      "swancom4.ftn:4075",
+      "swanmain.ftn:4460",
+      "swanmain.ftn:6783",
+      "swanpre1.ftn:3420"
+     ],
+     "value": "11"
+    }
+   ],
+   "var": "ITRIAD"
+  },
+  {
+   "aliases": [],
+   "gate": "none",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "triads.ibiph",
+   "values": [
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "alternative biphase",
+     "routines": [
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1378"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "slice",
+     "class": "gpu-validated",
+     "note": "Eldeberky biphase (m1pos_case.cpp)",
+     "routines": [
+      "swancom1.ftn:SINTGRL",
+      "swancom1.ftn:SWPRSET",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:3441",
+      "swanpre1.ftn:3460"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "swancom1.ftn:4064",
+      "swancom1.ftn:4132",
+      "swancom1.ftn:5916"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "alternative biphase",
+     "routines": [
+      "swancom1.ftn:SINTGRL",
+      "swancom1.ftn:SWPRSET",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "2",
+     "set": [
+      "swanmain.ftn:4515",
+      "swanpre1.ftn:3446"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4134",
+      "swancom1.ftn:5920"
+     ],
+     "value": "2"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "alternative biphase",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SINTGRL",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWPRSET",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "3",
+     "set": [
+      "swanpre1.ftn:3451"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "SwanCompUnstruc.ftn90:786",
+      "swancom1.ftn:1681",
+      "swancom1.ftn:4077",
+      "swancom1.ftn:4136",
+      "swancom1.ftn:5925",
+      "swanmain.ftn:4497"
+     ],
+     "value": "3"
+    }
+   ],
+   "var": "IBIPH"
+  },
+  {
+   "aliases": [],
+   "gate": "row",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/coastal_case.cpp",
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "breaking.isurf",
+   "values": [
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanpre1.ftn:3657",
+      "swanpre1.ftn:3675"
+     ],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "swanmain.ftn:4028"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:BRKPAR",
+      "swanmain.ftn:SWINIT",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanmain.ftn:1375",
+      "swanpre1.ftn:2383"
+     ],
+     "slice": "m1b-coastal-core",
+     "sprint": "-",
+     "test": [
+      "swancom1.ftn:4340",
+      "swancom2.ftn:3121"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "Thornton-Guza",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:BRKPAR",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "2",
+     "set": [
+      "swanpre1.ftn:2387"
+     ],
+     "slice": "-",
+     "sprint": "SP-C",
+     "test": [
+      "swancom1.ftn:4344",
+      "swancom2.ftn:3126"
+     ],
+     "value": "2"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "Battjes-Janssen variable gamma",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:BRKPAR",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "3",
+     "set": [
+      "swanpre1.ftn:2395"
+     ],
+     "slice": "-",
+     "sprint": "SP-C",
+     "test": [
+      "swancom1.ftn:4350",
+      "swancom2.ftn:3173"
+     ],
+     "value": "3"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "alternative breaking model",
+     "routines": [
+      "swancom1.ftn:SINTGRL",
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:BRKPAR",
+      "swancom2.ftn:SSURF",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "4",
+     "set": [
+      "swanpre1.ftn:2400"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4356",
+      "swancom1.ftn:5999",
+      "swancom1.ftn:6005",
+      "swancom2.ftn:2127",
+      "swancom2.ftn:3124"
+     ],
+     "value": "4"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "alternative breaking model",
+     "routines": [
+      "swancom1.ftn:SINTGRL",
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:BRKPAR",
+      "swancom2.ftn:SSURF",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "6",
+     "set": [
+      "swanpre1.ftn:2405"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4362",
+      "swancom1.ftn:5951",
+      "swancom2.ftn:2098",
+      "swancom2.ftn:2102",
+      "swancom2.ftn:3205",
+      "swanpre1.ftn:2428"
+     ],
+     "value": "6"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "alternative breaking model",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SINTGRL",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:BRKPAR",
+      "swancom2.ftn:SSURF",
+      "swanmain.ftn:SWPREP",
+      "swanmain.ftn:SWRBC",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "7",
+     "set": [
+      "swanpre1.ftn:2418"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "SwanCompUnstruc.ftn90:684",
+      "swancom1.ftn:1527",
+      "swancom1.ftn:4371",
+      "swancom1.ftn:5905",
+      "swancom1.ftn:5964",
+      "swancom2.ftn:2098",
+      "swancom2.ftn:3247",
+      "swanmain.ftn:4514",
+      "swanmain.ftn:5566"
+     ],
+     "value": "7"
+    }
+   ],
+   "var": "ISURF"
+  },
+  {
+   "aliases": [],
+   "gate": "none",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/coastal_case.cpp",
+    "src/point/m1pos_case.cpp"
+   ],
+   "row": "breaking.ifrsrf",
+   "values": [
+    {
+     "alias": [],
+     "basis": "slice",
+     "class": "gpu-validated",
+     "note": "frequency-independent breaking",
+     "routines": [
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1467"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "frequency-dependent",
+     "routines": [
+      "swancom2.ftn:SSURF",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:2435"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom2.ftn:2161"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "IFRSRF"
+  },
+  {
+   "aliases": [],
+   "gate": "none",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/coastal_case.cpp",
+    "src/point/m1pos_case.cpp"
+   ],
+   "row": "breaking.idisrf",
+   "values": [
+    {
+     "alias": [],
+     "basis": "slice",
+     "class": "gpu-validated",
+     "note": "isotropic breaking",
+     "routines": [
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1471"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "directional breaking",
+     "routines": [
+      "swancom2.ftn:BRKPAR",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:2429"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom2.ftn:3298"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "IDISRF"
+  },
+  {
+   "aliases": [],
+   "gate": "row",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/coastal_case.cpp",
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "friction.ibot",
+   "values": [
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "swanmain.ftn:SWINIT",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1376",
+      "swanpre1.ftn:3677"
+     ],
+     "slice": "m1a-transport",
+     "sprint": "-",
+     "test": [
+      "swanmain.ftn:3982"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-validated",
+     "note": "features.yaml row",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SBOT",
+      "swanout1.ftn:SWOEXD",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:2549",
+      "swanpre1.ftn:2561"
+     ],
+     "slice": "m1b-coastal-core",
+     "sprint": "-",
+     "test": [
+      "swancom1.ftn:4192",
+      "swancom2.ftn:327",
+      "swanout1.ftn:2783"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SBOT",
+      "swanout1.ftn:SWOEXD",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "2",
+     "set": [
+      "swanpre1.ftn:2565"
+     ],
+     "slice": "m1b-m1pos-integrate",
+     "sprint": "-",
+     "test": [
+      "swancom1.ftn:4186",
+      "swancom2.ftn:334",
+      "swancom2.ftn:526",
+      "swanout1.ftn:2784"
+     ],
+     "value": "2"
+    },
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SBOT",
+      "swanout1.ftn:SWOEXD",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "3",
+     "set": [
+      "swanpre1.ftn:2569"
+     ],
+     "slice": "m1b-m1pos-integrate",
+     "sprint": "-",
+     "test": [
+      "swancom1.ftn:4189",
+      "swancom2.ftn:346",
+      "swanout1.ftn:2785"
+     ],
+     "value": "3"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "JONSWAP variable (depth-dependent cf)",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SBOT",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "4",
+     "set": [
+      "swanpre1.ftn:2554"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4195",
+      "swancom2.ftn:386"
+     ],
+     "value": "4"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "ripples (41.51)",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SBOT",
+      "swanmain.ftn:SWPREP",
+      "swanout1.ftn:SWOEXD",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "5",
+     "set": [
+      "swanpre1.ftn:2572"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [
+      "swancom1.ftn:4200",
+      "swancom2.ftn:418",
+      "swanmain.ftn:3996",
+      "swanmain.ftn:4055",
+      "swanout1.ftn:2786"
+     ],
+     "value": "5"
+    }
+   ],
+   "var": "IBOT"
+  },
+  {
+   "aliases": [],
+   "gate": "row-if-nonzero",
+   "group": "sources",
+   "kind": "logical",
+   "predicates": [
+    "src/point/coastal_case.cpp",
+    "src/point/m1pos_case.cpp"
+   ],
+   "row": "friction.varfr",
+   "values": [
+    {
+     "alias": [],
+     "basis": "slice",
+     "class": "gpu-validated",
+     "note": "uniform friction coefficient",
+     "routines": [
+      "swanmain.ftn:SWINIT",
+      "swanmain.ftn:SWPREP"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1387",
+      "swanmain.ftn:3999"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
+     "routines": [
+      "swancom2.ftn:SBOT",
+      "swanmain.ftn:SWPREP",
+      "swanmain.ftn:SWRBC",
+      "swanout1.ftn:SWOEXD",
+      "swanpre1.ftn:SREDEP"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanmain.ftn:3994",
+      "swanpre1.ftn:4353"
+     ],
+     "slice": "m1b-m1pos-integrate",
+     "sprint": "-",
+     "test": [
+      "swancom2.ftn:340",
+      "swancom2.ftn:350",
+      "swanmain.ftn:3996",
+      "swanmain.ftn:5083",
+      "swanmain.ftn:5216",
+      "swanmain.ftn:5399",
+      "swanout1.ftn:2762"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "VARFR"
+  },
+  {
+   "aliases": [],
+   "gate": "row-if-nonzero",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "vegetation.iveg",
+   "values": [
+    {
+     "alias": [],
+     "basis": "gate-off",
+     "class": "gpu-validated",
+     "note": "off",
+     "routines": [
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1380"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "vegetation",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SVEG",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "swancom1.ftn:4207",
+      "swancom2.ftn:851",
+      "swanpre1.ftn:2718"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "vegetation v2",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SVEG",
+      "swanmain.ftn:ERRCHK"
+     ],
+     "row_value": "2",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "swancom1.ftn:4210",
+      "swancom2.ftn:933",
+      "swanmain.ftn:6796"
+     ],
+     "value": "2"
+    }
+   ],
+   "var": "IVEG"
+  },
+  {
+   "aliases": [],
+   "gate": "row-if-nonzero",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "turbulence.iturbv",
+   "values": [
+    {
+     "alias": [],
+     "basis": "gate-off",
+     "class": "gpu-validated",
+     "note": "off",
+     "routines": [
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1381"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "turbulent viscosity",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:STURBV",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:2745"
+     ],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "swancom1.ftn:4217",
+      "swancom2.ftn:1156"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "ITURBV"
+  },
+  {
+   "aliases": [],
+   "gate": "row-if-nonzero",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "mud.imud",
+   "values": [
+    {
+     "alias": [],
+     "basis": "gate-off",
+     "class": "gpu-validated",
+     "note": "off",
+     "routines": [
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1379"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "fluid mud",
+     "routines": [
+      "SwanBraggScat.ftn90:SWFBXY",
+      "SwanDispParm.ftn90:SWANDISPPARM",
+      "SwanGradDepthorK.ftn90:SWANGRADDEPTHORK",
+      "swancom1.ftn:SWPRSET",
+      "swancom5.ftn:SWAPAR",
+      "swanpre1.ftn:SREDEP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:2591",
+      "swanpre1.ftn:4499"
+     ],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "SwanBraggScat.ftn90:706",
+      "SwanDispParm.ftn90:98",
+      "SwanGradDepthorK.ftn90:279",
+      "SwanGradDepthorK.ftn90:326",
+      "swancom1.ftn:4224",
+      "swancom5.ftn:4814"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "IMUD"
+  },
+  {
+   "aliases": [],
+   "gate": "row-if-nonzero",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/m1pos_case.cpp",
+    "src/point/tcase.cpp"
+   ],
+   "row": "ice.iice",
+   "values": [
+    {
+     "alias": [],
+     "basis": "gate-off",
+     "class": "gpu-validated",
+     "note": "off",
+     "routines": [
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1382"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "sea ice model",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:2347"
+     ],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "swancom1.ftn:4231"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "sea ice model",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "2",
+     "set": [
+      "swanpre1.ftn:2350"
+     ],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "swancom1.ftn:4233"
+     ],
+     "value": "2"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "sea ice model",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SICE",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "3",
+     "set": [
+      "swanpre1.ftn:2610",
+      "swanpre1.ftn:2644"
+     ],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "swancom1.ftn:4235",
+      "swancom2.ftn:1519",
+      "swancom2.ftn:1548"
+     ],
+     "value": "3"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "sea ice model",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SICE",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "4",
+     "set": [
+      "swanpre1.ftn:2655"
+     ],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "swancom1.ftn:4240",
+      "swancom2.ftn:1528",
+      "swancom2.ftn:1552"
+     ],
+     "value": "4"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "sea ice model",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SICE",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "5",
+     "set": [
+      "swanpre1.ftn:2658"
+     ],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "swancom1.ftn:4243",
+      "swancom2.ftn:1530",
+      "swancom2.ftn:1554"
+     ],
+     "value": "5"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "sea ice model",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom2.ftn:SICE",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "6",
+     "set": [
+      "swanpre1.ftn:2661"
+     ],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "swancom1.ftn:4246",
+      "swancom2.ftn:1532",
+      "swancom2.ftn:1556"
+     ],
+     "value": "6"
+    }
+   ],
+   "var": "IICE"
+  },
+  {
+   "aliases": [],
+   "gate": "row-if-nonzero",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "bragg.ibrag",
+   "values": [
+    {
+     "alias": [],
+     "basis": "gate-off",
+     "class": "gpu-validated",
+     "note": "off",
+     "routines": [
+      "swanmain.ftn:(file scope)",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWINIT",
+      "swanmain.ftn:SWRBC"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1384"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "swanmain.ftn:523",
+      "swanmain.ftn:549",
+      "swanmain.ftn:5152",
+      "swanmain.ftn:5333",
+      "swanmain.ftn:6902"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "Bragg scattering (IBRAG=4 empty arm, round1_astra)",
+     "routines": [
+      "swancom1.ftn:SOURCE",
+      "swanmain.ftn:(file scope)"
+     ],
+     "row_value": "1",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "swancom1.ftn:7782",
+      "swanmain.ftn:556"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "Bragg scattering (IBRAG=4 empty arm, round1_astra)",
+     "routines": [
+      "swancom1.ftn:SOURCE"
+     ],
+     "row_value": "2",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "swancom1.ftn:7792"
+     ],
+     "value": "2"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "Bragg scattering (IBRAG=4 empty arm, round1_astra)",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SOURCE",
+      "swancom1.ftn:SWCOMP"
+     ],
+     "row_value": "3",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "SwanCompUnstruc.ftn90:377",
+      "SwanCompUnstruc.ftn90:678",
+      "swancom1.ftn:1049",
+      "swancom1.ftn:1153",
+      "swancom1.ftn:1551",
+      "swancom1.ftn:7806"
+     ],
+     "value": "3"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "Bragg scattering (IBRAG=4 empty arm, round1_astra)",
+     "routines": [
+      "swancom1.ftn:SOURCE"
+     ],
+     "row_value": "4",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "swancom1.ftn:7832"
+     ],
+     "value": "4"
+    }
+   ],
+   "var": "IBRAG"
+  },
+  {
+   "aliases": [],
+   "gate": "row-if-nonzero",
+   "group": "sources",
+   "kind": "int",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "qcm.iqcm",
+   "values": [
+    {
+     "alias": [],
+     "basis": "gate-off",
+     "class": "gpu-validated",
+     "note": "off",
+     "routines": [
+      "SwanConvStopc.ftn90:SWANCONVSTOPC",
+      "SwanGradVel.ftn90:SWANGRADVEL",
+      "swancom1.ftn:SINTGRL",
+      "swancom1.ftn:SWCOMP",
+      "swancom1.ftn:SWSTPC",
+      "swancom5.ftn:SPROSD",
+      "swanmain.ftn:(file scope)",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWINIT",
+      "swanmain.ftn:SWPREP",
+      "swanout1.ftn:SWOEXA",
+      "swanout2.ftn:SWCMSP"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1385"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "SwanConvStopc.ftn90:180",
+      "SwanConvStopc.ftn90:222",
+      "SwanConvStopc.ftn90:245",
+      "SwanGradVel.ftn90:122",
+      "swancom1.ftn:2148",
+      "swancom1.ftn:2211",
+      "swancom1.ftn:5818",
+      "swancom1.ftn:9816",
+      "swancom1.ftn:9875",
+      "swancom1.ftn:9895",
+      "swancom5.ftn:1491",
+      "swanmain.ftn:742",
+      "swanmain.ftn:4030",
+      "swanmain.ftn:4086",
+      "swanmain.ftn:6718",
+      "swanmain.ftn:6733",
+      "swanmain.ftn:6739",
+      "swanmain.ftn:6751",
+      "swanmain.ftn:6768",
+      "swanout1.ftn:3467",
+      "swanout2.ftn:2388"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "QC scattering",
+     "routines": [
+      "SwanQCM.ftn90:QCSOURCE",
+      "swancom1.ftn:SWPRSET",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanmain.ftn:6715",
+      "swanpre1.ftn:3094"
+     ],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "SwanQCM.ftn90:1388",
+      "swancom1.ftn:4163",
+      "swanmain.ftn:4089",
+      "swanmain.ftn:6725"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "QC scattering v2",
+     "routines": [
+      "swancom1.ftn:SWPRSET"
+     ],
+     "row_value": "2",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-G",
+     "test": [
+      "swancom1.ftn:4165"
+     ],
+     "value": "2"
+    }
+   ],
+   "var": "IQCM"
+  },
+  {
+   "aliases": [],
+   "gate": "none",
+   "group": "sources",
+   "kind": "logical",
+   "predicates": [],
+   "row": "sources.offsrc",
+   "values": [
+    {
+     "alias": [],
+     "basis": "implied",
+     "class": "gpu-validated",
+     "note": "sources per their own rows",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1433"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "SwanCompUnstruc.ftn90:1097"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "implied",
+     "class": "gpu-validated",
+     "note": "OFF SOURCES zeroes every source switch (swanpre1.ftn OFF handler)",
+     "routines": [
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:3671"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "swanmain.ftn:4029"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "OFFSRC"
+  },
+  {
+   "aliases": [],
+   "gate": "none",
+   "group": "sources",
+   "kind": "logical",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "limiter.brescl",
+   "values": [
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "OFF RESCALE",
+     "routines": [
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWPREP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:4094",
+      "swanmain.ftn:6808",
+      "swanpre1.ftn:3669"
+     ],
+     "slice": "-",
+     "sprint": "SP-F",
+     "test": [],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "slice",
+     "class": "gpu-validated",
+     "note": "rescale on (tcase.cpp)",
+     "routines": [
+      "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+      "swancom1.ftn:SWOMPU",
+      "swanmain.ftn:ERRCHK",
+      "swanmain.ftn:SWINIT"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanmain.ftn:1430"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "SwanCompUnstruc.ftn90:1281",
+      "swancom1.ftn:3754",
+      "swanmain.ftn:6802"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "BRESCL"
+  },
+  {
+   "aliases": [],
+   "gate": "row-if-nonzero",
+   "group": "coupled",
+   "kind": "int",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "setup.lsetup",
+   "values": [
+    {
+     "alias": [],
+     "basis": "gate-off",
+     "class": "gpu-validated",
+     "note": "off",
+     "routines": [
+      "swanmain.ftn:SWINIT",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1453",
+      "swanpre1.ftn:2095",
+      "swanpre1.ftn:3098"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "wave-induced set-up",
+     "routines": [
+      "swancom1.ftn:SETUPP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:2098"
+     ],
+     "slice": "-",
+     "sprint": "SP-H",
+     "test": [
+      "swancom1.ftn:10410"
+     ],
+     "value": "1"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "set-up with nest boundary",
+     "routines": [
+      "swancom1.ftn:SETUP2D"
+     ],
+     "row_value": "2",
+     "set": [],
+     "slice": "-",
+     "sprint": "SP-H",
+     "test": [
+      "swancom1.ftn:11783"
+     ],
+     "value": "2"
+    }
+   ],
+   "var": "LSETUP"
+  },
+  {
+   "aliases": [],
+   "gate": "row-if-nonzero",
+   "group": "coupled",
+   "kind": "logical",
+   "predicates": [
+    "src/point/tcase.cpp"
+   ],
+   "row": "surfbeat.lsrfb",
+   "values": [
+    {
+     "alias": [],
+     "basis": "gate-off",
+     "class": "gpu-validated",
+     "note": "off",
+     "routines": [
+      "swanmain.ftn:SWINIT",
+      "swanout1.ftn:SWOUTP",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1475",
+      "swanpre1.ftn:2144"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "swanout1.ftn:470"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "release-2-full",
+     "note": "surf beat",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swancom5.ftn:SPROSD",
+      "swanmain.ftn:(file scope)",
+      "swanmain.ftn:SWPREP",
+      "swanout1.ftn:SWOEXA",
+      "swanout1.ftn:SWOUTP",
+      "swanpre1.ftn:SWREAD",
+      "swanser.ftn:SWTRCF"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:2147"
+     ],
+     "slice": "-",
+     "sprint": "SP-H",
+     "test": [
+      "swancom1.ftn:3972",
+      "swancom1.ftn:4174",
+      "swancom5.ftn:1686",
+      "swanmain.ftn:787",
+      "swanmain.ftn:4368",
+      "swanout1.ftn:269",
+      "swanout1.ftn:3446",
+      "swanser.ftn:3326"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "LSRFB"
+  },
+  {
+   "aliases": [],
+   "gate": "none",
+   "group": "host",
+   "kind": "logical",
+   "predicates": [
+    "src/point/m1pos_case.cpp"
+   ],
+   "row": "convention.bnaut",
+   "values": [
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "host-io",
+     "note": "Cartesian direction convention (front-end conversion)",
+     "routines": [
+      "swanmain.ftn:SWINIT",
+      "swanout2.ftn:SRAWPT",
+      "swanpre1.ftn:SWREAD"
+     ],
+     "row_value": "0",
+     "set": [
+      "swanmain.ftn:1428",
+      "swanpre1.ftn:2191"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "swanout2.ftn:1104"
+     ],
+     "value": "0"
+    },
+    {
+     "alias": [],
+     "basis": "policy",
+     "class": "host-io",
+     "note": "nautical convention (front-end conversion; exported for nest boundaries)",
+     "routines": [
+      "swancom1.ftn:SWPRSET",
+      "swanout1.ftn:SWOEXA",
+      "swanout2.ftn:SWSPEC",
+      "swanpre1.ftn:SWREAD",
+      "swanser.ftn:DEGCNV",
+      "swn_outnc.ftn90:SWN_OUTNC_SPCAUX"
+     ],
+     "row_value": "1",
+     "set": [
+      "swanpre1.ftn:2188"
+     ],
+     "slice": "-",
+     "sprint": "-",
+     "test": [
+      "swancom1.ftn:4002",
+      "swanout1.ftn:3851",
+      "swanout1.ftn:3904",
+      "swanout1.ftn:4187",
+      "swanout2.ftn:1946",
+      "swanout2.ftn:1955",
+      "swanout2.ftn:1988",
+      "swanpre1.ftn:1784",
+      "swanpre1.ftn:2321",
+      "swanser.ftn:4746",
+      "swn_outnc.ftn90:650"
+     ],
+     "value": "1"
+    }
+   ],
+   "var": "BNAUT"
+  }
+ ],
+ "schema": "swg.full_release_matrix/1",
+ "source": {
+  "dir": "external/swan4151/swan4151",
+  "files": 78,
+  "sha256": {
+   "SdsBabanin.ftn90": "25ea2718135d7fe3f2913d755e9a884f46285662e2b7bca65df3c1cbcb51eeec",
+   "SwanBndStruc.ftn90": "f4d53da9f92842032d89fe1f99fb3e92aa06739793d9f7a35f3a66c5884576f7",
+   "SwanBpntlist.ftn90": "62dd8433c544178d68558bfe1eb50337e7a97d9af2686436c9b93ae057a6077c",
+   "SwanBraggScat.ftn90": "ff9d39b7678511fa506c8cf6216e062c341b9a607f7c58352c015816b86665c3",
+   "SwanCheckGrid.ftn90": "81da5c284bffd842acb7c46c082573d333fee765d0af4f414493952ac006da0c",
+   "SwanCompUnstruc.ftn90": "f8b5ebcb32163c1d5a0bb9035eaa1a7f2ebae5403ec46036d5f1e1063c57a23f",
+   "SwanCompdata.ftn90": "3dcbfa472c9406f18478b1c6404e331710267ab7af385bbd692297ae5cf07567",
+   "SwanComputeForce.ftn90": "17ac60fa1f07716a1b7d26d558b7b457716654d5d672002412cc8d30248cd2a1",
+   "SwanConvAccur.ftn90": "2a3218fd337674bb05a0018b82be15f663069bece946859d8f43f9a5a169a5f1",
+   "SwanConvStopc.ftn90": "b94cb5bd2fd819b059324fecd12ff3b0fd26f62500844e5f2ec0ea4df3586b97",
+   "SwanCreateEdges.ftn90": "80779b165ef57b1d3375ccc49829a1e8a8786b3770dedfa31a4d2341c38c18e3",
+   "SwanCrossObstacle.ftn90": "e1e4ffc2c547715a35d2119e4ced77430b1e6d93b0ec8c5aeb5b479aa343f4ea",
+   "SwanDiffPar.ftn90": "f02a8ed769dffb899dd90711b5bfe0ab383f98d1b8304c2f474f08c7c9fd2149",
+   "SwanDispParm.ftn90": "9a8cfe43220c1dc327491a59ad695bb0caebc9413090dfc5e45736a336723d46",
+   "SwanFindObstacles.ftn90": "9bbe6b907b3e0dd2dc568e7683775decc420b09ffb685ae1e9b0b71af842f639",
+   "SwanFindPoint.ftn90": "dc4699530f3d94b7c366ac382ed9fa36e0fe1ab0bf7f59eb6f6267012bb465b8",
+   "SwanGSECorr.ftn90": "a9583767d4cb644a13711747f5d0f80fca4eaa1e1883cad008c12cec0eb757d3",
+   "SwanGradDepthorK.ftn90": "3906164803447f5da8761fb8be85be7fb2efd93f123a4e0f9f9af4ca859985cf",
+   "SwanGradVel.ftn90": "9c42bea67ee22fe8e5ee2d8ff782cdf42de7269d3def346fce53ed7b5c0b0356",
+   "SwanGridCell.ftn90": "fb0728754dac885e9f21f3e3ef8b4fa6774c7d83b000f26c98fb049d5ebf7608",
+   "SwanGridFace.ftn90": "3327557c15436b22b80636986bad2679882b911841cf0e31d4db2618bd4f65dc",
+   "SwanGridTopology.ftn90": "a8fd7e4d6e9004fcdeac91ff0239b94550ba2324b29663f42c7fbcadd3f8818c",
+   "SwanGridVert.ftn90": "77fcd8639a1f0166b622a193133b4fcd1267a0bfaac094192bba13ffcf403949",
+   "SwanGriddata.ftn90": "1943a1a73c3bf50671255ce7e9b656f76a65ee71d73c4b0cf78eaf2e4f7136a1",
+   "SwanGridobjects.ftn90": "54e31f1381fab565a99241f9471b9cd86913b1e6729228668f260275fa891223",
+   "SwanIEM.ftn90": "a2f49d3886efc5e2cf2819bbdab3dc9c327a1b7ab2cd0a2e01c24d248c4f738a",
+   "SwanInitCompGrid.ftn90": "580e5c74d6863e56c73a69d88fcd7cc95c186bec51ec9cb0217f5eff23f69c67",
+   "SwanInterpolateAc.ftn90": "f8a47f3607d0e54c2ee4af5acf19ab6bbd261063109720d24381ad7cc5ed5187",
+   "SwanInterpolateOutput.ftn90": "b5ca0827332e07977522648d2cd71775aa4bb8d7dfda95110745d49c64ba9eb2",
+   "SwanInterpolatePoint.ftn90": "780b79e603e6d166f3181eaccfefdb1f0b2fb82307845df7e38a05c287d750df",
+   "SwanIntgratSpc.ftn90": "4a8601f79268dbb4817b06b31c707de4916180000919b8152fce91e651f976e5",
+   "SwanParallel.ftn90": "331d5445637d68df3472f200999057bcfe359871a4641f4a7df146124f48cc0d",
+   "SwanPointinMesh.ftn90": "4d5e83468843adb9e14a627746ff9659101b0793264e2dc013b7ca8207e106e8",
+   "SwanPrepComp.ftn90": "2a8130a697dcfeb0522c64c53130ea6e82e06ebbab5e942bf3156eb8b8250b84",
+   "SwanPrintGridInfo.ftn90": "bffdfe5a53e3d8ead20704e5fdf385056fa7764e8bdcf5af0b84951a0901fd51",
+   "SwanPropvelS.ftn90": "7adacb6643793dee2281cb199fe76d61692cd9be95f44d1544e5436b4a77f8bb",
+   "SwanPropvelX.ftn90": "3397227a42d75fb90c9d5efc0b4607c1e79b3964c47d0536002a8d51cc3eb341",
+   "SwanQCM.ftn90": "589904c17d0ef541c59b40f972ea34bab080972566315a0313cda4eb6a0c7cce",
+   "SwanReadADCGrid.ftn90": "58582fad70cd8dd81469aec64ce919746f7ada561fdf3561eb87a39460593e52",
+   "SwanReadEasymeshGrid.ftn90": "94b197b144260b8cac53ec37fabee37910b36103b1e5c9d2c54dd4f157312820",
+   "SwanReadGrid.ftn90": "adba920f26e32f738a79298d7a41538b5209a1793ab3e8cd86389fd8b3ff1389",
+   "SwanReadTriangleGrid.ftn90": "2e5cfc392b5584aa263896a488495afe9d96c06b0d191761330d2a4ad3f173ae",
+   "SwanSpectPart.ftn": "9239952f99b6c95ab2c447d8510ae4f2b95c22e704896103faa2a9cd9c3f11b4",
+   "SwanSweepSel.ftn90": "da0b12adfa3ab3a01a567e74f0ef3f9f2a258547392e0110199cd76a55d80572",
+   "SwanTranspAc.ftn90": "2c08f03e8c7c49b91b36ef6a5d0b6532ccede949ec342b4c13573b8b9e04bf0d",
+   "SwanTranspX.ftn90": "1214cb32a7495f378f7d47ff3f59a160eaecdb0245703bd58ccab884c66c15f4",
+   "SwanVTKPDataSets.ftn90": "b6b1a777129e369e0b7f9cb7c8ef6ab739f8c88f880360d8cb778593fb6cc323",
+   "SwanVTKWriteData.ftn90": "6b0bc2d3a22b9c2592137776646bd1f1b2fef802fc03d425c759b2ae268ee7e0",
+   "SwanVTKWriteHeader.ftn90": "308cb1771389e339f3b18f80d954e0ec94998490b499e182a4e54afbdbc7c299",
+   "SwanVertlist.ftn90": "fb99f2ea2d976facfb01a5bb081a1804ee201c6684aede3bc77202bfed85cd31",
+   "agioncmd.ftn90": "4730e5f2b1182f5aa4573d98183904f609c2b5bfe139ffb6421fd367651e1c01",
+   "couple2adcirc.ftn90": "daeaeace6efe490dd1703e30bccbcab54d8598cf360d248d7fd1a75b67ed6f3f",
+   "fftpack51.ftn90": "03ca82e2f38338c1f5e67aca517e9335edbda9a0f3f48fa807433fa1e732310b",
+   "m_constants.ftn90": "19387730e5269a971c592cde3ee1cab2d89beb0445ce003d00d2645fecf1bebc",
+   "m_fileio.ftn90": "b8dbf891a198615e09e38fa0c2bd2f41a0975f46d866f528b3976031f79b2918",
+   "mod_xnl4v5.ftn90": "e86dde7fe90c7d7c950b61363895e8e167aeee8087e83b1a924cd64aa1a6617a",
+   "nctablemd.ftn90": "29ecbf697c0a0c7a24c6b01d8b791c3fe124715626b599e998a80989b329d2c4",
+   "ocpcre.ftn": "1206434746476eaf10c9ebd2e37f608446920f10fe9533bb1c01b0680e260810",
+   "ocpids.ftn": "72bd71cd9dacec5b20716651e2dd6f541ae4093168f4524ea34765d92fd42452",
+   "ocpmix.ftn": "2770fe0adacbfc256b8ac8b1bfc116d3b3c3f27e7d48b39b3b3ebc2908831acc",
+   "serv_xnl4v5.ftn90": "342f5d3ca62d326191f979646e29724ce9ecc2d41f0b62379eb01073b1c8f386",
+   "swan2coh.ftn90": "0766b42ecca6587c111226388783cea41341dac2770ae129151e98b187001a86",
+   "swancom1.ftn": "f10715b880ac7a22eda7b08fde560021acb1dabf21be82137d0a12bb6b93997b",
+   "swancom2.ftn": "991f05c5e4cd7b48cd33c42757cc001a8f305e29aa0b2a5dbb2b641b7b4bc57e",
+   "swancom3.ftn": "b164c7b9ac8f94672b637e114dbacad503b624c8c1c8ae50339b80c0083558af",
+   "swancom4.ftn": "ccdb9586d270ba2644c8698612b278cf3613211790e0c48034fcfa8e5f37ad57",
+   "swancom5.ftn": "fc4a5356d9c6e3772d6a2350334049cb4b05ffa058c0058888c183f35f920f15",
+   "swanhcat.ftn": "70aae44d4871973a3b8eae604996644d87980160b5b98e045c8dbb14c4bbeb9e",
+   "swanmain.ftn": "d89c664cddb06de60b84655e8523e04fb8b17dc342ff5add158579369bfb568a",
+   "swanout1.ftn": "b275554a25c0651f895a0e2c5860bf3925c79b8cd5a5354a82854e673805da5f",
+   "swanout2.ftn": "69788556c6afb7db02e3bfec4683f2c27da973a2b3194d224ed06047ba712f29",
+   "swanparll.ftn": "47a188eda6befa4b1d6b06595d1d7f8e1faa67d2bcdf78755846c99a798cc94e",
+   "swanpre1.ftn": "44d705bc07f633337120669a4d67fe7aa3839aa9e7bc4d9830848175ed181e5c",
+   "swanpre2.ftn": "20f0731a97d6eadf39b9c987537fba0397d0fe87a8936c46f8fff3aa5edbaa53",
+   "swanser.ftn": "f33c26a9dc805839bc31c4763404b746998ad29f4c623d0d810800aa26e0a21d",
+   "swmod1.ftn": "b62af895e4220d467af9ccfb27eeafe895bb5442362641e1475efaa8e0fcc468",
+   "swmod2.ftn": "1e257e299286099b4d7cd3110f7158a8ee25415f1339c71e69b8a72ef79c5548",
+   "swn_outnc.ftn90": "d7a6da4864dfb7e227bcd75dcbcb4991b99c86e99114e17ca9e37c149f95d7fe"
+  }
+ },
+ "sprints": {
+  "SP-A": {
+   "deps": "-",
+   "fixtures": "m3_varfr_*, m3_ibot2, m3_ibot3 (lane)",
+   "model": "Neon critic -> merge",
+   "owns": "src/phys/sbot.h (IBOT 2/3 arms), friction table upload in src/abi",
+   "regs": "0 growth [M] (da77197)",
+   "rows": [],
+   "swan_loc_touched": 0,
+   "swan_routines": [],
+   "title": "m3-varcf-b2 (in critic -> MERGE #39): Collins / Madsen friction + VARFR spatial cf"
+  },
+  "SP-B": {
+   "deps": "SP-A merged (shared m1pos_case.cpp)",
+   "fixtures": "nonstationary Haringvliet S&L, tide DYNDEP deck, Canairy nonstationary parent",
+   "model": "gemini-4-neon high",
+   "owns": "src/phys/transport_sl.h (new), src/phys/transport_fshift.h (new), src/point/m1pos_case.cpp NSTATC arm",
+   "regs": "S&L stencil +2 AC1 planes, <= 96 regs target [I]",
+   "rows": [
+    "depth.dyndep=1",
+    "init.icond=4",
+    "propagation.itfre=1",
+    "propagation.scheme=3"
+   ],
+   "swan_loc_touched": 1947,
+   "swan_routines": [
+    "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+    "SwanPropvelS.ftn90:SWANPROPVELS",
+    "SwanTranspAc.ftn90:SWANTRANSPAC",
+    "swancom1.ftn:ACTION",
+    "swancom1.ftn:SOLPRE",
+    "swancom1.ftn:SWCOMP",
+    "swancom1.ftn:SWOMPU",
+    "swancom1.ftn:SWPRSET",
+    "swancom3.ftn:SWIND4",
+    "swancom5.ftn:SPROSD",
+    "swanmain.ftn:ERRCHK",
+    "swanmain.ftn:SNEXTI",
+    "swanmain.ftn:SWINIT",
+    "swanmain.ftn:SWPREP",
+    "swanpre1.ftn:INITVA",
+    "swanpre1.ftn:SWREAD",
+    "swanpre2.ftn:SWREPS"
+   ],
+   "title": "m3-nstat-fullphys: NSTATC=1 full physics, S&L, time-varying depth, frequency shift"
+  },
+  "SP-C": {
+   "deps": "after SP-B (m1pos_case.cpp admission edits serialised)",
+   "fixtures": "one deck per (option, value) + GEN1/GEN2 decks with branch witness",
+   "model": "gemini-4-neon high",
+   "owns": "src/phys/swind_gen12.h, src/phys/swind_komen.h, src/phys/swcap_kj.h, src/phys/ssurf_ext.h, src/phys/snl_dia_ext.h, src/phys/triad_spb.h (all new)",
+   "regs": "per-term template arms, no growth of default kernel [I]",
+   "rows": [
+    "breaking.isurf=2",
+    "breaking.isurf=3",
+    "generation.igen=1",
+    "generation.igen=2",
+    "quadruplets.iquad=1",
+    "quadruplets.iquad=3",
+    "triads.itriad=2",
+    "whitecapping.iwcap=1",
+    "whitecapping.iwcap=2",
+    "wind.iwind=1",
+    "wind.iwind=2",
+    "wind.iwind=3",
+    "wind.iwind=4"
+   ],
+   "swan_loc_touched": 4296,
+   "swan_routines": [
+    "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+    "mod_xnl4v5.ftn90:Q_SETCONFIG",
+    "mod_xnl4v5.ftn90:XNL_INIT",
+    "mod_xnl4v5.ftn90:XNL_MAIN",
+    "swancom1.ftn:SOURCE",
+    "swancom1.ftn:SWCOMP",
+    "swancom1.ftn:SWOMPU",
+    "swancom1.ftn:SWPRSET",
+    "swancom2.ftn:BRKPAR",
+    "swancom2.ftn:PLTSRC",
+    "swancom2.ftn:SWCAP",
+    "swancom3.ftn:WINDP1",
+    "swancom3.ftn:WNDPAR",
+    "swancom4.ftn:FAC3WW",
+    "swancom4.ftn:SWFTIM",
+    "swanmain.ftn:ERRCHK",
+    "swanmain.ftn:SWPREP",
+    "swanpre1.ftn:SWREAD"
+   ],
+   "title": "m3-ext-phys-pack: GEN1/GEN2, GEN3 Komen/Janssen, extra breaking/quad/triad models"
+  },
+  "SP-D": {
+   "deps": "m4-curv-currents-prep fixtures",
+   "fixtures": "6 prep fixtures (lane m4-curv-currents-prep)",
+   "model": "claude-opus-5-5 high",
+   "owns": "src/phys/curvilinear.h, src/phys/currents.h (m4-curv-currents-prep), src/sched curvilinear levels",
+   "regs": "+4 regs for current velocities in propagation [I]",
+   "rows": [
+    "current.icur=1",
+    "grid.type=3"
+   ],
+   "swan_loc_touched": 4488,
+   "swan_routines": [
+    "SwanQCM.ftn90:BDISS",
+    "SwanQCM.ftn90:QCSOURCE",
+    "swancom1.ftn:ACTION",
+    "swancom1.ftn:SOLPRE",
+    "swancom1.ftn:SWCOMP",
+    "swancom1.ftn:SWOMPU",
+    "swancom1.ftn:SWPRSET",
+    "swancom2.ftn:SBOT",
+    "swancom2.ftn:SWCAP",
+    "swancom4.ftn:SWBIPM",
+    "swancom5.ftn:DIFPAR",
+    "swancom5.ftn:SPREDT",
+    "swancom5.ftn:SPROSD",
+    "swancom5.ftn:SPROXY",
+    "swancom5.ftn:SWPSEL",
+    "swanmain.ftn:ERRCHK",
+    "swanmain.ftn:SINCMP",
+    "swanmain.ftn:SWRBC",
+    "swanout1.ftn:SWOEXA",
+    "swanout1.ftn:SWOEXC",
+    "swanout1.ftn:SWOEXD",
+    "swanpre1.ftn:SINPGR",
+    "swanpre1.ftn:SREDEP",
+    "swanpre1.ftn:SWDIM",
+    "swanpre1.ftn:SWREAD",
+    "swanpre2.ftn:SWBOUN",
+    "swanpre2.ftn:SWREPS",
+    "swanser.ftn:READXY",
+    "swanser.ftn:REFIXY"
+   ],
+   "title": "m4-curv-currents: curvilinear grid + ambient currents"
+  },
+  "SP-E": {
+   "deps": "m4-unstruct-dag DAG + 3 fixtures",
+   "fixtures": "3 OPTG=5 fixtures (lane m4-unstruct-dag)",
+   "model": "claude-opus-5-5 high (months-scale [I])",
+   "owns": "src/unstruct/** (new executor), ADR-0007",
+   "regs": "new executor",
+   "rows": [
+    "grid.type=5"
+   ],
+   "swan_loc_touched": 2491,
+   "swan_routines": [
+    "SwanQCM.ftn90:BDISS",
+    "SwanQCM.ftn90:QCSOURCE",
+    "SwanQCM.ftn90:SWQCDFT",
+    "SwanQCM.ftn90:SWQCINIT",
+    "SwanQCM.ftn90:SWQCUFT",
+    "SwanQCM.ftn90:VARCHK",
+    "swancom1.ftn:SOURCE",
+    "swancom1.ftn:SWPRSET",
+    "swancom2.ftn:PLTSRC",
+    "swancom4.ftn:SWBIPM",
+    "swanmain.ftn:ERRCHK",
+    "swanmain.ftn:SINCMP",
+    "swanmain.ftn:SNEXTI",
+    "swanmain.ftn:SPRCON",
+    "swanmain.ftn:SWPREP",
+    "swanout1.ftn:SWOEXA",
+    "swanout1.ftn:SWOEXD",
+    "swanout1.ftn:SWOUTP",
+    "swanout2.ftn:SWBLKV",
+    "swanout2.ftn:SWCMSP",
+    "swanout2.ftn:SWSPEC",
+    "swanparll.ftn:SWCOLBLK",
+    "swanparll.ftn:SWCOLOUT",
+    "swanparll.ftn:SWCOLSPC",
+    "swanparll.ftn:SWCOLTAB",
+    "swanpre1.ftn:BACKUP",
+    "swanpre1.ftn:INITVA",
+    "swanpre1.ftn:SINPGR",
+    "swanpre1.ftn:SWREAD",
+    "swanpre2.ftn:RETSTP",
+    "swanpre2.ftn:SWBCPT",
+    "swanpre2.ftn:SWBOUN",
+    "swanpre2.ftn:SWREPS",
+    "swanser.ftn:AC2TST",
+    "swanser.ftn:SWTRCF",
+    "swn_outnc.ftn90:SWN_OUTNC_COLSPC",
+    "swn_outnc.ftn90:SWN_OUTNC_OPENSPECFILE",
+    "swn_outnc.ftn90:SWN_OUTNC_SPCAUX",
+    "swn_outnc.ftn90:SWN_OUTNC_SPCFLAGS"
+   ],
+   "title": "m4-unstruct: unstructured mesh (OPTG=5) executor"
+  },
+  "SP-F": {
+   "deps": "SP-C (shares admission switch layout)",
+   "fixtures": "one deck per value, XNL vs WRT reference arm",
+   "model": "gemini-4-neon high (XNL) + claude-opus-5-5 high",
+   "owns": "src/phys/st6.h, src/phys/xnl.h, src/phys/drag_ext.h, src/phys/ssurf_ext2.h, src/phys/triad_ext.h, src/phys/sbot_ext.h (all new)",
+   "regs": "XNL needs a separate kernel (large tables) [I]",
+   "rows": [
+    "breaking.idisrf=1",
+    "breaking.ifrsrf=1",
+    "breaking.isurf=4",
+    "breaking.isurf=6",
+    "breaking.isurf=7",
+    "friction.ibot=4",
+    "friction.ibot=5",
+    "limiter.brescl=0",
+    "quadruplets.iquad=4",
+    "quadruplets.iquad=51",
+    "quadruplets.iquad=52",
+    "quadruplets.iquad=53",
+    "quadruplets.iquad=8",
+    "triads.ibiph=0",
+    "triads.ibiph=2",
+    "triads.ibiph=3",
+    "triads.itriad=11",
+    "triads.itriad=3",
+    "whitecapping.iwcap=3",
+    "whitecapping.iwcap=4",
+    "whitecapping.iwcap=5",
+    "whitecapping.iwcap=8",
+    "wind.idrag=2",
+    "wind.idrag=3",
+    "wind.idrag=4",
+    "wind.idrag=5",
+    "wind.idrag=6",
+    "wind.iwind=8"
+   ],
+   "swan_loc_touched": 4524,
+   "swan_routines": [
+    "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+    "swancom1.ftn:SINTGRL",
+    "swancom1.ftn:SOURCE",
+    "swancom1.ftn:SWCOMP",
+    "swancom1.ftn:SWOMPU",
+    "swancom1.ftn:SWPRSET",
+    "swancom2.ftn:BRKPAR",
+    "swancom2.ftn:SBOT",
+    "swancom2.ftn:SSURF",
+    "swancom2.ftn:SWCAP",
+    "swancom2.ftn:SWCAP8",
+    "swancom3.ftn:WINDP1",
+    "swancom4.ftn:FAC3WW",
+    "swancom4.ftn:SWFTIM",
+    "swancom4.ftn:SWLTA",
+    "swanmain.ftn:ERRCHK",
+    "swanmain.ftn:SWINIT",
+    "swanmain.ftn:SWPREP",
+    "swanmain.ftn:SWRBC",
+    "swanout1.ftn:SWOEXD",
+    "swanpre1.ftn:SWREAD",
+    "swanpre2.ftn:RETSTP"
+   ],
+   "title": "m5-src-ext: ST6, XNL exact quadruplets, drag / breaking / triad / friction variants"
+  },
+  "SP-G": {
+   "deps": "-",
+   "fixtures": "one deck per value; QCM needs FFT work arrays (DOUBLE, FINDINGS S4)",
+   "model": "claude-opus-5-5 high",
+   "owns": "src/phys/veg.h, src/phys/mud.h, src/phys/ice.h, src/phys/turb.h, src/phys/bragg.h, src/phys/qcm/** (new)",
+   "regs": "separate source arms, gated off by default [I]",
+   "rows": [
+    "bragg.ibrag=1",
+    "bragg.ibrag=2",
+    "bragg.ibrag=3",
+    "bragg.ibrag=4",
+    "generation.igen=4",
+    "ice.iice=1",
+    "ice.iice=2",
+    "ice.iice=3",
+    "ice.iice=4",
+    "ice.iice=5",
+    "ice.iice=6",
+    "mud.imud=1",
+    "qcm.iqcm=1",
+    "qcm.iqcm=2",
+    "turbulence.iturbv=1",
+    "vegetation.iveg=1",
+    "vegetation.iveg=2"
+   ],
+   "swan_loc_touched": 3243,
+   "swan_routines": [
+    "SwanBraggScat.ftn90:SWFBXY",
+    "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+    "SwanDispParm.ftn90:SWANDISPPARM",
+    "SwanGradDepthorK.ftn90:SWANGRADDEPTHORK",
+    "SwanQCM.ftn90:FILQCM",
+    "SwanQCM.ftn90:QCSOURCE",
+    "SwanQCM.ftn90:SWQCINIT",
+    "swancom1.ftn:SOURCE",
+    "swancom1.ftn:SWCOMP",
+    "swancom1.ftn:SWOMPU",
+    "swancom1.ftn:SWPRSET",
+    "swancom2.ftn:SICE",
+    "swancom2.ftn:SSURF",
+    "swancom2.ftn:STURBV",
+    "swancom2.ftn:SVEG",
+    "swancom5.ftn:SWAPAR",
+    "swanmain.ftn:ERRCHK",
+    "swanmain.ftn:SWPREP",
+    "swanpre1.ftn:SREDEP",
+    "swanpre1.ftn:SWREAD"
+   ],
+   "title": "m5-dissip-pack: vegetation, mud, sea ice, turbulence, Bragg, QC scattering"
+  },
+  "SP-H": {
+   "deps": "set-up needs its own elliptic solver (new kernel)",
+   "fixtures": "obstacle transmission deck, set-up deck, 1-D deck",
+   "model": "claude-opus-5-5 high",
+   "owns": "src/phys/setup.h, src/phys/diffr.h, src/phys/obstacle.h, src/sched (repeating x / 1-D), src/phys/surfbeat.h (new)",
+   "regs": "diffraction +1 coefficient plane [I]",
+   "rows": [
+    "diffraction.idiffr=1",
+    "grid.oned=1",
+    "grid.repeating_x=1",
+    "obstacles.numobs=>0",
+    "propagation.irefr=0",
+    "propagation.itfre=0",
+    "setup.lsetup=1",
+    "setup.lsetup=2",
+    "surfbeat.lsrfb=1"
+   ],
+   "swan_loc_touched": 5776,
+   "swan_routines": [
+    "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
+    "SwanGradDepthorK.ftn90:SWANGRADDEPTHORK",
+    "SwanGradVel.ftn90:SWANGRADVEL",
+    "SwanInterpolateAc.ftn90:SWANINTERPOLATEAC",
+    "SwanInterpolateOutput.ftn90:SWANINTERPOLATEOUTPUT",
+    "SwanPrepComp.ftn90:SWANPREPCOMP",
+    "SwanPropvelS.ftn90:SWANPROPVELS",
+    "SwanTranspAc.ftn90:SWANTRANSPAC",
+    "swancom1.ftn:ACTION",
+    "swancom1.ftn:SETUP2D",
+    "swancom1.ftn:SETUPP",
+    "swancom1.ftn:SOURCE",
+    "swancom1.ftn:SWCOMP",
+    "swancom1.ftn:SWOMPU",
+    "swancom1.ftn:SWPRSET",
+    "swancom5.ftn:SPREDT",
+    "swancom5.ftn:SPROSD",
+    "swancom5.ftn:SPROXY",
+    "swancom5.ftn:STRSXY",
+    "swancom5.ftn:SWGEOM",
+    "swanmain.ftn:ERRCHK",
+    "swanmain.ftn:SPRCON",
+    "swanmain.ftn:SWINCO",
+    "swanmain.ftn:SWPREP",
+    "swanout1.ftn:SWIPOL",
+    "swanout1.ftn:SWOEXA",
+    "swanout1.ftn:SWOEXC",
+    "swanout1.ftn:SWOEXD",
+    "swanout1.ftn:SWOEXF",
+    "swanout1.ftn:SWOINA",
+    "swanout1.ftn:SWOUTP",
+    "swanpre1.ftn:CGBOUN",
+    "swanpre1.ftn:CGINIT",
+    "swanpre1.ftn:SINPGR",
+    "swanpre1.ftn:SWREAD",
+    "swanpre2.ftn:SWBOUN",
+    "swanpre2.ftn:SWREOQ",
+    "swanpre2.ftn:SWREPS",
+    "swanser.ftn:CVMESH",
+    "swanser.ftn:SWOBST",
+    "swanser.ftn:SWTRCF"
+   ],
+   "title": "m5-geo-coupled: set-up, surf beat, diffraction, obstacles, repeating x, 1-D mode"
+  }
+ },
+ "total_values": 128
+}

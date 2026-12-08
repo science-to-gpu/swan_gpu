@@ -1,0 +1,1107 @@
+{
+ "schema": "swg-tolerance-2",
+ "status": "PROPOSED - not approved; needs independent review and a manager ledger DECISION",
+ "level": "outputs",
+ "comparator": "swgcmp-2.0",
+ "scope": "delivered outputs of a converged free run (tables, block output .mat / VTK, spectral files, nest boundary files, hotfile); every rule is bound to quantity id, unit and format; a field without a row is EXACT",
+ "default": {
+  "class": "exact"
+ },
+ "observables": [
+  {
+   "match": "^hot\\.AC2$",
+   "class": "spectrum",
+   "rank": 3,
+   "calm_frac": 0.01,
+   "m0_mask_frac": 0.001,
+   "rel": 0.5,
+   "abs_calm_frac": 0.0001,
+   "m0_rel": 0.005,
+   "m0_calm_abs_frac": 2e-07,
+   "action_rel": 0.002,
+   "dir_deg": 0.5,
+   "point_energy_l1_rel_max": 0.01,
+   "abs_zero_peak": 0,
+   "qualification": "engineering-ceiling",
+   "note": "point_energy_l1_rel_max = 0.01 [I] (docs/consortium/tolerances_review_astra.md state revision 2): the delivered hot.AC2 ceilings hold only in conjunction with this shape test. Scope: registered record shape (mdc, msc, points) at iteration checkpoints only (only iteration AC2 supplied the state calibration); the moment proxies omit output integration windows and tails and qualify no delivered HS / period. Zero-input points and all-zero fields must be exactly zero; no negative action where the reference has none."
+  },
+  {
+   "match": "^hot\\.dir$",
+   "class": "absolute",
+   "abs": 0.0001220703125,
+   "ordered": true,
+   "half_spacing_cap": true,
+   "formats": [
+    "hot-unformatted"
+   ],
+   "qualification": "engineering-ceiling",
+   "note": "ordered, potentially signed spectral axis [deg]: abs = 4 ulp32(360 deg) = 0.0001220703125, below half the smallest bin spacing; identical count, order and convention, every coordinate checked (replaces rel = 1e-6 / zero calm)"
+  },
+  {
+   "match": "\\.Hsig$",
+   "class": "real",
+   "quantity": {
+    "id": 10,
+    "name": "Hsig"
+   },
+   "unit": "m",
+   "formats": [
+    "table-head",
+    "table-nohead",
+    "mat5-f4",
+    "vtk-float32"
+   ],
+   "calm_frac": 0.01,
+   "rel": 0.005,
+   "abs_calm_frac": 5e-08,
+   "abs_error_max": 0.01,
+   "min": 0,
+   "max": 100,
+   "abs_zero_peak": 0,
+   "qualification": "engineering-ceiling",
+   "requires": [
+    "SWOEXA tail-corrected 4 sqrt(m0) on interpolated action; a JHS savepoint cannot qualify HS"
+   ],
+   "note": "retained rel / abs_calm_frac; added min = 0 and abs_error_max = 0.01 m [I]; max = 100 m is a sanity ceiling [I]"
+  },
+  {
+   "match": "\\.Tm01$",
+   "class": "real",
+   "quantity": {
+    "id": 11,
+    "name": "Tm01"
+   },
+   "unit": "sec",
+   "formats": [
+    "table-head",
+    "table-nohead",
+    "mat5-f4",
+    "vtk-float32"
+   ],
+   "calm_frac": 0.01,
+   "rel": 0.01,
+   "abs_calm_frac": 0,
+   "abs_calm_ulp32": 2,
+   "abs_error_max": 0.05,
+   "min": 0,
+   "max": 1000,
+   "abs_zero_peak": 0,
+   "qualification": "engineering-ceiling",
+   "requires": [
+    "window, tails, current frame and the denominator exception of the period are checked by ROI fixtures"
+   ],
+   "note": "retained rel; added min = 0, abs_error_max = 0.05 s [I]; the unproven zero calm allowance is replaced by a same-input FP32 conversion budget of 2 ulp32 (formatted output is judged as printed); max = 1000 s is a sanity ceiling [I]"
+  },
+  {
+   "match": "\\.Tm02$",
+   "class": "real",
+   "quantity": {
+    "id": 32,
+    "name": "Tm02"
+   },
+   "unit": "sec",
+   "formats": [
+    "table-head",
+    "table-nohead",
+    "mat5-f4",
+    "vtk-float32"
+   ],
+   "calm_frac": 0.01,
+   "rel": 0.001,
+   "abs_calm_frac": 0,
+   "abs_calm_ulp32": 2,
+   "abs_error_max": 0.01,
+   "min": 0,
+   "max": 1000,
+   "abs_zero_peak": 0,
+   "qualification": "engineering-ceiling",
+   "requires": [
+    "window, tails, current frame and the denominator exception of the period are checked by ROI fixtures"
+   ],
+   "note": "retained rel; added min = 0, abs_error_max = 0.01 s [I]; the unproven zero calm allowance is replaced by a same-input FP32 conversion budget of 2 ulp32 (formatted output is judged as printed); max = 1000 s is a sanity ceiling [I]"
+  },
+  {
+   "match": "\\.Dir$",
+   "class": "circular",
+   "quantity": {
+    "id": 13,
+    "name": "Dir"
+   },
+   "unit": "degr",
+   "formats": [
+    "table-head",
+    "table-nohead",
+    "mat5-f4"
+   ],
+   "period": 360.0,
+   "abs": 0.02,
+   "range": [
+    0,
+    360
+   ],
+   "mask_sub": [
+    "[.]Dir$",
+    ".Hsig"
+   ],
+   "mask_min_fixture": "Hmin_m",
+   "mask_rule": "reference only: Hsig_ref > 0 and Hsig_ref >= Hmin_m = sqrt(0.001) * max(valid Hsig_ref), frozen per fixture",
+   "resultant_sub": [
+    "[.]Dir$",
+    ".Dspr"
+   ],
+   "resultant_min": 0.5,
+   "resultant_scaled": true,
+   "qualification": "engineering-ceiling",
+   "requires": [
+    "the co-located Hsig (energy mask) and Dspr (resultant witness) of the same file are delivered by both paths, are integrated over the same window as the direction (QUANTITY commands of the bound deck) and are judged by their own rows, also under --only",
+    "the frozen Hmin_m is the one of THIS reference (registered Hsig_ref_max == max valid Hsig of the reference)"
+   ],
+   "note": "retained abs = 0.02 deg; reference-only energy mask, raw range of every valid angle, positive compared count; the tolerance applies only where the co-located reference Dspr witnesses a normalised resultant FF = 1 - (Dspr pi/180)^2 / 2 >= resultant_min = 0.5 [I] (error amplification of the angle <= 1 / FF = 2); outside the mask or without a valid witness the direction must be identical (unwitnessed-direction). Vanishing resultant (rule dir-vanishing-resultant, lane m1b-swgcmp-followup): DIR = atan2(EEY, EEX) of the first moments (swanout1.ftn:3865-3915) and FF = MIN(1, |(EEX, EEY)| / ETOT) (swanout1.ftn:3961-3963), so a resultant error e moves the angle by <= e / FF rad; where the witnessed FF < resultant_min the limit is abs x resultant_min / FF_ref (the SAME component error as at FF = resultant_min, infinite at FF_ref = 0 where the direction is undefined); counted as `vanishing`"
+  },
+  {
+   "match": "\\.PkDir$",
+   "class": "peak_dir",
+   "quantity": {
+    "id": 14,
+    "name": "PkDir"
+   },
+   "unit": "degr",
+   "formats": [
+    "mat5-f4"
+   ],
+   "period": 360.0,
+   "abs": 0.0001,
+   "index": "IDIRM",
+   "index_exact": true,
+   "axis": "hot.dir",
+   "range": [
+    0,
+    360
+   ],
+   "mask_sub": [
+    "[.]PkDir$",
+    ".Hsig"
+   ],
+   "mask_min_fixture": "Hmin_m",
+   "mask_rule": "reference only: Hsig_ref > 0 and Hsig_ref >= Hmin_m = sqrt(0.001) * max(valid Hsig_ref), frozen per fixture",
+   "qualification": "engineering-ceiling",
+   "requires": [
+    "co-located witness of BOTH paths: block output on the frame COMPGRID with the hotfile of the same run (IDIRM, top-two energies from each path's own hot.AC2; swanout1.ftn 3828-3857, first strict maximum)",
+    "without the witness the values must be identical (peak-witness-missing)"
+   ],
+   "note": "the delivered direction of each path must be the bin its own spectrum elects (a stale index fails: peak-witness-inconsistent) and both paths must elect the same bin (peak-index); abs = 0.0001 deg retained for the conversion of the SAME bin; a round-off tie of the top two (margin <= 4 (n + 2) 2^-24) admits either bin"
+  },
+  {
+   "match": "\\.Dspr$",
+   "class": "bounded",
+   "quantity": {
+    "id": 16,
+    "name": "Dspr"
+   },
+   "unit": "degr",
+   "formats": [
+    "table-head",
+    "mat5-f4",
+    "vtk-float32"
+   ],
+   "rel": 0.005,
+   "abs_floor": 0.027976454840372228,
+   "abs_error_max": 0.1,
+   "min": 0,
+   "max": 81.02846845413956,
+   "mask_sub": [
+    "[.]Dspr$",
+    ".Hsig"
+   ],
+   "mask_min_fixture": "Hmin_m",
+   "mask_rule": "reference only: Hsig_ref > 0 and Hsig_ref >= Hmin_m = sqrt(0.001) * max(valid Hsig_ref), frozen per fixture",
+   "qualification": "engineering-ceiling",
+   "note": "|d| <= min(0.1 deg, max(abs_floor_deg, 0.005 Dspr_ref)) on every valid value incl. zero spread; abs_floor_deg = (180/pi) sqrt(2 * 2^-23) = one FP32 step of the normalised resultant near unity (replaces abs_calm_frac = 0, which the nest exceeded: 0.027976 -> 0.039565 deg); range [0, sqrt(2) 180/pi] with FP32 endpoint rounding; a printed value is out of range only if no raw value behind its printed digits is in range (SWAN prints sqrt(2) 180/pi = 81.0284685 as 81.0285 at zero-energy cells, E23 (c)). Energy mask (lane m1b-swgcmp-followup): the SAME reference-only Hsig mask as Dir (Dspr = sqrt(2 - 2 FF) 180/pi, swanout1.ftn:3961-3963, has no meaning where ETOT vanishes); masked cells are counted (energy_mask), not compared; an all-calm fixture needs an identical mask"
+  },
+  {
+   "match": "\\.RTpeak$",
+   "class": "peak_bin",
+   "quantity": {
+    "id": 12,
+    "name": "RTpeak"
+   },
+   "unit": "sec",
+   "formats": [
+    "table-head",
+    "table-nohead",
+    "mat5-f4"
+   ],
+   "index": "ISIGM",
+   "index_exact": true,
+   "value_ulp32": 2,
+   "axis": "hot.freq",
+   "min": 0,
+   "max": 1000,
+   "qualification": "engineering-ceiling",
+   "requires": [
+    "co-located witness of BOTH paths (ISIGM, top-two energies from each path's own hot.AC2; strict >, first winner, OVEXCV for no peak: swanout1.ftn 3752-3769)",
+    "without the witness the values must be identical (peak-witness-missing)"
+   ],
+   "note": "the period is 2 pi / sigma of the bin each path's own spectrum elects, within 2 ulp32; a stale index, a one-bin shift or a finite value where the witness has no peak fails; exact validity (OVEXCV positions)"
+  },
+  {
+   "match": "\\.TPsmoo$",
+   "class": "peak_fit",
+   "quantity": {
+    "id": 53,
+    "name": "TPsmoo"
+   },
+   "unit": "sec",
+   "formats": [
+    "table-head",
+    "table-nohead",
+    "mat5-f4"
+   ],
+   "rel": 5e-06,
+   "value_ulp32": 2,
+   "axis": "hot.freq",
+   "min": 0,
+   "max": 1000,
+   "qualification": "engineering-ceiling",
+   "requires": [
+    "co-located witness of BOTH paths: ISIGM, branch and the three bin energies from each path's own hot.AC2 (swanout1.ftn 3770-3824)",
+    "without the witness the values must be identical (peak-witness-missing)"
+   ],
+   "note": "rel = 5e-6 retained as a PROVISIONAL ceiling for resolved peaks; the type-53 branch of each path is evaluated from its own witness: three-bin fit on interior peaks (delivered value inside the round-off box of the fit), bin period for ISIGM = 1 or a non-concave fit (2 ulp32), OVEXCV for ISIGM = MSC / no peak (a finite TPS there fails); both paths the same bin and branch"
+  },
+  {
+   "match": "\\.Qb$",
+   "class": "bounded",
+   "quantity": {
+    "id": 8,
+    "name": "Qb"
+   },
+   "unit": "",
+   "formats": [
+    "mat5-f4",
+    "table-head",
+    "table-nohead",
+    "vtk-float32"
+   ],
+   "rel": 5e-05,
+   "abs_floor": 4.76837158e-07,
+   "abs_error_max": 1e-05,
+   "min": 0,
+   "max": 1,
+   "qualification": "calibrated",
+   "requires": [
+    "oracle quirk Q1: QB is undefined with ISURF = 0 and is never compared there (L0148 dual control)",
+    "the unit is blank: OVUNIT(8) = ' ' (swanmain.ftn:2001) printed as `[ ]` (swanout2.ftn:1462-1470)"
+   ],
+   "evidence": "tests/tolerances/fresh_twins/roi_qualification_evidence.json (proposed_rows, strata, holdout_test, mutants)",
+   "note": "prereg rule (m1b-roi-ratify, amendment_swgcmp_followup): rel = up125(4 x 1.09e-05), abs_floor = max(up125(4 x calm envelope), 4 ulp32(peak)) = 4.76837158e-07, abs_error_max = up125(4 x 1.37e-06); calibration pairs m1b_surf, m1b_nl_triad, m1b_nl_triad_lta x o0/fma; holdouts m1b_roi_surfspot_a/b x o0/fma judged by this row (binary qualified; formatted values as printed, raw claim proven from the printed digits or needs-binary-evidence); QB in [0, 1] (fraction of breaking waves); mutants qb_displaced / qb_wrong_value killed"
+  },
+  {
+   "match": "\\.Ssurf$",
+   "class": "bounded",
+   "quantity": {
+    "id": 55,
+    "name": "Ssurf"
+   },
+   "unit": "m2/s",
+   "formats": [
+    "mat5-f4",
+    "table-head",
+    "table-nohead",
+    "vtk-float32"
+   ],
+   "rel": 2e-05,
+   "abs_floor": 3.7252903e-09,
+   "abs_error_max": 5e-08,
+   "min": -10000.0,
+   "max": 10000.0,
+   "qualification": "calibrated",
+   "requires": [
+    "m2/s (INRHOG = 0); a rho g-scaled W/m2 field is another unit and fails the binding (unit-mismatch)",
+    "SIGNED: never clamped, never masked"
+   ],
+   "evidence": "tests/tolerances/fresh_twins/roi_qualification_evidence.json (proposed_rows, strata, holdout_test, mutants)",
+   "note": "prereg rule (m1b-roi-ratify, amendment_swgcmp_followup): rel = up125(4 x 2.7e-06), abs_floor = max(up125(4 x calm envelope), 4 ulp32(peak)) = 3.7252903e-09, abs_error_max = up125(4 x 5.59e-09); calibration pairs m1b_surf x o0/fma; holdouts m1b_roi_surfspot_a/b x o0/fma judged by this row (binary qualified; formatted values as printed, raw claim proven from the printed digits or needs-binary-evidence); SIGNED (lane m1b-swgcmp-followup): DISSURF = DSXSRF accumulates ADISSIP(2) = sum SDSDD (DISC0 + DISC1 ACT1) (swancom5.ftn:5070-5072, 5118, no ABS) with DISSC0 = -SURFA0 AC2_old and DISSC1 = +SURFA1 (swancom2.ftn:2192-2193); for ISURF = 1 SURFA0 = SbrD and SURFA1 = WS + SbrD, so a bin contributes SDSDD (WS N_new + SbrD (N_new - N_old)), negative where the action drops within the iteration (pinned serial: -1.42e-4 m2/s on surfspot_a, E23 (a)); |Ssurf| <= 1e4 m2/s is a sanity ceiling [I] (order estimate: Hs <= 100 m -> E <= 625 m2, alpha sigma_mean <= 4 pi s-1 -> |WS E| ~ 8e3); mutants ssurf_divided_by_rhog / ssurf_times_rhog / ssurf_sign_flipped / ssurf_clamped_at_zero killed"
+  },
+  {
+   "match": "\\.Ubot$",
+   "class": "bounded",
+   "quantity": {
+    "id": 6,
+    "name": "Ubot"
+   },
+   "unit": "m/s",
+   "formats": [
+    "mat5-f4",
+    "table-head",
+    "table-nohead",
+    "vtk-float32"
+   ],
+   "rel": 5e-06,
+   "abs_floor": 1.90734863e-06,
+   "abs_error_max": 2e-06,
+   "min": 0,
+   "qualification": "calibrated",
+   "requires": [
+    "UBOT = sqrt(2) x interpolated JUBOT (URMS = JUBOT); the JUBOT state row does not certify this output"
+   ],
+   "evidence": "tests/tolerances/fresh_twins/roi_qualification_evidence.json (proposed_rows, strata, holdout_test, mutants)",
+   "note": "prereg rule (m1b-roi-ratify, amendment_swgcmp_followup): rel = up125(4 x 5.58e-07), abs_floor = max(up125(4 x calm envelope), 4 ulp32(peak)) = 1.90734863e-06, abs_error_max = up125(4 x 4.77e-07); calibration pairs m1b_surf, m1b_sbot x o0/fma; holdouts m1b_roi_surfspot_a/b x o0/fma judged by this row (binary qualified; formatted values as printed, raw claim proven from the printed digits or needs-binary-evidence); mutant ubot_urms killed"
+  },
+  {
+   "match": "\\.Depth$",
+   "class": "real",
+   "quantity": {
+    "id": 4,
+    "name": "Depth"
+   },
+   "unit": "m",
+   "formats": [
+    "table-head",
+    "table-nohead",
+    "mat5-f4",
+    "vtk-float32"
+   ],
+   "calm_frac": 0.01,
+   "rel": 5e-07,
+   "abs_calm_frac": 5e-09,
+   "abs_zero_peak": 0,
+   "min": -12000,
+   "max": 12000,
+   "qualification": "calibrated",
+   "note": "retained; +-12000 m is a sanity ceiling [I]"
+  },
+  {
+   "match": "\\.Botlev$",
+   "class": "real",
+   "quantity": {
+    "id": 52,
+    "name": "Botlev"
+   },
+   "unit": "m",
+   "formats": [
+    "table-head",
+    "table-nohead",
+    "mat5-f4",
+    "vtk-float32"
+   ],
+   "calm_frac": 0.01,
+   "rel": 1e-06,
+   "abs_calm_frac": 5e-08,
+   "abs_zero_peak": 0,
+   "min": -12000,
+   "max": 12000,
+   "qualification": "calibrated",
+   "note": "retained; +-12000 m is a sanity ceiling [I]"
+  },
+  {
+   "match": "\\.Windv_x$",
+   "class": "real",
+   "quantity": {
+    "id": 26,
+    "name": "Windv"
+   },
+   "unit": "m/s",
+   "formats": [
+    "table-head",
+    "mat5-f4"
+   ],
+   "calm_frac": 0.01,
+   "rel": 1e-06,
+   "abs_calm_frac": 0.0,
+   "abs_zero_peak": 0,
+   "min": -150,
+   "max": 150,
+   "qualification": "calibrated",
+   "note": "retained; +-150 m/s is a sanity ceiling [I]"
+  },
+  {
+   "match": "\\.Windv_y$",
+   "class": "real",
+   "quantity": {
+    "id": 26,
+    "name": "Windv"
+   },
+   "unit": "m/s",
+   "formats": [
+    "table-head",
+    "mat5-f4"
+   ],
+   "calm_frac": 0.01,
+   "rel": 1e-06,
+   "abs_calm_frac": 0.0,
+   "abs_zero_peak": 0,
+   "min": -150,
+   "max": 150,
+   "qualification": "calibrated",
+   "note": "retained; +-150 m/s is a sanity ceiling [I]"
+  },
+  {
+   "match": "\\.X-WForce$",
+   "class": "real",
+   "quantity": {
+    "id": 20,
+    "name": "WForce"
+   },
+   "unit": "N/m2",
+   "formats": [
+    "table-head",
+    "mat5-f4"
+   ],
+   "calm_frac": 0.01,
+   "rel": 0.02,
+   "abs_calm_frac": 5e-05,
+   "abs_zero_peak": 0,
+   "min": -1000000.0,
+   "max": 1000000.0,
+   "qualification": "calibrated",
+   "note": "retained; +-1e+06 N/m2 is a sanity ceiling [I]"
+  },
+  {
+   "match": "\\.Y-WForce$",
+   "class": "real",
+   "quantity": {
+    "id": 20,
+    "name": "WForce"
+   },
+   "unit": "N/m2",
+   "formats": [
+    "table-head",
+    "mat5-f4"
+   ],
+   "calm_frac": 0.01,
+   "rel": 0.01,
+   "abs_calm_frac": 0.0,
+   "abs_zero_peak": 0,
+   "min": -1000000.0,
+   "max": 1000000.0,
+   "qualification": "calibrated",
+   "note": "retained; +-1e+06 N/m2 is a sanity ceiling [I]"
+  },
+  {
+   "match": "\\.Dist$",
+   "class": "exact",
+   "quantity": {
+    "id": 3,
+    "name": "Dist"
+   },
+   "unit": "m",
+   "qualification": "calibrated",
+   "note": "zero twin envelope on every deck: exact (was rel = 0, abs_calm_frac = 0)"
+  },
+  {
+   "match": "\\.Xp$",
+   "class": "exact",
+   "quantity": {
+    "id": 1,
+    "name": "Xp"
+   },
+   "qualification": "calibrated",
+   "note": "zero twin envelope on every deck: exact (was rel = 0, abs_calm_frac = 0); no unit binding: m on a cartesian deck, degr on a COORDINATES SPHERICAL deck (swanpre1.ftn:830, 836; lane m1b-swgcmp-followup), the typing of reference and candidate must agree (typing)"
+  },
+  {
+   "match": "\\.Yp$",
+   "class": "exact",
+   "quantity": {
+    "id": 2,
+    "name": "Yp"
+   },
+   "qualification": "calibrated",
+   "note": "zero twin envelope on every deck: exact (was rel = 0, abs_calm_frac = 0); no unit binding: m on a cartesian deck, degr on a COORDINATES SPHERICAL deck (swanpre1.ftn:830, 836; lane m1b-swgcmp-followup), the typing of reference and candidate must agree (typing)"
+  },
+  {
+   "match": "\\.X-Transp$",
+   "class": "exact",
+   "quantity": {
+    "id": 19,
+    "name": "Transp"
+   },
+   "unit": "m3/s",
+   "qualification": "calibrated",
+   "note": "zero twin envelope on every deck: exact (was rel = 0, abs_calm_frac = 0)"
+  },
+  {
+   "match": "\\.Y-Transp$",
+   "class": "exact",
+   "quantity": {
+    "id": 19,
+    "name": "Transp"
+   },
+   "unit": "m3/s",
+   "qualification": "calibrated",
+   "note": "zero twin envelope on every deck: exact (was rel = 0, abs_calm_frac = 0)"
+  }
+ ],
+ "fixtures": {
+  "refrac": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "sector",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 2.402,
+   "Hmin_m": 0.07595790939724448,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "shoal01": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "sector",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 2.5781,
+   "Hmin_m": 0.08152668035680098,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "shoal02": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "unstructured",
+    "dir_grid": "sector",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 2.58543,
+   "Hmin_m": 0.08175847530929133,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "slancur": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "sector",
+    "scat": 0,
+    "current": true,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.04632,
+   "Hmin_m": 0.03308754361387378,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "haringvliet01": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 3.2696404457092285,
+   "Hmin_m": 0.10339510938249276,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "haringvliet03": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 3.561,
+   "Hmin_m": 0.11260870747859598,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "f32harin": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "unstructured",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 3.2163407802581787,
+   "Hmin_m": 0.10170962596898972,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "canairy_parent": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": true,
+    "spherical": true,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 4.477737903594971,
+   "Hmin_m": 0.14159850540627567,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "shoal03": {
+   "role": "held-out",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "sector",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.60293,
+   "Hmin_m": 0.050689097298137,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "shoal04": {
+   "role": "held-out",
+   "effective_options": {
+    "grid": "unstructured",
+    "dir_grid": "sector",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.60294,
+   "Hmin_m": 0.05068941352590302,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "ring": {
+   "role": "held-out",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "sector",
+    "scat": 2,
+    "current": true,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.5426430702209473,
+   "Hmin_m": 0.04878265718573262,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "haringvliet02": {
+   "role": "held-out",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 3.239,
+   "Hmin_m": 0.1024261734128538,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "haringvliet04": {
+   "role": "held-out",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 3.528,
+   "Hmin_m": 0.11156515585074042,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "canairy_nest": {
+   "role": "held-out",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": true,
+    "spherical": true,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 3.449544668197632,
+   "Hmin_m": 0.10908418041994315,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_roi_surfspot_a": {
+   "role": "fresh-roi-holdout",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 2.0054268836975098,
+   "Hmin_m": 0.06341716633417725,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_roi_surfspot_b": {
+   "role": "fresh-roi-holdout",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 2.867952346801758,
+   "Hmin_m": 0.09069261636718674,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_sbot": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.7515387535095215,
+   "Hmin_m": 0.05538851871142329,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_surf": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 2.2272040843963623,
+   "Hmin_m": 0.07043037720722385,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_spherical": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": true,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 5.532009601593018,
+   "Hmin_m": 0.17493750378954576,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_wind_cap": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 0.8242922425270081,
+   "Hmin_m": 0.02606640943993253,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_wcap_calm": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 0.0,
+   "Hmin_m": 0.0,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": true
+  },
+  "m1b_nl_triad": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.92818021774292,
+   "Hmin_m": 0.06097441227347036,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_nl_triad_lta": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.8791905641555786,
+   "Hmin_m": 0.059425223402284,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  }
+ },
+ "strict_diagnostics": [
+  {
+   "name": "sharp-front-qc-current",
+   "cases": [
+    "ring"
+   ],
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "sector",
+    "scat": 2,
+    "current": true,
+    "breaking": false
+   },
+   "strict": "zero differing defined transport / strict-math words where the slice is supported, otherwise the whole-solve CPU fallback or a refusal is reported",
+   "prod": "not admitted: the tolerance view is computed and listed (its failures stay visible) and never applied; the general JHS / JUBOT / ALIAS1 (ex JDSS3) limits are NOT relaxed for it",
+   "note": "admission is by effective options (regular sector grid, SCAT 2 with current, breaking off: ring/INPUT.swn), not by the case name; a future sharp-front class needs a mechanism, independent decks and a new decision"
+  }
+ ],
+ "roi_manifest": {
+  "required": [
+   {
+    "id": 10,
+    "name": "Hsig",
+    "keyword": "HS"
+   },
+   {
+    "id": 11,
+    "name": "Tm01",
+    "keyword": "TM01"
+   },
+   {
+    "id": 12,
+    "name": "RTpeak",
+    "keyword": "RTP"
+   },
+   {
+    "id": 53,
+    "name": "TPsmoo",
+    "keyword": "TPS"
+   },
+   {
+    "id": 13,
+    "name": "Dir",
+    "keyword": "DIR"
+   },
+   {
+    "id": 16,
+    "name": "Dspr",
+    "keyword": "DSPR"
+   },
+   {
+    "id": 8,
+    "name": "Qb",
+    "keyword": "QB"
+   },
+   {
+    "id": 55,
+    "name": "Ssurf",
+    "keyword": "DISSURF"
+   },
+   {
+    "id": 6,
+    "name": "Ubot",
+    "keyword": "UBOT"
+   }
+  ],
+  "note": "the nine inversion observables of ADR-0005 section 2.4; swgcmp --roi fails when one is missing. Compare binary ROI at identical input first, then end-to-end cold and seeded runs."
+ },
+ "pending_rules": [
+  {
+   "name": "dir-unwitnessed",
+   "rule": "where no co-located reference Dspr is delivered with the direction (or the witness is invalid) the mean direction must be identical; a vanishing witnessed resultant is judged with abs x resultant_min / FF_ref (resultant_scaled); a first-moment component test (sum E cos, sum E sin over m0) is not registered"
+  },
+  {
+   "name": "dir-window",
+   "rule": "a DIR / PkDir field is judged with tolerance only when the bound deck proves that it, its Hsig mask and its Dspr witness are integrated over the same window (QUANTITY ... FMIN / FMAX / POWER ...); otherwise the comparison fails closed (mask-window-mismatch / mask-window-unverified)"
+  },
+  {
+   "name": "peak-witness-outside-compgrid",
+   "rule": "RTpeak / TPsmoo / PkDir on tables, at off-grid points or on any frame other than COMPGRID have no co-located spectrum of either path: they are compared exactly until SWAN-side witnesses (ISIGM / IDIRM, top-two energies, branch, three bin energies at the output point) are captured by the oracle and the port"
+  },
+  {
+   "name": "formatted-output-precision",
+   "rule": "formatted values are judged as printed (no allowance for the printed digit); the candidate must print with the formats of the reference writer; a limit finer than the print precision needs binary evidence (needs-binary-evidence)"
+  },
+  {
+   "name": "spectral-file-quantities",
+   "rule": "SPECOUT / NESTOUT quantities (VaDens, CDIR / NDIR, DSPRDEGR, EnDens, factor) are typed fields and EXACT: the m0-oracle `.numbers` envelope mixed units and calibrates none of them"
+  },
+  {
+   "name": "headerless-and-vtk-structure",
+   "rule": "headerless table columns are typed by the TABLE request of the deck; an unresolved column, VTK structure, coordinates, FSpr, Vel, Wlen and every quantity without a row are EXACT"
+  },
+  {
+   "name": "near-tie-peaks",
+   "rule": "RTpeak / TPsmoo / PkDir at flat or near-tied peaks are unqualified: a different winner fails unless the top two energies of the path's own witness tie within summation round-off"
+  }
+ ],
+ "prod_requirements": [
+  "a prod AOT build has its own build id, per-site FMA / reciprocal / native FP32, preserved declared DOUBLE and guards, no global fast math",
+  "the lockstep evidence is iteration 1 after four sweeps only: V0/V1 math and branch fixtures and V2 full-state, identical-entry PER-SWEEP comparisons at iterations 1 and >= 2 are required (sweep records are EXACT here: uncalibrated)",
+  "free-run bounds apply at each common iteration without resync; output bounds apply to independent stops, mixed batches, hotfiles and the next step / nest",
+  "record the raw convergence numerator, denominator, pre-rounded metric and threshold (iter.conv is compared exactly); run Haringvliet forced-18 and free-stop; a non-marginal predicate flip fails",
+  "strict = zero-word comparison (swgcmp --mode strict) on defined transport state and pinned strict-math sites; quirk masks only at documented sites",
+  "before a ledger DECISION: pin the table hashes, effective options / field manifest, physical budgets and comparator version (tests/tolerances/ratification_manifest.json); qualification of a prod binary needs its own pinned serial comparison JSON and backend witness"
+ ],
+ "notes": [
+  "formatted output: printed values are judged as delivered; the print quantum is read from the REFERENCE writer only and is reported (text_quantum), never added to a limit; a candidate printing with another format fails (print-format); physical ranges are checked on the raw candidate values",
+  "case, deck and effective options are bound to both runs (run.json + registered deck hash, or the option record of the savepoints); the caller's --case is a label and decides nothing; incomplete options fail",
+  "exception values: finite OVEXCV positions of a typed field must be identical in reference and candidate (exact validity); block output marks them with the registered NaN fill",
+  "min / max are independent physical bounds on every VALID candidate value (never on fills or exception values)",
+  "the m0-oracle rows `.c1 .. .c7`, `.numbers`, `.x`, `.y`, `.freq` are removed: positional and mixed-unit matches bind no quantity"
+ ],
+ "derivation": {
+  "review": "docs/consortium/tolerances_review_astra.md",
+  "calibration_evidence": "tests/tolerances/calibration_evidence.m0-oracle.json (table outputs)",
+  "rule_of_retained_numbers": "per quantity: envelope over calibration cases x {o0, fma} (runs that stopped at the serial iteration) times 4.0, rounded up to 1/2/5 x 10^n; hot.AC2 as in the free-run state file",
+  "held_out_exceeds_m0_oracle_proposal": {
+   "Dspr": {
+    "rel": 0.00019551871114054778,
+    "abs_calm_frac": 0.00031490469358337657,
+    "circular_deg": 0.0,
+    "n": 14
+   },
+   "dir": {
+    "rel": 2.3841870699932355e-07,
+    "abs_calm_frac": 4.2688762775940244e-08,
+    "circular_deg": 0.0,
+    "n": 12
+   }
+  },
+  "replay": "tests/tolerances/replay_report.json (every calibration and held-out pair under this judge)"
+ }
+}

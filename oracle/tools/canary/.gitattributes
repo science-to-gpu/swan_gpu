@@ -1,0 +1,2 @@
+# unified diffs legitimately contain "trailing whitespace" (empty context lines, pristine SWAN lines)
+*.patch -whitespace

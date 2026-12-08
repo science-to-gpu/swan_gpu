@@ -1,0 +1,84 @@
+{
+ "schema": "swg-exception-masks-1",
+ "case": "canairy_nest",
+ "sentinel": "0x7F800001",
+ "source": "SWAN 41.51 swanout2.ftn:2909 (NANVAL = 255*2**23+1), 3027-3032 (written where the value equals the exception value)",
+ "oracle": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f"
+ },
+ "fields": {
+  "nest_20260320_06.mat.Depth": {
+   "shape": [
+    246,
+    315
+   ],
+   "n_fill": 28255,
+   "sha256": "36fc8a8311eb816137c2420db61d7083644cd333fd2d588288e25cb5ea0d46b5"
+  },
+  "nest_20260320_06.mat.Hsig": {
+   "shape": [
+    246,
+    315
+   ],
+   "n_fill": 28255,
+   "sha256": "36fc8a8311eb816137c2420db61d7083644cd333fd2d588288e25cb5ea0d46b5"
+  },
+  "nest_20260320_06.mat.RTpeak": {
+   "shape": [
+    246,
+    315
+   ],
+   "n_fill": 28274,
+   "sha256": "1cbfd0fcd3f06fe24c4611404412172f33d94a20dfced5f3da5c7495d9d9a2ae"
+  },
+  "nest_20260320_06.mat.Tm01": {
+   "shape": [
+    246,
+    315
+   ],
+   "n_fill": 28274,
+   "sha256": "1cbfd0fcd3f06fe24c4611404412172f33d94a20dfced5f3da5c7495d9d9a2ae"
+  },
+  "nest_20260320_06.mat.Tm02": {
+   "shape": [
+    246,
+    315
+   ],
+   "n_fill": 28274,
+   "sha256": "1cbfd0fcd3f06fe24c4611404412172f33d94a20dfced5f3da5c7495d9d9a2ae"
+  },
+  "nest_20260320_06.mat.Dir": {
+   "shape": [
+    246,
+    315
+   ],
+   "n_fill": 28274,
+   "sha256": "1cbfd0fcd3f06fe24c4611404412172f33d94a20dfced5f3da5c7495d9d9a2ae"
+  },
+  "nest_20260320_06.mat.PkDir": {
+   "shape": [
+    246,
+    315
+   ],
+   "n_fill": 28274,
+   "sha256": "1cbfd0fcd3f06fe24c4611404412172f33d94a20dfced5f3da5c7495d9d9a2ae"
+  },
+  "nest_20260320_06.mat.TPsmoo": {
+   "shape": [
+    246,
+    315
+   ],
+   "n_fill": 28284,
+   "sha256": "fd61ad39c319b616cc8a79f460c928f64be35b0c6338984676adc1c12e62f743"
+  },
+  "nest_20260320_06.mat.Dspr": {
+   "shape": [
+    246,
+    315
+   ],
+   "n_fill": 28274,
+   "sha256": "1cbfd0fcd3f06fe24c4611404412172f33d94a20dfced5f3da5c7495d9d9a2ae"
+  }
+ }
+}

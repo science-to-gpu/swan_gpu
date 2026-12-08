@@ -1,0 +1,31 @@
+--- a/swancom1.ftn
++++ b/swancom1.ftn
+@@ -6021,6 +6021,7 @@
+ !
+ !     Set variables used outside the whitecapping scope
+ !
++      IF (ETOT.LE.0.) CALL SWGQ2P
+       AC2TOT = ACTOT
+       KMESPC = KM_WAM
+       SMEBRK = SIGM01
+@@ -12121,3 +12122,20 @@
+ 
+       RETURN
+       END
++!
++!     SWAN_GPU canary q2: poison stale M_WCAP moments
++      SUBROUTINE SWGQ2P
++      USE M_WCAP, ONLY: ACTOT, EDRKTOT, EKTOT, ETOT1, ETOT2, ETOT4,
++     &                  SIGM_WAM
++      IMPLICIT NONE
++      REAL PNAN
++      PNAN = TRANSFER(2141192192,1.)
++      ACTOT = PNAN
++      EDRKTOT = PNAN
++      EKTOT = PNAN
++      ETOT1 = PNAN
++      ETOT2 = PNAN
++      ETOT4 = PNAN
++      SIGM_WAM = PNAN
++      RETURN
++      END

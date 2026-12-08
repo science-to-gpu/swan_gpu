@@ -1,0 +1,168 @@
+{
+ "accuracy_log_last": [
+  100.0,
+  101.0
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m4_unstruct_prop.mat"
+ ],
+ "case": "m4_unstruct_prop",
+ "deck": "INPUT.swn",
+ "deck_origin": {
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ],
+  "path": "tests/cases/m4_unstruct_prop/mkdecks.py",
+  "sha256": "4a2d1ea488ceed207629c81fa44e559bab0d043575c9399ea557be212b358b98"
+ },
+ "deck_sha256": "6c79b28c879435b256f63b1f7aa235fb1ef7b65fee2948631eb87eb9905cc8f1",
+ "effective_options": {
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "ALPHA": 0.01,
+  "CDD": 0.5,
+  "CDRAG": 0.00123,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "CSS": 0.5,
+  "CURVAT": 0.005,
+  "DDIR": 10.0,
+  "DEPMIN": 0.05,
+  "DHABS": 0.005,
+  "DIR": 0.0,
+  "DREL": 0.01,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "EDMLPM": 0.0036,
+  "GRAV": 9.81,
+  "GRWMX": 1e+20,
+  "IBOT": 0,
+  "IBRAG": 0,
+  "ICEWIND": 0.0,
+  "IICE": 0,
+  "IMUD": 0,
+  "IQCM": 0,
+  "IQUAD": 0,
+  "IREFR": 1,
+  "ISURF": 0,
+  "ITERMX": 6,
+  "ITFRE": 1,
+  "ITRIAD": 0,
+  "ITURBV": 0,
+  "IVEG": 0,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "KAPPA": 0.41,
+  "LEVEL": 0.0,
+  "LIM_PM": 0.13,
+  "MDC": 36,
+  "MSC": 32,
+  "MTC": 1,
+  "NCELLS": 768,
+  "NFACES": 1192,
+  "NPNTS": 101.0,
+  "NSTATC": 0,
+  "NVERTS": 425,
+  "RHO": 1025.0,
+  "RHOA": 1.28,
+  "RHOAW": 0.001249,
+  "RHOW": 1025.0,
+  "UMIN": 1.0,
+  "WSPEED": 0.0,
+  "df/f": 0.1015
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is BSBT",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Surf breaking is off",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "grid": {
+  "mdc": 36,
+  "msc": 32,
+  "ncells": 768,
+  "nverts": 425,
+  "type": "unstructured"
+ },
+ "inputs": [
+  {
+   "name": "m4_unstruct_prop.node",
+   "sha256": "d964323b47086373e5461faa7a7f79130b7a4813c870ce1c8f4027efd8a7270b",
+   "src": "tests/cases/m4_unstruct_prop/m4_unstruct_prop.node"
+  },
+  {
+   "name": "m4_unstruct_prop.ele",
+   "sha256": "f3464a05d7d5a09817baa0a63980c8c7f58ce746ad86bf999f6f3b685dcbe8b3",
+   "src": "tests/cases/m4_unstruct_prop/m4_unstruct_prop.ele"
+  },
+  {
+   "name": "m4_unstruct_prop.bot",
+   "sha256": "7af7eb3153561de855343cc277826cc828fb1999f9c3064513142967d445a5c9",
+   "src": "tests/cases/m4_unstruct_prop/m4_unstruct_prop.bot"
+  }
+ ],
+ "iteration_option_switch": [],
+ "iterations": 6,
+ "kind": "unstructured",
+ "m4": {
+  "branches_targeted": [
+   "SwanCompUnstruc sweep/front/flist loop, nsweep = 4 (IQUAD = IWCAP = ISURF = 0, swanmain.ftn:4028) and the 1-sweep switch at ITSWP = 4 (FULCIR)",
+   "SwanSweepSel / SwanPropvelS refraction + frequency shift",
+   "SOLMAT theta tridiagonal",
+   "OFFSRC-like: no source term active"
+  ],
+  "mesh": {
+   "generator": "mkdecks.py mesh() NX=24 NY=16",
+   "ncells": 768,
+   "nverts": 425
+  }
+ },
+ "reference": {
+  "compiler": null,
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "host": {
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44",
+   "node": "fedora"
+  },
+  "label": "[M] single run, nice 19, taskset 2,3,8,9, shared host (not a benchmark timing)",
+  "outputs": {
+   "m4_unstruct_prop.mat": "7aa7fc555ea4f47cf5e7f5ab5ca82edbdb2a965df48ed9cb30a195b720ce8919",
+   "m4_unstruct_prop.spc": "01ba2714d940675acaf0f438fa83f4849e5ed6c6bc5b242a72f0b3b7798abe74",
+   "m4_unstruct_prop.tab": "995596a6cade63cb954f77080cc003c169d0f4215595625e568d5eb15a21735d",
+   "swg_final.hot": "25071d20020bbf8498ec23b8175877e761a8c096230910c6d448358e226b61a9"
+  },
+  "utc": "2026-12-08T09:41:07Z",
+  "variant": "serial",
+  "wall_s": 0.662
+ },
+ "source": "lane m4-unstruct-dag synthetic deck (tests/cases/m4_unstruct_prop/mkdecks.py): analytic Triangle mesh and bathymetry, no external data",
+ "timeout_s": 300,
+ "title": "OPTG=5 unstructured: pure propagation, shoaling and refraction over a plane slope + submerged shoal (Cartesian, no sources: OFF QUAD/WCAP/BREA, no wind, no friction)",
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ]
+}

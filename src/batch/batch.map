@@ -1,0 +1,7 @@
+/* libswg_batch.so exports only the C ABI of src/batch/batch_capi.h (lane m2-inverse-engine) */
+{
+  global:
+    swg_batch_*;
+  local:
+    *;
+};

@@ -1,0 +1,184 @@
+{
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m3_ext_quad_semi.mat",
+  "m3_ext_quad_semi.tab",
+  "m3_ext_quad_semi.spc"
+ ],
+ "case": "m3_ext_quad_semi",
+ "deck": "INPUT.swn",
+ "deck_origin": {
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ],
+  "path": "tests/m3_ext_phys/mk_fixtures.py",
+  "sha256": "d0a93e6ac8c723985604c5958008ad5f487750e36cbeb14e8d619dba009bd8b9"
+ },
+ "deck_sha256": "4d51c69ca250f4e9ffccaf76ce4ba31c77ed103c69e41bae7f5865f8b9eaaf3b",
+ "inputs": [
+  {
+   "name": "m3_ext_quad_semi.bot",
+   "sha256": "b6ab37125658a50c679c53e60a3beee550f37791f73cd44fda921729983b649a",
+   "src": "tests/cases/m3_ext_quad_semi/m3_ext_quad_semi.bot"
+  },
+  {
+   "name": "m3_ext_quad_semi.wnd",
+   "sha256": "dbb38d3349b88a11bf5b8abd291c1abe466c77971cbbda417521f65d513f9e33",
+   "src": "tests/cases/m3_ext_quad_semi/m3_ext_quad_semi.wnd"
+  }
+ ],
+ "kind": "structured",
+ "m3_ext_phys": {
+  "branches_targeted": [
+   "SWSNL1 IQUAD=1 sector+Jacobian"
+  ]
+ },
+ "source": "lane m3-ext-phys-pack synthetic deck (tests/m3_ext_phys/mk_fixtures.py): analytic bathymetry/forcing",
+ "timeout_s": 120,
+ "title": "IQUAD=1 semi-implicit DIA (SWSNL1 with Jacobian DSNL/PI3)",
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "grid": {
+  "mxc": 21,
+  "myc": 16,
+  "mcgrd": 337,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 21,
+  "MYC": 16,
+  "MCGRD": 337,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 15,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 1,
+  "IWCAP": 1,
+  "IWIND": 3,
+  "ITRIAD": 0,
+  "IQUAD": 1,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 1000.0,
+  "DY": 1000.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 0.1,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "LAMBDA": 0.25,
+  "CNL4": 30000000.0,
+  "CSH1": 5.5,
+  "CSH2": 0.833,
+  "CSH3": -1.25,
+  "(CDS2):": 2.36e-05,
+  ":": 0.00302,
+  ":#2": 2.0,
+  ":#3": 1.0,
+  ":#4": 1.0,
+  "ALPHA": 1.0,
+  "GAMMA": 0.73,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Wind drag is Wu",
+  "Snyder/Komen wind input",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [
+  {
+   "IWIND": 2,
+   "IWCAP": 0,
+   "IQUAD": 0
+  },
+  {
+   "IWIND": 3,
+   "IWCAP": 1,
+   "IQUAD": 1
+  }
+ ],
+ "iterations": 11,
+ "accuracy_log_last": [
+  100.0,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 0.94,
+  "label": "[M] single run, nice 19, taskset 3,9, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T10:22:49Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m3_ext_quad_semi.mat": "6ff734c57dbc9d16f22ea2429973815c1b6a946ac4b303c3bf7783215aefd44f",
+   "m3_ext_quad_semi.spc": "df409b899a52690501463f7311f99ae9d0e20c6aa55598d617a5a1140b7e5b89",
+   "m3_ext_quad_semi.tab": "c0188f324b6ee08f08fc3e246722f44e46e4fb2c47ec916757648b9a3c8d064d",
+   "swg_final.hot": "18c59b37e7e0942421dfd8ccbc618092442b5d5a4d924300beb85494159bd1d6"
+  }
+ }
+}

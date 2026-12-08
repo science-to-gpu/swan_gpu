@@ -1,0 +1,68 @@
+site_name: SWAN_GPU Documentation
+site_url: https://science-to-gpu.github.io/swan_gpu/
+site_description: Bit-exact ahead-of-time CUDA GPU port of SWAN 41.51 — fast, memory-lean, fail-closed coastal wave modeling and inverse bathymetry optimization.
+repo_url: https://github.com/science-to-gpu/swan_gpu
+repo_name: science-to-gpu/swan_gpu
+edit_uri: edit/main/docs/site/
+docs_dir: docs/site
+copyright: "Copyright &copy; 1993–2024 Delft University of Technology (SWAN 41.51) &amp; 2026 science-to-gpu contributors &middot; GPL-3.0-or-later"
+
+theme:
+  name: material
+  language: en
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.tabs.link
+    - toc.follow
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - tables
+  - toc:
+      permalink: true
+
+plugins:
+  - search
+
+nav:
+  - Home: index.md
+  - Getting Started: getting-started.md
+  - Benchmarks & Fidelity: benchmarks.md
+  - User Manual: user-manual.md
+  - Feature Matrix: feature-matrix.md
+  - Inverse & Nesting: inverse-and-nesting.md
+  - Architecture: architecture.md
+  - AI Agent Guide: ai-agent-guide.md
+  - Release Policy: release-policy.md

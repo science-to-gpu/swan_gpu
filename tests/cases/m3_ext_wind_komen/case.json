@@ -1,0 +1,186 @@
+{
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m3_ext_wind_komen.mat",
+  "m3_ext_wind_komen.tab",
+  "m3_ext_wind_komen.spc"
+ ],
+ "case": "m3_ext_wind_komen",
+ "deck": "INPUT.swn",
+ "deck_origin": {
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ],
+  "path": "tests/m3_ext_phys/mk_fixtures.py",
+  "sha256": "d0a93e6ac8c723985604c5958008ad5f487750e36cbeb14e8d619dba009bd8b9"
+ },
+ "deck_sha256": "03c602a5243bf0cac55dbb88212e0c3346fc4293aa94907523a88b8e247d4582",
+ "inputs": [
+  {
+   "name": "m3_ext_wind_komen.bot",
+   "sha256": "f5d4c2b141ed753d14a1fae507bb866813579bf9c60c4adb2b23a0686ab55227",
+   "src": "tests/cases/m3_ext_wind_komen/m3_ext_wind_komen.bot"
+  },
+  {
+   "name": "m3_ext_wind_komen.wnd",
+   "sha256": "16cb60b6674d226f2171193cc025277ca78545017480893b6eb1a846bb4a4511",
+   "src": "tests/cases/m3_ext_wind_komen/m3_ext_wind_komen.wnd"
+  }
+ ],
+ "kind": "structured",
+ "m3_ext_phys": {
+  "branches_targeted": [
+   "SWIND0 AGROW",
+   "SWIND3 Snyder/Komen",
+   "SWCAP IWCAP=1 Komen"
+  ]
+ },
+ "source": "lane m3-ext-phys-pack synthetic deck (tests/m3_ext_phys/mk_fixtures.py): analytic bathymetry/forcing",
+ "timeout_s": 120,
+ "title": "IWIND=3 Snyder/Komen + SWIND0 AGROW linear growth + IWCAP=1 Komen on 20x15 fetch grid",
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "grid": {
+  "mxc": 21,
+  "myc": 16,
+  "mcgrd": 337,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 21,
+  "MYC": 16,
+  "MCGRD": 337,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 15,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 1,
+  "IWCAP": 1,
+  "IWIND": 3,
+  "ITRIAD": 0,
+  "IQUAD": 2,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 1000.0,
+  "DY": 1000.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 0.1,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "LAMBDA": 0.25,
+  "CNL4": 30000000.0,
+  "CSH1": 5.5,
+  "CSH2": 0.833,
+  "CSH3": -1.25,
+  "(CDS2):": 2.36e-05,
+  ":": 0.00302,
+  ":#2": 2.0,
+  ":#3": 1.0,
+  ":#4": 1.0,
+  "ALPHA": 1.0,
+  "GAMMA": 0.73,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Wind drag is Wu",
+  "Snyder/Komen wind input",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [
+  {
+   "IWIND": 2,
+   "IWCAP": 0,
+   "IQUAD": 0
+  },
+  {
+   "IWIND": 3,
+   "IWCAP": 1,
+   "IQUAD": 2
+  }
+ ],
+ "iterations": 15,
+ "accuracy_log_last": [
+  45.54,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 1.074,
+  "label": "[M] single run, nice 19, taskset 3,9, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T10:22:45Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m3_ext_wind_komen.mat": "649a52ed4a4d1ea6a4511f4696157d36e6616cfa20eca1409e360247c1a19b23",
+   "m3_ext_wind_komen.spc": "5bff8f0021345ff3968663cdb15651b49a2136a32a38f4ba8f9073a21c3f7b6f",
+   "m3_ext_wind_komen.tab": "fb46746b6c65710000f7e6ed2d49439cea81d7c96d8592fd6eef6cfc5e46f892",
+   "swg_final.hot": "47e2c20e5f6a14f359fcc7dfebd2ae9af7423e68d831d37d0928b35366ccf1d1"
+  }
+ }
+}

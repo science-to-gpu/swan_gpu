@@ -1,0 +1,60 @@
+{
+ "schema": "swg-exception-masks-1",
+ "case": "m1b_spherical",
+ "sentinel": "0x7F800001",
+ "source": "SWAN 41.51 swanout2.ftn:2909 (NANVAL = 255*2**23+1), 3027-3032 (written where the value equals the exception value)",
+ "oracle": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f"
+ },
+ "fields": {
+  "m1b_spherical.mat.Depth": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 261,
+   "sha256": "ac36a1ec9dc54a34fb95f0d175081f92ad8b3b879222115e202fa69693af7dab"
+  },
+  "m1b_spherical.mat.Hsig": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 261,
+   "sha256": "ac36a1ec9dc54a34fb95f0d175081f92ad8b3b879222115e202fa69693af7dab"
+  },
+  "m1b_spherical.mat.Tm01": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 261,
+   "sha256": "ac36a1ec9dc54a34fb95f0d175081f92ad8b3b879222115e202fa69693af7dab"
+  },
+  "m1b_spherical.mat.RTpeak": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 261,
+   "sha256": "ac36a1ec9dc54a34fb95f0d175081f92ad8b3b879222115e202fa69693af7dab"
+  },
+  "m1b_spherical.mat.Dir": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 261,
+   "sha256": "ac36a1ec9dc54a34fb95f0d175081f92ad8b3b879222115e202fa69693af7dab"
+  },
+  "m1b_spherical.mat.Dspr": {
+   "shape": [
+    31,
+    41
+   ],
+   "n_fill": 261,
+   "sha256": "ac36a1ec9dc54a34fb95f0d175081f92ad8b3b879222115e202fa69693af7dab"
+  }
+ }
+}

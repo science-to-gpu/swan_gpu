@@ -1,0 +1,187 @@
+{
+ "case": "m1b_rot180",
+ "title": "V4-PROD Layer-2 rotation deck: m1b_roi_surfspot_a (full physics GEN3 WESTH + BREAKING + FRICTION + TRIAD DCTA + QUAD, wet/dry shoreline) rotated by 180 deg as a rigid motion of bathymetry, grid, wind, boundary and output points; LADDS-free outputs XP YP DEP HS TM01 RTP DIR DSPR QB UBOT",
+ "kind": "structured",
+ "source": "lane m1b-f1-v4-ratify generated deck (tests/v4_prod/v4_rot.py gen): exact rotation of a synthetic m1b-fixtures deck, no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "c6ec23172db14788824c1c0517f76877a95984945aa83e5e19b7c56acf02d6f0",
+ "deck_origin": {
+  "path": "tests/cases/m1b_roi_surfspot_a/INPUT.swn",
+  "sha256": "3f9eccf58431c30610f2f98ac2124f8270ab68971e6cc1479345feed9495f314",
+  "generator": "tests/v4_prod/v4_rot.py",
+  "changes": [
+   "rigid rotation by 180 deg (x' = Ly - y, y' = x applied 2 times): CGRID / INPGRID extents and mesh counts, bottom array (values copied as text), WIND and BOUNDSPEC directions + 90 k deg, boundary side, output POINTS",
+   "output requests replaced by the LADDS-free set XP YP DEP HS TM01 RTP DIR DSPR QB UBOT (no SPEC), file names m1b_rot180.*",
+   "HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE kept (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m1b_rot180.bot",
+   "src": "tests/cases/m1b_rot180/m1b_rot180.bot",
+   "sha256": "4a8d6661e523298d6ee8ea2a28ded023e826d0292c29a5d1c69df82c699a9560"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m1b_rot180.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "m1b": {
+  "branches_targeted": [
+   "full physics",
+   "breaking / incipient / no breaking",
+   "wet-dry",
+   "sweep quadrants permuted by 180 deg"
+  ],
+  "rotation_of": "m1b_roi_surfspot_a",
+  "rotation_deg": 180,
+  "roi_calibration_holdout": false,
+  "control_deck": false
+ },
+ "grid": {
+  "mxc": 61,
+  "myc": 41,
+  "mcgrd": 2502,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 61,
+  "MYC": 41,
+  "MCGRD": 2502,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 15,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 1,
+  "ISURF": 1,
+  "IWCAP": 7,
+  "IWIND": 5,
+  "ITRIAD": 5,
+  "IQUAD": 2,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 25.0,
+  "DY": 25.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 6.0,
+  "DIR": 20.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 0.1,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "LAMBDA": 0.25,
+  "CNL4": 30000000.0,
+  "CSH1": 5.5,
+  "CSH2": 0.833,
+  "CSH3": -1.25,
+  "TRFAC": 4.4,
+  "POWER": 1.333,
+  "URCRI": 0.63,
+  "GAMMA": 0.038,
+  "CDS2": 5e-05,
+  "BR": 0.00175,
+  "ALPHA": 1.0,
+  "GAMMA#2": 0.73,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "DCTA (Booij et al, 2009) is employed",
+  "Biphase based on Eldeberky (1996)",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Wind drag is Wu",
+  "Yan/Westhuysen wind input",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [
+  {
+   "IWIND": 2,
+   "IWCAP": 0,
+   "IQUAD": 0
+  },
+  {
+   "IWIND": 5,
+   "IWCAP": 7,
+   "IQUAD": 2
+  }
+ ],
+ "iterations": 15,
+ "accuracy_log_last": [
+  89.02,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 13.666,
+  "label": "[M] single run, nice 19, taskset 11, shared host (not a benchmark timing)",
+  "utc": "2026-12-07T14:17:44Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m1b_rot180.mat": "5fd388dbd8dce8eefe71c5e5d2f283fd9c3fe5632cdf49d0d986ec4e7d18c1f2",
+   "m1b_rot180.tab": "84c7c8d0855d346949bfd96cc7610094ae0b10a0635f696241398cf7353a5cb5",
+   "swg_final.hot": "b810dcea56bde0c2eba87b3c2afe7bf1fc8de93eb0f5eb6c178c0cc3b8ad13b7"
+  }
+ }
+}

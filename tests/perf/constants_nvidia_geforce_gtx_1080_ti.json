@@ -1,0 +1,1486 @@
+{
+ "schema": "swg-roof-card 2",
+ "card": "nvidia_geforce_gtx_1080_ti",
+ "device": {
+  "name": "NVIDIA GeForce GTX 1080 Ti",
+  "arch_major": 6,
+  "arch_minor": 1,
+  "sms": 28,
+  "warp": 32,
+  "max_threads_per_sm": 2048,
+  "max_threads_per_block": 1024,
+  "regs_per_block": 65536,
+  "regs_per_sm": 65536,
+  "shared_mem_per_block": 49152,
+  "shared_mem_per_block_optin": 49152,
+  "shared_mem_per_sm": 98304,
+  "l2_cache_bytes": 2883584,
+  "total_mem_bytes": 11705712640,
+  "free_mem_bytes_at_start": 10987896832,
+  "clock_khz": 1695500,
+  "memory_clock_khz": 5505000,
+  "memory_bus_bits": 352,
+  "nominal_bandwidth_bytes_per_s": 484440000000.0,
+  "driver_cuda": 13000,
+  "runtime_cuda": 12090,
+  "occupancy": {
+   "source": "cuda_occupancy.h (header 12.1), host-only calculator",
+   "compute": "6.1",
+   "max_blocks_per_sm": 32,
+   "reg_alloc_unit": 256,
+   "reg_alloc_granularity": "warp",
+   "max_regs_per_thread": 255,
+   "sub_partitions_per_sm": 4,
+   "smem_alloc_unit": 256,
+   "smem_per_sm_for_occupancy": 98304,
+   "smem_per_block_default_limit": 49152,
+   "smem_per_block_optin_limit": 49152,
+   "reserved_smem_per_block": 0,
+   "partitioned_global_caching_supported": true,
+   "partitioned_global_caching_modelled": "off (default attributes)",
+   "probes_threads_regs_smem": {
+    "32:16:0": 32,
+    "32:16:1000": 32,
+    "32:16:5376": 18,
+    "32:16:9472": 10,
+    "32:16:20000": 4,
+    "32:16:40000": 2,
+    "32:32:0": 32,
+    "32:32:1000": 32,
+    "32:32:5376": 18,
+    "32:32:9472": 10,
+    "32:32:20000": 4,
+    "32:32:40000": 2,
+    "32:40:0": 32,
+    "32:40:1000": 32,
+    "32:40:5376": 18,
+    "32:40:9472": 10,
+    "32:40:20000": 4,
+    "32:40:40000": 2,
+    "32:64:0": 32,
+    "32:64:1000": 32,
+    "32:64:5376": 18,
+    "32:64:9472": 10,
+    "32:64:20000": 4,
+    "32:64:40000": 2,
+    "32:65:0": 28,
+    "32:65:1000": 28,
+    "32:65:5376": 18,
+    "32:65:9472": 10,
+    "32:65:20000": 4,
+    "32:65:40000": 2,
+    "32:96:0": 20,
+    "32:96:1000": 20,
+    "32:96:5376": 18,
+    "32:96:9472": 10,
+    "32:96:20000": 4,
+    "32:96:40000": 2,
+    "32:128:0": 16,
+    "32:128:1000": 16,
+    "32:128:5376": 16,
+    "32:128:9472": 10,
+    "32:128:20000": 4,
+    "32:128:40000": 2,
+    "32:255:0": 8,
+    "32:255:1000": 8,
+    "32:255:5376": 8,
+    "32:255:9472": 8,
+    "32:255:20000": 4,
+    "32:255:40000": 2,
+    "64:16:0": 32,
+    "64:16:1000": 32,
+    "64:16:5376": 18,
+    "64:16:9472": 10,
+    "64:16:20000": 4,
+    "64:16:40000": 2,
+    "64:32:0": 32,
+    "64:32:1000": 32,
+    "64:32:5376": 18,
+    "64:32:9472": 10,
+    "64:32:20000": 4,
+    "64:32:40000": 2,
+    "64:40:0": 24,
+    "64:40:1000": 24,
+    "64:40:5376": 18,
+    "64:40:9472": 10,
+    "64:40:20000": 4,
+    "64:40:40000": 2,
+    "64:64:0": 16,
+    "64:64:1000": 16,
+    "64:64:5376": 16,
+    "64:64:9472": 10,
+    "64:64:20000": 4,
+    "64:64:40000": 2,
+    "64:65:0": 14,
+    "64:65:1000": 14,
+    "64:65:5376": 14,
+    "64:65:9472": 10,
+    "64:65:20000": 4,
+    "64:65:40000": 2,
+    "64:96:0": 10,
+    "64:96:1000": 10,
+    "64:96:5376": 10,
+    "64:96:9472": 10,
+    "64:96:20000": 4,
+    "64:96:40000": 2,
+    "64:128:0": 8,
+    "64:128:1000": 8,
+    "64:128:5376": 8,
+    "64:128:9472": 8,
+    "64:128:20000": 4,
+    "64:128:40000": 2,
+    "64:255:0": 4,
+    "64:255:1000": 4,
+    "64:255:5376": 4,
+    "64:255:9472": 4,
+    "64:255:20000": 4,
+    "64:255:40000": 2,
+    "96:16:0": 21,
+    "96:16:1000": 21,
+    "96:16:5376": 18,
+    "96:16:9472": 10,
+    "96:16:20000": 4,
+    "96:16:40000": 2,
+    "96:32:0": 21,
+    "96:32:1000": 21,
+    "96:32:5376": 18,
+    "96:32:9472": 10,
+    "96:32:20000": 4,
+    "96:32:40000": 2,
+    "96:40:0": 16,
+    "96:40:1000": 16,
+    "96:40:5376": 16,
+    "96:40:9472": 10,
+    "96:40:20000": 4,
+    "96:40:40000": 2,
+    "96:64:0": 10,
+    "96:64:1000": 10,
+    "96:64:5376": 10,
+    "96:64:9472": 10,
+    "96:64:20000": 4,
+    "96:64:40000": 2,
+    "96:65:0": 9,
+    "96:65:1000": 9,
+    "96:65:5376": 9,
+    "96:65:9472": 9,
+    "96:65:20000": 4,
+    "96:65:40000": 2,
+    "96:96:0": 6,
+    "96:96:1000": 6,
+    "96:96:5376": 6,
+    "96:96:9472": 6,
+    "96:96:20000": 4,
+    "96:96:40000": 2,
+    "96:128:0": 5,
+    "96:128:1000": 5,
+    "96:128:5376": 5,
+    "96:128:9472": 5,
+    "96:128:20000": 4,
+    "96:128:40000": 2,
+    "96:255:0": 2,
+    "96:255:1000": 2,
+    "96:255:5376": 2,
+    "96:255:9472": 2,
+    "96:255:20000": 2,
+    "96:255:40000": 2,
+    "128:16:0": 16,
+    "128:16:1000": 16,
+    "128:16:5376": 16,
+    "128:16:9472": 10,
+    "128:16:20000": 4,
+    "128:16:40000": 2,
+    "128:32:0": 16,
+    "128:32:1000": 16,
+    "128:32:5376": 16,
+    "128:32:9472": 10,
+    "128:32:20000": 4,
+    "128:32:40000": 2,
+    "128:40:0": 12,
+    "128:40:1000": 12,
+    "128:40:5376": 12,
+    "128:40:9472": 10,
+    "128:40:20000": 4,
+    "128:40:40000": 2,
+    "128:64:0": 8,
+    "128:64:1000": 8,
+    "128:64:5376": 8,
+    "128:64:9472": 8,
+    "128:64:20000": 4,
+    "128:64:40000": 2,
+    "128:65:0": 7,
+    "128:65:1000": 7,
+    "128:65:5376": 7,
+    "128:65:9472": 7,
+    "128:65:20000": 4,
+    "128:65:40000": 2,
+    "128:96:0": 5,
+    "128:96:1000": 5,
+    "128:96:5376": 5,
+    "128:96:9472": 5,
+    "128:96:20000": 4,
+    "128:96:40000": 2,
+    "128:128:0": 4,
+    "128:128:1000": 4,
+    "128:128:5376": 4,
+    "128:128:9472": 4,
+    "128:128:20000": 4,
+    "128:128:40000": 2,
+    "128:255:0": 2,
+    "128:255:1000": 2,
+    "128:255:5376": 2,
+    "128:255:9472": 2,
+    "128:255:20000": 2,
+    "128:255:40000": 2,
+    "256:16:0": 8,
+    "256:16:1000": 8,
+    "256:16:5376": 8,
+    "256:16:9472": 8,
+    "256:16:20000": 4,
+    "256:16:40000": 2,
+    "256:32:0": 8,
+    "256:32:1000": 8,
+    "256:32:5376": 8,
+    "256:32:9472": 8,
+    "256:32:20000": 4,
+    "256:32:40000": 2,
+    "256:40:0": 6,
+    "256:40:1000": 6,
+    "256:40:5376": 6,
+    "256:40:9472": 6,
+    "256:40:20000": 4,
+    "256:40:40000": 2,
+    "256:64:0": 4,
+    "256:64:1000": 4,
+    "256:64:5376": 4,
+    "256:64:9472": 4,
+    "256:64:20000": 4,
+    "256:64:40000": 2,
+    "256:65:0": 3,
+    "256:65:1000": 3,
+    "256:65:5376": 3,
+    "256:65:9472": 3,
+    "256:65:20000": 3,
+    "256:65:40000": 2,
+    "256:96:0": 2,
+    "256:96:1000": 2,
+    "256:96:5376": 2,
+    "256:96:9472": 2,
+    "256:96:20000": 2,
+    "256:96:40000": 2,
+    "256:128:0": 2,
+    "256:128:1000": 2,
+    "256:128:5376": 2,
+    "256:128:9472": 2,
+    "256:128:20000": 2,
+    "256:128:40000": 2,
+    "256:255:0": 1,
+    "256:255:1000": 1,
+    "256:255:5376": 1,
+    "256:255:9472": 1,
+    "256:255:20000": 1,
+    "256:255:40000": 1,
+    "512:16:0": 4,
+    "512:16:1000": 4,
+    "512:16:5376": 4,
+    "512:16:9472": 4,
+    "512:16:20000": 4,
+    "512:16:40000": 2,
+    "512:32:0": 4,
+    "512:32:1000": 4,
+    "512:32:5376": 4,
+    "512:32:9472": 4,
+    "512:32:20000": 4,
+    "512:32:40000": 2,
+    "512:40:0": 3,
+    "512:40:1000": 3,
+    "512:40:5376": 3,
+    "512:40:9472": 3,
+    "512:40:20000": 3,
+    "512:40:40000": 2,
+    "512:64:0": 2,
+    "512:64:1000": 2,
+    "512:64:5376": 2,
+    "512:64:9472": 2,
+    "512:64:20000": 2,
+    "512:64:40000": 2,
+    "512:65:0": 1,
+    "512:65:1000": 1,
+    "512:65:5376": 1,
+    "512:65:9472": 1,
+    "512:65:20000": 1,
+    "512:65:40000": 1,
+    "512:96:0": 1,
+    "512:96:1000": 1,
+    "512:96:5376": 1,
+    "512:96:9472": 1,
+    "512:96:20000": 1,
+    "512:96:40000": 1,
+    "512:128:0": 1,
+    "512:128:1000": 1,
+    "512:128:5376": 1,
+    "512:128:9472": 1,
+    "512:128:20000": 1,
+    "512:128:40000": 1,
+    "512:255:0": 0,
+    "512:255:1000": 0,
+    "512:255:5376": 0,
+    "512:255:9472": 0,
+    "512:255:20000": 0,
+    "512:255:40000": 0,
+    "1000:16:0": 2,
+    "1000:16:1000": 2,
+    "1000:16:5376": 2,
+    "1000:16:9472": 2,
+    "1000:16:20000": 2,
+    "1000:16:40000": 2,
+    "1000:32:0": 2,
+    "1000:32:1000": 2,
+    "1000:32:5376": 2,
+    "1000:32:9472": 2,
+    "1000:32:20000": 2,
+    "1000:32:40000": 2,
+    "1000:40:0": 1,
+    "1000:40:1000": 1,
+    "1000:40:5376": 1,
+    "1000:40:9472": 1,
+    "1000:40:20000": 1,
+    "1000:40:40000": 1,
+    "1000:64:0": 1,
+    "1000:64:1000": 1,
+    "1000:64:5376": 1,
+    "1000:64:9472": 1,
+    "1000:64:20000": 1,
+    "1000:64:40000": 1,
+    "1000:65:0": 0,
+    "1000:65:1000": 0,
+    "1000:65:5376": 0,
+    "1000:65:9472": 0,
+    "1000:65:20000": 0,
+    "1000:65:40000": 0,
+    "1000:96:0": 0,
+    "1000:96:1000": 0,
+    "1000:96:5376": 0,
+    "1000:96:9472": 0,
+    "1000:96:20000": 0,
+    "1000:96:40000": 0,
+    "1000:128:0": 0,
+    "1000:128:1000": 0,
+    "1000:128:5376": 0,
+    "1000:128:9472": 0,
+    "1000:128:20000": 0,
+    "1000:128:40000": 0,
+    "1000:255:0": 0,
+    "1000:255:1000": 0,
+    "1000:255:5376": 0,
+    "1000:255:9472": 0,
+    "1000:255:20000": 0,
+    "1000:255:40000": 0,
+    "1024:16:0": 2,
+    "1024:16:1000": 2,
+    "1024:16:5376": 2,
+    "1024:16:9472": 2,
+    "1024:16:20000": 2,
+    "1024:16:40000": 2,
+    "1024:32:0": 2,
+    "1024:32:1000": 2,
+    "1024:32:5376": 2,
+    "1024:32:9472": 2,
+    "1024:32:20000": 2,
+    "1024:32:40000": 2,
+    "1024:40:0": 1,
+    "1024:40:1000": 1,
+    "1024:40:5376": 1,
+    "1024:40:9472": 1,
+    "1024:40:20000": 1,
+    "1024:40:40000": 1,
+    "1024:64:0": 1,
+    "1024:64:1000": 1,
+    "1024:64:5376": 1,
+    "1024:64:9472": 1,
+    "1024:64:20000": 1,
+    "1024:64:40000": 1,
+    "1024:65:0": 0,
+    "1024:65:1000": 0,
+    "1024:65:5376": 0,
+    "1024:65:9472": 0,
+    "1024:65:20000": 0,
+    "1024:65:40000": 0,
+    "1024:96:0": 0,
+    "1024:96:1000": 0,
+    "1024:96:5376": 0,
+    "1024:96:9472": 0,
+    "1024:96:20000": 0,
+    "1024:96:40000": 0,
+    "1024:128:0": 0,
+    "1024:128:1000": 0,
+    "1024:128:5376": 0,
+    "1024:128:9472": 0,
+    "1024:128:20000": 0,
+    "1024:128:40000": 0,
+    "1024:255:0": 0,
+    "1024:255:1000": 0,
+    "1024:255:5376": 0,
+    "1024:255:9472": 0,
+    "1024:255:20000": 0,
+    "1024:255:40000": 0
+   },
+   "reserved_smem_source": "[I] not in the device record; 0 below compute capability 8 (the per-block driver reservation that cuda_occupancy.h adds exists from compute capability 8 on)"
+  }
+ },
+ "build": "commit fa937dfa6a9d; nvcc 12.9; native sm_61; strict --fmad=false (mix also --fmad=true)",
+ "holds": [
+  {
+   "utc": "2026-12-06T00:44:51Z",
+   "gpu_before": {
+    "query": "name,driver_version,temperature.gpu,utilization.gpu,memory.used,memory.total,pstate,clocks.current.graphics,clocks.current.memory,power.draw",
+    "values": "NVIDIA GeForce GTX 1080 Ti, 580.196.07, 52, 0 %, 545 MiB, 11264 MiB, P0, 1265 MHz, 4957 MHz, 59.91 W",
+    "utilization_pct": 0,
+    "compute_apps": [
+     "392161, /usr/bin/ptyxis, 80 MiB"
+    ],
+    "desktop_apps": [
+     "392161, /usr/bin/ptyxis, 80 MiB"
+    ],
+    "other_compute_apps": [],
+    "idle": true,
+    "loadavg": [
+     "2.89",
+     "3.20",
+     "3.74"
+    ]
+   },
+   "gpu_after": {
+    "query": "name,driver_version,temperature.gpu,utilization.gpu,memory.used,memory.total,pstate,clocks.current.graphics,clocks.current.memory,power.draw",
+    "values": "NVIDIA GeForce GTX 1080 Ti, 580.196.07, 54, 3 %, 545 MiB, 11264 MiB, P0, 1809 MHz, 4957 MHz, 84.89 W",
+    "utilization_pct": 3,
+    "compute_apps": [
+     "392161, /usr/bin/ptyxis, 80 MiB"
+    ],
+    "desktop_apps": [
+     "392161, /usr/bin/ptyxis, 80 MiB"
+    ],
+    "other_compute_apps": [],
+    "idle": false,
+    "loadavg": [
+     "2.58",
+     "2.81",
+     "3.40"
+    ]
+   },
+   "bench_seconds": 344.9857506752014
+  },
+  {
+   "utc": "2026-12-06T00:51:09Z",
+   "gpu_before": {
+    "query": "name,driver_version,temperature.gpu,utilization.gpu,memory.used,memory.total,pstate,clocks.current.graphics,clocks.current.memory,power.draw",
+    "values": "NVIDIA GeForce GTX 1080 Ti, 580.196.07, 53, 0 %, 545 MiB, 11264 MiB, P0, 1809 MHz, 4957 MHz, 85.29 W",
+    "utilization_pct": 0,
+    "compute_apps": [
+     "392161, /usr/bin/ptyxis, 80 MiB"
+    ],
+    "desktop_apps": [
+     "392161, /usr/bin/ptyxis, 80 MiB"
+    ],
+    "other_compute_apps": [],
+    "idle": true,
+    "loadavg": [
+     "2.70",
+     "2.81",
+     "3.38"
+    ]
+   },
+   "gpu_after": {
+    "query": "name,driver_version,temperature.gpu,utilization.gpu,memory.used,memory.total,pstate,clocks.current.graphics,clocks.current.memory,power.draw",
+    "values": "NVIDIA GeForce GTX 1080 Ti, 580.196.07, 55, 3 %, 545 MiB, 11264 MiB, P0, 1809 MHz, 4957 MHz, 85.19 W",
+    "utilization_pct": 3,
+    "compute_apps": [
+     "392161, /usr/bin/ptyxis, 80 MiB"
+    ],
+    "desktop_apps": [
+     "392161, /usr/bin/ptyxis, 80 MiB"
+    ],
+    "other_compute_apps": [],
+    "idle": false,
+    "loadavg": [
+     "2.72",
+     "2.76",
+     "3.18"
+    ]
+   },
+   "bench_seconds": 345.2250168323517
+  }
+ ],
+ "derived": {
+  "bw_star_bytes_per_s": 351830826115.9139,
+  "bw_star_kind": "mem.write_coalesced",
+  "bw_nominal_bytes_per_s": 484440000000.0,
+  "bw_star_over_nominal": 0.7262629554040002,
+  "bw_read_bytes_per_s": 335378516242.5157,
+  "bw_write_bytes_per_s": 351830826115.9139,
+  "bw_rw_coalesced_bytes_per_s": 314189282862.1764,
+  "bw_update_coalesced_bytes_per_s": 255782169520.1137,
+  "bw_update_strided_bytes_per_s": 99910027024.26357,
+  "bw_by_kind_bytes_per_s": {
+   "mem.read_coalesced": 335378516242.5157,
+   "mem.read_coalesced64": 334878964963.5964,
+   "mem.read_rows_mdc": 131782044306.38841,
+   "mem.read_stream": 55891208968.99197,
+   "mem.write_coalesced": 351830826115.9139,
+   "mem.copy_coalesced": 257573107850.9499,
+   "mem.copy_coalesced64": 314189282862.1764,
+   "mem.update_coalesced": 255782169520.1137,
+   "mem.update_rows_mdc": 99910027024.26357
+  },
+  "bw_cached_read_bytes_per_s": 602809795316.778,
+  "bw_shared_bytes_per_s": 3875739091817.593,
+  "class_seconds_per_op": {
+   "add": 1.64038988e-13,
+   "mul": 1.64545853e-13,
+   "fma": 1.66501578e-13,
+   "dadd": 4.969786025e-12,
+   "dmul": 4.969675365e-12,
+   "ddiv": 3.985949015e-11,
+   "div": 1.693238488e-12,
+   "sqrt": 2.102893952e-12,
+   "exp": 1.7309579e-12,
+   "log": 4.141066730000001e-12,
+   "log10": 4.30840872e-12,
+   "pow": 1.366661375e-11,
+   "sinh": 7.58898405e-12,
+   "cosh": 3.76285645e-12,
+   "tanh": 2.9500641400000003e-12,
+   "sin": 5.14528288e-12,
+   "cos": 5.38300674e-12,
+   "atan2": 8.62078835e-12,
+   "dexp": 7.46813381e-11,
+   "dlog": 1.407416191e-10,
+   "dpow": 4.693903151000001e-10,
+   "dsinh": 1.925654981e-10,
+   "dtanh": 1.802310421e-10,
+   "cmp": 0.0
+  },
+  "class_additivity": {
+   "arith.muladd.thr": {
+    "measured_s": 3.27442729e-13,
+    "sum_of_classes_s": 3.28584841e-13,
+    "ratio": 0.9965241488422772
+   },
+   "arith.fwd_rhs.thr": {
+    "measured_s": 3.27466657e-13,
+    "sum_of_classes_s": 3.28584841e-13,
+    "ratio": 0.996596970217503
+   },
+   "arith.back.thr": {
+    "measured_s": 2.12648503e-12,
+    "sum_of_classes_s": 2.021823329e-12,
+    "ratio": 1.051765997304901
+   },
+   "arith.fwd_full.thr": {
+    "measured_s": 2.35040817e-12,
+    "sum_of_classes_s": 2.35040817e-12,
+    "ratio": 1.0
+   },
+   "mix.transport_bin.strict.thr": {
+    "measured_s": 1.83744389e-11,
+    "sum_of_classes_s": 1.2490278878e-11,
+    "ratio": 1.4710991707610452
+   }
+  },
+  "class_model_factor": 0.9965241488422772,
+  "mix": {
+   "strict_s_per_bin": 1.83744389e-11,
+   "fma_s_per_bin": 1.57758113e-11,
+   "fma_gain": 1.1647222796078955,
+   "ops": "mul:46,add:30,cmp:5",
+   "strict_over_sum_of_classes": 1.4710991707610452
+  },
+  "latency_seconds": {
+   "add": 3.36520576e-09,
+   "mul": 3.363191665e-09,
+   "div": 3.974052305e-08,
+   "fma": 3.38895659e-09,
+   "muladd": 6.7275913e-09,
+   "sqrt": 3.7047387139999996e-08,
+   "fwd_rhs": 6.72516735e-09,
+   "back": 3.58357061e-08,
+   "fwd_full": 4.04272812e-08,
+   "fwd_rhs_fma": 3.38863048e-09,
+   "back_fma": 3.58383036e-08,
+   "back_fma_recip": 6.77509059e-09,
+   "roundtrip_shared": 2.091350174e-08,
+   "roundtrip_global": 1.4155329724e-07,
+   "div_num": 2.9110538749999996e-08
+  },
+  "width_scaling": {
+   "mix_strict": [
+    {
+     "name": "width.mix_strict.w1",
+     "tag": "w1",
+     "ctas": 1,
+     "s_per_unit": 8.08729028e-10,
+     "rate_per_s": 1236508107.6328077
+    },
+    {
+     "name": "width.mix_strict.w2",
+     "tag": "w2",
+     "ctas": 2,
+     "s_per_unit": 4.0452144e-10,
+     "rate_per_s": 2472056858.0987945
+    },
+    {
+     "name": "width.mix_strict.w4",
+     "tag": "w4",
+     "ctas": 4,
+     "s_per_unit": 2.02522502e-10,
+     "rate_per_s": 4937722920.290606
+    },
+    {
+     "name": "width.mix_strict.q1",
+     "tag": "q1",
+     "ctas": 7,
+     "s_per_unit": 1.15966589e-10,
+     "rate_per_s": 8623173352.110926
+    },
+    {
+     "name": "width.mix_strict.q2",
+     "tag": "q2",
+     "ctas": 14,
+     "s_per_unit": 5.80638881e-11,
+     "rate_per_s": 17222408500.749367
+    },
+    {
+     "name": "width.mix_strict.q3",
+     "tag": "q3",
+     "ctas": 21,
+     "s_per_unit": 3.87276881e-11,
+     "rate_per_s": 25821319295.32866
+    },
+    {
+     "name": "width.mix_strict.s1",
+     "tag": "s1",
+     "ctas": 28,
+     "s_per_unit": 2.90539811e-11,
+     "rate_per_s": 34418691075.69565
+    },
+    {
+     "name": "width.mix_strict.s2",
+     "tag": "s2",
+     "ctas": 56,
+     "s_per_unit": 2.00386132e-11,
+     "rate_per_s": 49903653013.27339
+    },
+    {
+     "name": "width.mix_strict.s4",
+     "tag": "s4",
+     "ctas": 112,
+     "s_per_unit": 1.8224769e-11,
+     "rate_per_s": 54870379975.73522
+    }
+   ],
+   "mem_update": [
+    {
+     "name": "width.mem_update.w1",
+     "tag": "w1",
+     "ctas": 1,
+     "s_per_unit": 2.48812199e-10,
+     "rate_per_s": 4019095542.819426
+    },
+    {
+     "name": "width.mem_update.w2",
+     "tag": "w2",
+     "ctas": 2,
+     "s_per_unit": 1.24878412e-10,
+     "rate_per_s": 8007789208.594357
+    },
+    {
+     "name": "width.mem_update.w4",
+     "tag": "w4",
+     "ctas": 4,
+     "s_per_unit": 6.30468122e-11,
+     "rate_per_s": 15861230173.347288
+    },
+    {
+     "name": "width.mem_update.q1",
+     "tag": "q1",
+     "ctas": 7,
+     "s_per_unit": 3.66400625e-11,
+     "rate_per_s": 27292529863.99791
+    },
+    {
+     "name": "width.mem_update.q2",
+     "tag": "q2",
+     "ctas": 14,
+     "s_per_unit": 1.92287871e-11,
+     "rate_per_s": 52005360234.08362
+    },
+    {
+     "name": "width.mem_update.q3",
+     "tag": "q3",
+     "ctas": 21,
+     "s_per_unit": 1.35434554e-11,
+     "rate_per_s": 73836400716.46709
+    },
+    {
+     "name": "width.mem_update.s1",
+     "tag": "s1",
+     "ctas": 28,
+     "s_per_unit": 1.06661472e-11,
+     "rate_per_s": 93754565847.35677
+    },
+    {
+     "name": "width.mem_update.s2",
+     "tag": "s2",
+     "ctas": 56,
+     "s_per_unit": 6.56020146e-12,
+     "rate_per_s": 152434343075.79938
+    },
+    {
+     "name": "width.mem_update.s4",
+     "tag": "s4",
+     "ctas": 112,
+     "s_per_unit": 4.27389425e-12,
+     "rate_per_s": 233978648395.43
+    }
+   ]
+  },
+  "t_sync_star_s": 4.26009148e-07,
+  "t_sync_star_kind": "dep.relay.atomic_word.g2",
+  "t_sync_on_device_s": 4.26009148e-07,
+  "t_grid_barrier_s": 7.34096094e-07,
+  "t_grid_barrier_lanes_s": 7.35706367e-07,
+  "t_relay_task_fence_s": 7.38983149e-07,
+  "t_sync_host_launch_sync_s": 4.70552409e-06,
+  "t_sync_host_launch_nosync_s": 1.33299907e-06,
+  "t_sync_relaxed_reported_only_s": 5.50540062e-07,
+  "handoff_seconds": {
+   "dep.relay.fence.g2": 7.27780946e-07,
+   "dep.relay.fence.gsm": 7.15127729e-07,
+   "dep.relay.fence.g2sm": 7.38029103e-07,
+   "dep.relay.atomic_word.g2": 4.26009148e-07,
+   "dep.relay.atomic_word.gsm": 4.57875504e-07,
+   "dep.relay.atomic_word.g2sm": 4.62098695e-07,
+   "dep.relay.fence_atomic.gsm": 7.32784431e-07,
+   "dep.relay.task_fence.gsm": 7.38983149e-07,
+   "dep.relay.task_atomic_word.gsm": 4.7614612e-07,
+   "dep.grid_barrier.gsm.lead": 7.34096094e-07,
+   "dep.grid_barrier.gsm.lanes": 7.35706367e-07,
+   "dep.grid_barrier.g2sm.lanes": 7.7735903e-07,
+   "dep.host_launch_sync.1x1": 4.7100879e-06,
+   "dep.host_launch_nosync.1x1": 1.33452044e-06,
+   "dep.host_launch_sync.level": 4.70552409e-06,
+   "dep.host_launch_nosync.level": 1.33299907e-06
+  },
+  "transfer_bytes_per_s": {
+   "xfer.h2d.pageable.1m": 9505122001.330051,
+   "xfer.d2h.pageable.1m": 6955223592.00714,
+   "xfer.h2d.pageable.64m": 13028666649.512257,
+   "xfer.d2h.pageable.64m": 12468484238.427607,
+   "xfer.h2d.pinned.1m": 12381529241.116497,
+   "xfer.d2h.pinned.1m": 12634648986.197092,
+   "xfer.h2d.pinned.64m": 13364106004.928097,
+   "xfer.d2h.pinned.64m": 13514203194.43735
+  },
+  "transfer_small_call_s": {
+   "xfer.h2d.pageable.4k": 4.19561660416e-06,
+   "xfer.d2h.pageable.4k": 5.60021430272e-06,
+   "xfer.h2d.pinned.4k": 4.8408889344e-06,
+   "xfer.d2h.pinned.4k": 4.69510135808e-06
+  },
+  "s1_floor_s": {
+   "context_s": {
+    "min": 0.062275815,
+    "median": 0.064200652
+   },
+   "first_launch_s": {
+    "min": 0.00105808,
+    "median": 0.0011129629899999998
+   },
+   "first_alloc_s": {
+    "min": 7.61129922e-05,
+    "median": 9.481450254999999e-05
+   },
+   "process_s": {
+    "min": 0.12862730026245117,
+    "median": 0.13470017910003662
+   }
+  }
+ },
+ "best_s_per_unit": {
+  "mem.read_coalesced": 2.9817056e-12,
+  "mem.read_coalesced64": 2.98615352e-12,
+  "mem.read_rows_mdc": 7.5882872e-12,
+  "mem.read_stream": 1.78919014e-11,
+  "mem.write_coalesced": 2.84227511e-12,
+  "mem.copy_coalesced": 3.88239288e-12,
+  "mem.copy_coalesced64": 3.18279475e-12,
+  "mem.update_coalesced": 3.90957666e-12,
+  "mem.update_rows_mdc": 1.00090054e-11,
+  "mem.read_cached": 1.65889806e-12,
+  "smem.move": 2.58015304e-13,
+  "dep.relay.relaxed.g2": 5.59049568e-07,
+  "dep.relay.relaxed.gsm": 5.50540062e-07,
+  "dep.relay.fence.g2": 7.27780946e-07,
+  "dep.relay.fence.gsm": 7.15127729e-07,
+  "dep.relay.fence.g2sm": 7.38029103e-07,
+  "dep.relay.atomic_word.g2": 4.26009148e-07,
+  "dep.relay.atomic_word.gsm": 4.57875504e-07,
+  "dep.relay.atomic_word.g2sm": 4.62098695e-07,
+  "dep.relay.fence_atomic.gsm": 7.32784431e-07,
+  "dep.relay.task_fence.gsm": 7.38983149e-07,
+  "dep.relay.task_atomic_word.gsm": 4.7614612e-07,
+  "dep.grid_barrier.gsm.lead": 7.34096094e-07,
+  "dep.grid_barrier.gsm.lanes": 7.35706367e-07,
+  "dep.grid_barrier.g2sm.lanes": 7.7735903e-07,
+  "dep.roundtrip_shared.lat1": 2.42787075e-08,
+  "dep.roundtrip_global.lat1": 1.44918503e-07,
+  "dep.syncthreads.alone": 1.02395668e-07,
+  "dep.syncthreads.all_sms": 5.88658472e-10,
+  "dep.host_launch_sync.1x1": 4.7100879e-06,
+  "dep.host_launch_nosync.1x1": 1.33452044e-06,
+  "dep.host_launch_sync.level": 4.70552409e-06,
+  "dep.host_launch_nosync.level": 1.33299907e-06,
+  "arith.add.thr": 3.28077976e-13,
+  "arith.mul.thr": 3.29091706e-13,
+  "arith.div.thr": 3.79572373e-12,
+  "arith.muladd.thr": 3.27442729e-13,
+  "arith.fma.thr": 1.66501578e-13,
+  "arith.sqrtadd.thr": 2.26693294e-12,
+  "arith.fwd_rhs.thr": 3.27466657e-13,
+  "arith.back.thr": 2.12648503e-12,
+  "arith.fwd_full.thr": 2.35040817e-12,
+  "arith.dadd.thr": 9.93957205e-12,
+  "arith.dmul.thr": 9.93935073e-12,
+  "arith.ddiv.thr": 7.97189803e-11,
+  "arith.dmuladd.thr": 9.93866695e-12,
+  "arith.add.lat1": 6.73041152e-09,
+  "arith.mul.lat1": 6.72638333e-09,
+  "arith.div.lat1": 7.94810461e-08,
+  "arith.muladd.lat1": 6.7275913e-09,
+  "arith.fma.lat1": 3.38895659e-09,
+  "arith.sqrtadd.lat1": 4.04125929e-08,
+  "arith.fwd_rhs.lat1": 6.72516735e-09,
+  "arith.back.lat1": 3.58357061e-08,
+  "arith.fwd_full.lat1": 4.04272812e-08,
+  "arith.fwd_rhs_fma.lat1": 3.38863048e-09,
+  "arith.back_fma.lat1": 3.58383036e-08,
+  "arith.back_fma_recip.lat1": 6.77509059e-09,
+  "arith.add.warp1": 2.10108096e-10,
+  "arith.fwd_rhs.warp1": 2.10111861e-10,
+  "arith.back.warp1": 1.11962949e-09,
+  "fn.base.thr": 1.64110735e-12,
+  "fn.exp.thr": 3.37206525e-12,
+  "fn.log.thr": 5.78217408e-12,
+  "fn.log10.thr": 5.94951607e-12,
+  "fn.pow.thr": 1.53077211e-11,
+  "fn.sinh.thr": 9.2300914e-12,
+  "fn.cosh.thr": 5.4039638e-12,
+  "fn.tanh.thr": 4.59117149e-12,
+  "fn.sin.thr": 6.78639023e-12,
+  "fn.cos.thr": 7.02411409e-12,
+  "fn.atan2.thr": 1.02618957e-11,
+  "fn.sqrt.thr": 4.04872057e-12,
+  "fn.div.thr": 3.85062036e-12,
+  "fn.dbase.thr": 1.98937529e-11,
+  "fn.dexp.thr": 9.4575091e-11,
+  "fn.dlog.thr": 1.60635372e-10,
+  "fn.dpow.thr": 4.89284068e-10,
+  "fn.dsinh.thr": 2.12459251e-10,
+  "fn.dtanh.thr": 2.00124795e-10,
+  "mix.transport_bin.strict.thr": 1.83744389e-11,
+  "mix.transport_bin.fma.thr": 1.57758113e-11,
+  "width.mix_strict.w1": 8.08729028e-10,
+  "width.mix_strict.w2": 4.0452144e-10,
+  "width.mix_strict.w4": 2.02522502e-10,
+  "width.mix_strict.q1": 1.15966589e-10,
+  "width.mix_strict.q2": 5.80638881e-11,
+  "width.mix_strict.q3": 3.87276881e-11,
+  "width.mix_strict.s1": 2.90539811e-11,
+  "width.mix_strict.s2": 2.00386132e-11,
+  "width.mix_strict.s4": 1.8224769e-11,
+  "width.mem_update.w1": 2.48812199e-10,
+  "width.mem_update.w2": 1.24878412e-10,
+  "width.mem_update.w4": 6.30468122e-11,
+  "width.mem_update.q1": 3.66400625e-11,
+  "width.mem_update.q2": 1.92287871e-11,
+  "width.mem_update.q3": 1.35434554e-11,
+  "width.mem_update.s1": 1.06661472e-11,
+  "width.mem_update.s2": 6.56020146e-12,
+  "width.mem_update.s4": 4.27389425e-12,
+  "xfer.h2d.pageable.4k": 1.02432046e-09,
+  "xfer.d2h.pageable.4k": 1.36723982e-09,
+  "xfer.h2d.pageable.1m": 1.05206435e-10,
+  "xfer.d2h.pageable.1m": 1.4377683e-10,
+  "xfer.h2d.pageable.64m": 7.6753825e-11,
+  "xfer.d2h.pageable.64m": 8.02022107e-11,
+  "xfer.h2d.pinned.4k": 1.18185765e-09,
+  "xfer.d2h.pinned.4k": 1.14626498e-09,
+  "xfer.h2d.pinned.1m": 8.07654677e-11,
+  "xfer.d2h.pinned.1m": 7.91474303e-11,
+  "xfer.h2d.pinned.64m": 7.48273023e-11,
+  "xfer.d2h.pinned.64m": 7.39962235e-11,
+  "s1.context_s": 0.062275815,
+  "s1.first_launch_s": 0.00105808
+ },
+ "benchmarks": {
+  "mem.read_coalesced": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 448 x 128 threads (16 blocks per SM, best of 27 configurations), array 1008.0 MiB"
+  },
+  "mem.read_coalesced64": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 448 x 64 threads (16 blocks per SM, best of 27 configurations), array 1008.0 MiB"
+  },
+  "mem.read_rows_mdc": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 112 x 128 threads (4 blocks per SM, best of 27 configurations), array 1023.8 MiB"
+  },
+  "mem.read_stream": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 224 x 32 threads (8 blocks per SM, best of 27 configurations), array 1023.8 MiB"
+  },
+  "mem.write_coalesced": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 28 x 128 threads (1 blocks per SM, best of 27 configurations), array 1023.8 MiB"
+  },
+  "mem.copy_coalesced": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 28 x 1024 threads (1 blocks per SM, best of 27 configurations), array 1008.0 MiB, read + write counted"
+  },
+  "mem.copy_coalesced64": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 28 x 1024 threads (1 blocks per SM, best of 27 configurations), array 1008.0 MiB, read + write counted"
+  },
+  "mem.update_coalesced": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 56 x 1024 threads (2 blocks per SM, best of 27 configurations), array 1008.0 MiB, read + write counted"
+  },
+  "mem.update_rows_mdc": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 56 x 128 threads (2 blocks per SM, best of 27 configurations), array 1023.8 MiB, read + write counted"
+  },
+  "mem.read_cached": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 28 x 256 threads, array 672.0 KiB (reported L2 2816 KiB)"
+  },
+  "smem.move": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 56 x 256 threads, 24576 B shared per block"
+  },
+  "dep.relay.relaxed.g2": {
+   "unit": "hop",
+   "ops": "",
+   "config": "2 resident blocks x 1 threads; volatile stores, no fence (ordering not defined by the CUDA memory model)"
+  },
+  "dep.relay.relaxed.gsm": {
+   "unit": "hop",
+   "ops": "",
+   "config": "28 resident blocks x 1 threads; volatile stores, no fence (ordering not defined by the CUDA memory model)"
+  },
+  "dep.relay.fence.g2": {
+   "unit": "hop",
+   "ops": "",
+   "config": "2 resident blocks x 1 threads; acc store, __threadfence, token store; volatile polling"
+  },
+  "dep.relay.fence.gsm": {
+   "unit": "hop",
+   "ops": "",
+   "config": "28 resident blocks x 1 threads; acc store, __threadfence, token store; volatile polling"
+  },
+  "dep.relay.fence.g2sm": {
+   "unit": "hop",
+   "ops": "",
+   "config": "56 resident blocks x 1 threads; acc store, __threadfence, token store; volatile polling"
+  },
+  "dep.relay.atomic_word.g2": {
+   "unit": "hop",
+   "ops": "",
+   "config": "2 resident blocks x 1 threads; one 64-bit word (hop, value) by atomicExch; volatile polling"
+  },
+  "dep.relay.atomic_word.gsm": {
+   "unit": "hop",
+   "ops": "",
+   "config": "28 resident blocks x 1 threads; one 64-bit word (hop, value) by atomicExch; volatile polling"
+  },
+  "dep.relay.atomic_word.g2sm": {
+   "unit": "hop",
+   "ops": "",
+   "config": "56 resident blocks x 1 threads; one 64-bit word (hop, value) by atomicExch; volatile polling"
+  },
+  "dep.relay.fence_atomic.gsm": {
+   "unit": "hop",
+   "ops": "",
+   "config": "28 resident blocks x 1 threads; acc store, __threadfence, token by atomicAdd; volatile polling"
+  },
+  "dep.relay.task_fence.gsm": {
+   "unit": "hop",
+   "ops": "",
+   "config": "28 resident blocks x 128 threads; as fence, leader of a block of lanes, three __syncthreads per hop"
+  },
+  "dep.relay.task_atomic_word.gsm": {
+   "unit": "hop",
+   "ops": "",
+   "config": "28 resident blocks x 128 threads; as atomic_word, leader of a block of lanes, three __syncthreads per hop"
+  },
+  "dep.grid_barrier.gsm.lead": {
+   "unit": "hop",
+   "ops": "",
+   "config": "28 resident blocks x 1 threads; atomic arrival counter, volatile polling, one __syncthreads per level"
+  },
+  "dep.grid_barrier.gsm.lanes": {
+   "unit": "hop",
+   "ops": "",
+   "config": "28 resident blocks x 128 threads; atomic arrival counter, volatile polling, one __syncthreads per level"
+  },
+  "dep.grid_barrier.g2sm.lanes": {
+   "unit": "hop",
+   "ops": "",
+   "config": "56 resident blocks x 128 threads; atomic arrival counter, volatile polling, one __syncthreads per level"
+  },
+  "dep.roundtrip_shared.lat1": {
+   "unit": "body",
+   "ops": "add:1,roundtrip:1",
+   "config": "1 block x 1 thread; volatile store, load of the same word, add"
+  },
+  "dep.roundtrip_global.lat1": {
+   "unit": "body",
+   "ops": "add:1,roundtrip:1",
+   "config": "1 block x 1 thread; volatile store, load of the same word, add"
+  },
+  "dep.syncthreads.alone": {
+   "unit": "barrier",
+   "ops": "",
+   "config": "grid 1 x 128 threads"
+  },
+  "dep.syncthreads.all_sms": {
+   "unit": "barrier",
+   "ops": "",
+   "config": "grid 448 x 128 threads"
+  },
+  "dep.host_launch_sync.1x1": {
+   "unit": "hop",
+   "ops": "",
+   "config": "grid 1 x 1 threads per launch, cudaDeviceSynchronize after each launch"
+  },
+  "dep.host_launch_nosync.1x1": {
+   "unit": "hop",
+   "ops": "",
+   "config": "grid 1 x 1 threads per launch, one synchronize at the end"
+  },
+  "dep.host_launch_sync.level": {
+   "unit": "hop",
+   "ops": "",
+   "config": "grid 28 x 128 threads per launch, cudaDeviceSynchronize after each launch"
+  },
+  "dep.host_launch_nosync.level": {
+   "unit": "hop",
+   "ops": "",
+   "config": "grid 28 x 128 threads per launch, one synchronize at the end"
+  },
+  "arith.add.thr": {
+   "unit": "body",
+   "ops": "add:2",
+   "config": "grid 224 x 256 threads, 32 bodies per loop iteration"
+  },
+  "arith.mul.thr": {
+   "unit": "body",
+   "ops": "mul:2",
+   "config": "grid 224 x 256 threads, 32 bodies per loop iteration"
+  },
+  "arith.div.thr": {
+   "unit": "body",
+   "ops": "div:2",
+   "config": "grid 224 x 256 threads, 32 bodies per loop iteration"
+  },
+  "arith.muladd.thr": {
+   "unit": "body",
+   "ops": "mul:1,add:1",
+   "config": "grid 224 x 256 threads, 32 bodies per loop iteration"
+  },
+  "arith.fma.thr": {
+   "unit": "body",
+   "ops": "fma:1",
+   "config": "grid 224 x 256 threads, 32 bodies per loop iteration"
+  },
+  "arith.sqrtadd.thr": {
+   "unit": "body",
+   "ops": "sqrt:1,add:1",
+   "config": "grid 224 x 256 threads, 32 bodies per loop iteration"
+  },
+  "arith.fwd_rhs.thr": {
+   "unit": "body",
+   "ops": "mul:1,add:1",
+   "config": "grid 224 x 256 threads, 32 bodies per loop iteration"
+  },
+  "arith.back.thr": {
+   "unit": "body",
+   "ops": "mul:1,add:1,div:1",
+   "config": "grid 224 x 256 threads, 32 bodies per loop iteration"
+  },
+  "arith.fwd_full.thr": {
+   "unit": "body",
+   "ops": "div:1,mul:2,add:2",
+   "config": "grid 224 x 256 threads, 32 bodies per loop iteration"
+  },
+  "arith.dadd.thr": {
+   "unit": "body",
+   "ops": "dadd:2",
+   "config": "grid 224 x 256 threads, 32 bodies per loop iteration"
+  },
+  "arith.dmul.thr": {
+   "unit": "body",
+   "ops": "dmul:2",
+   "config": "grid 224 x 256 threads, 32 bodies per loop iteration"
+  },
+  "arith.ddiv.thr": {
+   "unit": "body",
+   "ops": "ddiv:2",
+   "config": "grid 224 x 256 threads, 32 bodies per loop iteration"
+  },
+  "arith.dmuladd.thr": {
+   "unit": "body",
+   "ops": "dmul:1,dadd:1",
+   "config": "grid 224 x 256 threads, 32 bodies per loop iteration"
+  },
+  "arith.add.lat1": {
+   "unit": "body",
+   "ops": "add:2",
+   "config": "grid 1 x 1 threads, 32 bodies per loop iteration"
+  },
+  "arith.mul.lat1": {
+   "unit": "body",
+   "ops": "mul:2",
+   "config": "grid 1 x 1 threads, 32 bodies per loop iteration"
+  },
+  "arith.div.lat1": {
+   "unit": "body",
+   "ops": "div:2",
+   "config": "grid 1 x 1 threads, 32 bodies per loop iteration"
+  },
+  "arith.muladd.lat1": {
+   "unit": "body",
+   "ops": "mul:1,add:1",
+   "config": "grid 1 x 1 threads, 32 bodies per loop iteration"
+  },
+  "arith.fma.lat1": {
+   "unit": "body",
+   "ops": "fma:1",
+   "config": "grid 1 x 1 threads, 32 bodies per loop iteration"
+  },
+  "arith.sqrtadd.lat1": {
+   "unit": "body",
+   "ops": "sqrt:1,add:1",
+   "config": "grid 1 x 1 threads, 32 bodies per loop iteration"
+  },
+  "arith.fwd_rhs.lat1": {
+   "unit": "body",
+   "ops": "mul:1,add:1",
+   "config": "grid 1 x 1 threads, 32 bodies per loop iteration"
+  },
+  "arith.back.lat1": {
+   "unit": "body",
+   "ops": "mul:1,add:1,div:1",
+   "config": "grid 1 x 1 threads, 32 bodies per loop iteration"
+  },
+  "arith.fwd_full.lat1": {
+   "unit": "body",
+   "ops": "div:1,mul:2,add:2",
+   "config": "grid 1 x 1 threads, 32 bodies per loop iteration"
+  },
+  "arith.fwd_rhs_fma.lat1": {
+   "unit": "body",
+   "ops": "fma:1",
+   "config": "grid 1 x 1 threads, 32 bodies per loop iteration"
+  },
+  "arith.back_fma.lat1": {
+   "unit": "body",
+   "ops": "fma:1,div:1",
+   "config": "grid 1 x 1 threads, 32 bodies per loop iteration"
+  },
+  "arith.back_fma_recip.lat1": {
+   "unit": "body",
+   "ops": "fma:1,mul:1",
+   "config": "grid 1 x 1 threads, 32 bodies per loop iteration"
+  },
+  "arith.add.warp1": {
+   "unit": "body",
+   "ops": "add:2",
+   "config": "grid 1 x 32 threads, 32 bodies per loop iteration"
+  },
+  "arith.fwd_rhs.warp1": {
+   "unit": "body",
+   "ops": "mul:1,add:1",
+   "config": "grid 1 x 32 threads, 32 bodies per loop iteration"
+  },
+  "arith.back.warp1": {
+   "unit": "body",
+   "ops": "mul:1,add:1,div:1",
+   "config": "grid 1 x 32 threads, 32 bodies per loop iteration"
+  },
+  "fn.base.thr": {
+   "unit": "body",
+   "ops": "base:1",
+   "config": "grid 224 x 256 threads, arguments in [0.5, 10)"
+  },
+  "fn.exp.thr": {
+   "unit": "body",
+   "ops": "base:1,exp:1",
+   "config": "grid 224 x 256 threads, arguments in [-10, 3)"
+  },
+  "fn.log.thr": {
+   "unit": "body",
+   "ops": "base:1,log:1",
+   "config": "grid 224 x 256 threads, arguments in [0.01, 100)"
+  },
+  "fn.log10.thr": {
+   "unit": "body",
+   "ops": "base:1,log10:1",
+   "config": "grid 224 x 256 threads, arguments in [0.01, 100)"
+  },
+  "fn.pow.thr": {
+   "unit": "body",
+   "ops": "base:1,pow:1",
+   "config": "grid 224 x 256 threads, arguments in [0.01, 10)"
+  },
+  "fn.sinh.thr": {
+   "unit": "body",
+   "ops": "base:1,sinh:1",
+   "config": "grid 224 x 256 threads, arguments in [0.01, 6)"
+  },
+  "fn.cosh.thr": {
+   "unit": "body",
+   "ops": "base:1,cosh:1",
+   "config": "grid 224 x 256 threads, arguments in [0.01, 6)"
+  },
+  "fn.tanh.thr": {
+   "unit": "body",
+   "ops": "base:1,tanh:1",
+   "config": "grid 224 x 256 threads, arguments in [0.01, 6)"
+  },
+  "fn.sin.thr": {
+   "unit": "body",
+   "ops": "base:1,sin:1",
+   "config": "grid 224 x 256 threads, arguments in [0.01, 3.1)"
+  },
+  "fn.cos.thr": {
+   "unit": "body",
+   "ops": "base:1,cos:1",
+   "config": "grid 224 x 256 threads, arguments in [-1.5, 1.5)"
+  },
+  "fn.atan2.thr": {
+   "unit": "body",
+   "ops": "base:1,atan2:1",
+   "config": "grid 224 x 256 threads, arguments in [0.01, 10)"
+  },
+  "fn.sqrt.thr": {
+   "unit": "body",
+   "ops": "base:1,sqrt:1",
+   "config": "grid 224 x 256 threads, arguments in [0.01, 100)"
+  },
+  "fn.div.thr": {
+   "unit": "body",
+   "ops": "base:1,div:1",
+   "config": "grid 224 x 256 threads, arguments in [0.5, 10)"
+  },
+  "fn.dbase.thr": {
+   "unit": "body",
+   "ops": "dbase:1",
+   "config": "grid 224 x 256 threads, arguments in [0.5, 10)"
+  },
+  "fn.dexp.thr": {
+   "unit": "body",
+   "ops": "dbase:1,dexp:1",
+   "config": "grid 224 x 256 threads, arguments in [-10, 3)"
+  },
+  "fn.dlog.thr": {
+   "unit": "body",
+   "ops": "dbase:1,dlog:1",
+   "config": "grid 224 x 256 threads, arguments in [0.01, 100)"
+  },
+  "fn.dpow.thr": {
+   "unit": "body",
+   "ops": "dbase:1,dpow:1",
+   "config": "grid 224 x 256 threads, arguments in [0.01, 10)"
+  },
+  "fn.dsinh.thr": {
+   "unit": "body",
+   "ops": "dbase:1,dsinh:1",
+   "config": "grid 224 x 256 threads, arguments in [0.01, 6)"
+  },
+  "fn.dtanh.thr": {
+   "unit": "body",
+   "ops": "dbase:1,dtanh:1",
+   "config": "grid 224 x 256 threads, arguments in [0.01, 6)"
+  },
+  "mix.transport_bin.strict.thr": {
+   "unit": "body",
+   "ops": "mul:46,add:30,cmp:5",
+   "config": "grid 224 x 256 threads, strict (--fmad=false)"
+  },
+  "mix.transport_bin.fma.thr": {
+   "unit": "body",
+   "ops": "mul:46,add:30,cmp:5",
+   "config": "grid 224 x 256 threads, FMA contraction on (--fmad=true)"
+  },
+  "width.mix_strict.w1": {
+   "unit": "body",
+   "ops": "mul:46,add:30,cmp:5",
+   "config": "grid 1 x 128 threads, width_ctas=1, strict (--fmad=false)"
+  },
+  "width.mix_strict.w2": {
+   "unit": "body",
+   "ops": "mul:46,add:30,cmp:5",
+   "config": "grid 2 x 128 threads, width_ctas=2, strict (--fmad=false)"
+  },
+  "width.mix_strict.w4": {
+   "unit": "body",
+   "ops": "mul:46,add:30,cmp:5",
+   "config": "grid 4 x 128 threads, width_ctas=4, strict (--fmad=false)"
+  },
+  "width.mix_strict.q1": {
+   "unit": "body",
+   "ops": "mul:46,add:30,cmp:5",
+   "config": "grid 7 x 128 threads, width_ctas=7, strict (--fmad=false)"
+  },
+  "width.mix_strict.q2": {
+   "unit": "body",
+   "ops": "mul:46,add:30,cmp:5",
+   "config": "grid 14 x 128 threads, width_ctas=14, strict (--fmad=false)"
+  },
+  "width.mix_strict.q3": {
+   "unit": "body",
+   "ops": "mul:46,add:30,cmp:5",
+   "config": "grid 21 x 128 threads, width_ctas=21, strict (--fmad=false)"
+  },
+  "width.mix_strict.s1": {
+   "unit": "body",
+   "ops": "mul:46,add:30,cmp:5",
+   "config": "grid 28 x 128 threads, width_ctas=28, strict (--fmad=false)"
+  },
+  "width.mix_strict.s2": {
+   "unit": "body",
+   "ops": "mul:46,add:30,cmp:5",
+   "config": "grid 56 x 128 threads, width_ctas=56, strict (--fmad=false)"
+  },
+  "width.mix_strict.s4": {
+   "unit": "body",
+   "ops": "mul:46,add:30,cmp:5",
+   "config": "grid 112 x 128 threads, width_ctas=112, strict (--fmad=false)"
+  },
+  "width.mem_update.w1": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 1 x 128 threads, width_ctas=1, array 64.0 MiB, read + write counted"
+  },
+  "width.mem_update.w2": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 2 x 128 threads, width_ctas=2, array 64.0 MiB, read + write counted"
+  },
+  "width.mem_update.w4": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 4 x 128 threads, width_ctas=4, array 64.0 MiB, read + write counted"
+  },
+  "width.mem_update.q1": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 7 x 128 threads, width_ctas=7, array 64.0 MiB, read + write counted"
+  },
+  "width.mem_update.q2": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 14 x 128 threads, width_ctas=14, array 64.0 MiB, read + write counted"
+  },
+  "width.mem_update.q3": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 21 x 128 threads, width_ctas=21, array 64.0 MiB, read + write counted"
+  },
+  "width.mem_update.s1": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 28 x 128 threads, width_ctas=28, array 64.0 MiB, read + write counted"
+  },
+  "width.mem_update.s2": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 56 x 128 threads, width_ctas=56, array 64.0 MiB, read + write counted"
+  },
+  "width.mem_update.s4": {
+   "unit": "byte",
+   "ops": "",
+   "config": "grid 112 x 128 threads, width_ctas=112, array 63.9 MiB, read + write counted"
+  },
+  "xfer.h2d.pageable.4k": {
+   "unit": "byte",
+   "ops": "",
+   "config": "blocking cudaMemcpy, 4096 B per call, huge-page aligned"
+  },
+  "xfer.d2h.pageable.4k": {
+   "unit": "byte",
+   "ops": "",
+   "config": "blocking cudaMemcpy, 4096 B per call, huge-page aligned"
+  },
+  "xfer.h2d.pageable.1m": {
+   "unit": "byte",
+   "ops": "",
+   "config": "blocking cudaMemcpy, 1048576 B per call, huge-page aligned"
+  },
+  "xfer.d2h.pageable.1m": {
+   "unit": "byte",
+   "ops": "",
+   "config": "blocking cudaMemcpy, 1048576 B per call, huge-page aligned"
+  },
+  "xfer.h2d.pageable.64m": {
+   "unit": "byte",
+   "ops": "",
+   "config": "blocking cudaMemcpy, 67108864 B per call, huge-page aligned"
+  },
+  "xfer.d2h.pageable.64m": {
+   "unit": "byte",
+   "ops": "",
+   "config": "blocking cudaMemcpy, 67108864 B per call, huge-page aligned"
+  },
+  "xfer.h2d.pinned.4k": {
+   "unit": "byte",
+   "ops": "",
+   "config": "blocking cudaMemcpy, 4096 B per call"
+  },
+  "xfer.d2h.pinned.4k": {
+   "unit": "byte",
+   "ops": "",
+   "config": "blocking cudaMemcpy, 4096 B per call"
+  },
+  "xfer.h2d.pinned.1m": {
+   "unit": "byte",
+   "ops": "",
+   "config": "blocking cudaMemcpy, 1048576 B per call"
+  },
+  "xfer.d2h.pinned.1m": {
+   "unit": "byte",
+   "ops": "",
+   "config": "blocking cudaMemcpy, 1048576 B per call"
+  },
+  "xfer.h2d.pinned.64m": {
+   "unit": "byte",
+   "ops": "",
+   "config": "blocking cudaMemcpy, 67108864 B per call"
+  },
+  "xfer.d2h.pinned.64m": {
+   "unit": "byte",
+   "ops": "",
+   "config": "blocking cudaMemcpy, 67108864 B per call"
+  }
+ }
+}

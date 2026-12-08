@@ -1,0 +1,154 @@
+# SWAN_GPU — Complete Machine-Readable Digest (llms-full.txt)
+
+Repository: https://github.com/science-to-gpu/swan_gpu
+Docs Site:  https://science-to-gpu.github.io/swan_gpu/
+Target:     SWAN 41.51 (Delft University of Technology, Copyright (C) 1993-2024)
+License:    GNU General Public License v3.0 or later (GPL-3.0-or-later)
+Reference:  Pristine serial SWAN 41.51 (`swan4151.tar.gz` sha256 `325c229f3dde0b812db4ec9ae6fa1cd4086d2109562c389576590ce8f94b26bb`, `gfortran -O`, no FMA)
+
+---
+
+## 1. Quickstart (Build, Run, Verify)
+
+```bash
+git clone https://github.com/science-to-gpu/swan_gpu.git
+cd swan_gpu
+scripts/fetch_swan.sh                  # fetches & SHA-256 verifies official SWAN 41.51 tarball + test cases
+scripts/build_oracle.sh serial         # builds oracle/build/serial/swan.exe (~15 s)
+export SWG_CUDA_ARCH=61                # GPU compute capability (61=GTX 1080 Ti, 86=RTX 3090, 89=RTX 4090, 120=RTX 5090)
+scripts/build.sh cuda                  # builds libswg_host.so, swg-serve, swg-replay, tests, build/cuda/host/swangpu
+ctest --preset cuda --output-on-failure
+
+# Optional relocatable bundle ($ORIGIN/../lib RUNPATH, zero build paths):
+scripts/install_runtime.sh build/cuda ./dist/swan_gpu
+
+# Drop-in run + strict bit-exact verification:
+mkdir -p /tmp/swan_demo/{serial,gpu}
+cp external/testcases/haringvliet/* /tmp/swan_demo/serial/
+cp external/testcases/haringvliet/* /tmp/swan_demo/gpu/
+(cd /tmp/swan_demo/serial && "$PWD/oracle/build/serial/swan.exe")
+(cd /tmp/swan_demo/gpu && SWG_FALLBACK=none "$PWD/build/cuda/host/swangpu")
+PYTHONPATH=tools python3 -m swgcmp compare /tmp/swan_demo/serial /tmp/swan_demo/gpu --mode strict --out /tmp/swan_demo/cmp.json
+```
+
+CMake presets (`CMakePresets.json`): `cuda` (Release CUDA+CPU), `cpu` (Release CPU-only), `cpu-asan` (RelWithDebInfo ASan+UBSan), `debug` (Debug CUDA+CPU with NaN guards).
+
+---
+
+## 2. Measured Performance & Fidelity Summary (`[M]`, Strict FP = 0 Bit Diffs)
+
+- **Real Tenerife End-to-End (`swangpu` vs `swan.exe` on GTX 1080 Ti `sm_61`, 6 runs across 4 basins, all `max |dHs| = 0.000000 m`):**
+  - `h01_parent` (verbatim release, `291x195` sph, `.mat`+`.spec`+`PRINT`): `36.65 s -> 2.15 s` (`17.08x`)
+  - `TNF-MART-5` JONSWAP* (`204x223` UTM, `.mat`+`PRINT`): `64.40 s -> 2.24 s` (`28.71x`)
+  - `TNF-MART-5` Madsen VARFR*+ (`IBOT=3`, `.mat`+`PRINT`): `61.05 s -> 2.20 s` (`27.74x`)
+  - `TNF-MART-5` Collins VARFR*+ (`IBOT=2`, `.mat`+`PRINT`): `52.26 s -> 1.94 s` (`26.97x`)
+  - `TNF-LASA-5` JONSWAP* (`221x377` UTM, `.mat`+`PRINT`): `40.86 s -> 2.23 s` (`18.31x`)
+  - `TNF-MEDA-10` JONSWAP* (`351x350` UTM, `.mat`+`PRINT`): `31.72 s -> 2.44 s` (`13.01x`)
+  (* 5 Tenerife child runs across 3 basins timed on no-DISSURF diagnostic copies pending 1-row `kLaddsFixtures` allowlist update before `v1.0.0` tag; + Madsen/Collins VARFR ran on validation build `SWG_ADMIT=implemented`, verified 0 bit diffs on `sm_61`, staged for `22->25` promotion.)
+- **Canonical Full-Physics Kernel (`B=1`, `m1pos_bench` strict):**
+  - `canairy_parent` (`48k` pts, `NoDia`): `28.65 s` serial -> `0.616 s` (`46.5x`, GTX 1080 Ti) / `0.258 s` (`111.1x`, RTX 5090 dev `82e536b`)
+  - `canairy_nest` (`49k` pts, `NoDia`): `30.93 s` serial -> `0.704 s` (`43.9x`, GTX 1080 Ti) / `0.287 s` (`107.7x`, RTX 5090 dev)
+  - `haringvliet01` (`5.2k` pts, DIA): `20.79 s` serial -> `0.915 s` (`22.7x`, GTX 1080 Ti) / `0.407 s` (`51.1x`, RTX 5090 dev)
+- **Operational 12x Parent->Nest (`swg-serve`, GTX 1080 Ti release `graph/hybrid`):**
+  - **`11.046 s`** total wall for 24 solves + device handoff + 24 bit-exact MAT-5s (`0 / 12,886,560` diffs; `64.7x` serial; `13.2x` vs 16-rank CPU MPI `145.3 s`; `6.92 GB` VRAM; `device_allocs` constant `13/13/13`; `memcheck` 0 errors).
+- **Batched & Inverse Bathymetry (`strict` FP, 0 diffs):**
+  - `canairy_parent B=64 NoDia` (RTX 5090 dev): `1.804 s` (`28.2 ms/case`, `1,016x` serial)
+  - `canairy_parent B=8` distinct winds: `3.24 s` (`70.8x`, 1080 Ti) / `0.71 s` (`323x`, 5090 dev)
+  - `haringvliet01 B=8` distinct winds (DIA): `2.43 s` (`68.4x`, 1080 Ti) / `0.93 s` (`178x`, 5090 dev)
+  - `FIX-WD-5 B=64` full inverse workflow: `18.01 s` (`10.72 s` cold, 1080 Ti) / `10.10 s` (`1.77 s` cold, 5090 dev)
+  - `TNF-MART-5 B=100` full inverse workflow: `134.47 s` (`92.16 s` cold, 1080 Ti, `7.46 GiB` RSS) / `101.94 s` (`21.99 s` cold, 5090 dev pre-#37)
+- **VRAM Footprint:** `0.052-0.808 GB` single Tenerife basins (`FIX`/`MART`/`LASA`/`MEDA`/`PORI`), `6.527 GB` 1M-pt DCTA OTF (`<= 7.20 GB` R1 cap), `6.923 GB` Operational 12x P4 (`24` slots).
+- **Verification Scorecard:** `249/249` promotion gate PASS (`26` decks), `0/12.89M` P4 MAT diffs, `173/173` verbatim SWAN `.o` full-release physics routines (`341/341` CUDA), `0/83.05M` curvilinear/current diffs, `497/497` unstructured DAG tests, `0` spills / `0` PTX / `0` sanitizer errors.
+
+---
+
+## 3. Environment Variables (`SWG_*`) & ABI Status Codes
+
+### Release Variables (`libswg_host.so`, `swangpu`)
+- `SWG_FALLBACK=cpu|none` (default `cpu`): `cpu` runs embedded SWAN 41.51 Fortran solver when not GPU-admitted; `none` aborts fail-closed (`status -4`).
+- `SWG_RUN_RECORD=<path>|none|off` (default `swg_run.jsonl`): JSON-Lines audit record path.
+- `SWG_CAPSULE=<prefix>`: write verified binary dispatch-entry capsule `<prefix>.0001.swgc`.
+- `SWG_CAPSULE_MAX=<int>` (default `1`): max capsules dumped per run.
+- `SWG_FAIL_CAPSULE=<path>`: write diagnostic capsule on admitted solve failure / snapshot restore.
+- `SWG_STATE_CRC=0|1` (default `0`): record pre/post `SWG_STATE` CRC-32 checksums in `swg_run.jsonl`.
+
+### Validation-Build-Only Variables (`val/host/swangpu`, `swg-serve_val`; IGNORED in release builds)
+- `SWG_ADMIT=implemented`: admit `gpu-implemented` rows (e.g. `IBOT=2/3`, `VARFR=1`, unsealed CUDA arch).
+- `SWG_BACKEND=cuda|cpu`: select single-source backend.
+- `SWG_M1POS_EXECUTOR=levels|graph|coop|queue`: select DAG executor.
+- `SWG_M1POS_MAPPING=cta|warp|hybrid`: select thread mapping.
+- `SWG_BRIDGE=device|upload`, `SWG_BRIDGE_AUDIT=0|1`: nonstationary `SNEXTI` handoff controls.
+
+### C ABI Status Codes (`src/abi/swg.h`, `SWG_ABI_VERSION = 3`)
+- `0` `SWG_OK`: core solved
+- `1` `SWG_CPU_PATH`: embedded Fortran solver ran
+- `-1` `SWG_ERR_ARG`, `-2` `SWG_ERR_STATE`, `-3` `SWG_ERR_IO`, `-4` `SWG_ERR_NO_FALLBACK`, `-5` `SWG_ERR_ADMISSION`, `-6` `SWG_ERR_FORMAT`, `-7` `SWG_ERR_INTERNAL`, `-8` `SWG_ERR_BUSY`
+
+### `swg_run.jsonl` Schema
+- Line 1 (run header): `{"type":"run","record_version":1,"libswg":"<sha>","preset":"<preset>","fp_profile":"strict","abi":3}`
+- Line 2+ (per dispatch): `{"type":"dispatch","n":1,"backend":"cuda|cpu|fortran","fallback":"cpu|none","advance_status":0,"gpu_admitted":true,"reason":"...","gate_rows":[{"id":"...","value":"...","status":"gpu-validated|gpu-implemented|cpu-only"}],"blockers":[],"options":{...},"epoch":1,"admission":"gpu-validated|gpu-implemented","binary":"release|validation","fp_profile":"strict","solve":{...},"error":null}`
+- `PRINT` line: exactly one line per solve starting with ` SWG: solve backend=<cuda|cpu|fortran|none> reason=<text>`.
+
+---
+
+## 4. `swg-serve` Protocol (`swg-serve/1`, NDJSON)
+
+CLI: `swg-serve [--backend auto|cuda|cpu] [--allow-root DIR]...` (default `--allow-root /dev/shm`; confined descriptor-relative I/O, no symlinks below root, atomic `tmp + renameat` outputs).
+Exit codes: `0` clean shutdown, `1` init failure, `2` CLI usage error.
+Every request line on stdin produces one JSON reply line on stdout with `"ok": true|false`, `"us": <microseconds>`, and `"error"` when `"ok": false`. Requests are transactional (failures mutate nothing).
+
+Operations:
+- `hello` -> `{ok, protocol:"swg-serve/1", backend, device, cc, build, vram_free, vram_total}`
+- `load_parent` `{name, capsule, hotfile, xoffs, yoffs, nautical, [slots]}`
+- `load_state` `{parent, slot, ac2:{path,bytes,crc32}, dep2:{path,bytes,crc32}}`
+- `plan` `{name, parent, ngrid:{xpn,ypn,alpn,xlenn,ylenn,mxn,myn}}`
+- `extract` `{plan, slot, [job]}` -> returns single-use 64-bit `token`
+- `ingest` `{name, ascii:{path}|binary:{path,bytes,crc32}, [expect]}`
+- `handoff` `{token, [expect], [fallback], [write_ascii], [write_binary], [digest]}`
+- `load_m1pos` `{name, capsule, [as_parent], [nautical], [executor], [mapping]}`
+- `solve_m1pos` `{name, [extract_plan], [apply_token], [closed], [job]}`
+- `load_p4` `{name, parents:[...], nests:[...], ngrid:{...}, [closed], [parent_tile], [nest_tile], [executor], [mapping], [parent_roi], [nest_roi]}`
+- `run_p4` `{name, outputs:{parent:[...], nest:[...]}, [parents], [nests], [job]}`
+- `stats` -> `{ok, jobs, errors, device_allocs, device_bytes, fallbacks, ...}`
+- `shutdown` -> releases device memory and exits 0
+
+---
+
+## 5. `FullPhysEngine` C++ API (`src/batch/batch_fullphys.h`) & Direct-VRAM ROI (`src/roi/roi_capi.h`)
+
+Namespace `swg::batch`:
+- `FpConfig`: `backend` (`"cpu"|"cuda"`), `executor` (`"levels"|"graph"|"coop"|"queue"`), `mapping` (`""|"cta"|"warp"|"hybrid"`), `capacity`, `ngroups`, `slot_group[]`, `wlev`.
+- `FullPhysEngine`:
+  - `create(capsule_path, cfg, &err)` — runs `fp_row_gate` (same feature gate as `swg_create`), initializes `G` groups.
+  - `update_bathymetry(g, botlev, n, wlev, &err, botlev_is_device=false)` — staged atomic rebuild of all depth-dependent tables + fresh `table_epoch(g)`; full rollback on error.
+  - `update_friction(g, frcoef, n, &err, frcoef_is_device=false)` — staged atomic update of `FRCOEF` (`IBOT=2` Collins / `IBOT=3` Madsen on `VARFR` decks).
+  - `set_boundary_rows(slot, rows, n, &err)` / `set_boundary(slot, SwgNestBndDesc*, &err)` — per-slot boundary spectra.
+  - `init(slot, mode, src, &err)` — `kFpInitCold (0)`, `kFpInitWarm (1, ICOND=4)`, `kFpInitResetFrom (2, ICOND=4 from src)`.
+  - `solve(slots, n, out_receipts, &err)` / `solve_tiled(slots, n, vram_cap, out_receipts, &tiling, &err)` — exact VRAM-tiled solving (`fp_epoch_check` prevents stale tables).
+  - `roi_extract(slot, roi_backend, bnaut, inrhog, &FpRoi, &err)` — `swanout1`-exact extraction without disk I/O.
+  - `download(slot, &ac2, &err)` / `state_view(slot, &n)` / `budget_bytes(n, g)` / `max_cases(vram_cap, g)` / `host_bytes_per_slot()` / `release_executor()`.
+
+12 `SwgRoiQty` observables (`src/roi/roi_capi.h`, Python `python/swg_batch`):
+`SWG_ROI_HS` (`Hsig` [10]), `SWG_ROI_TM01` (`Tm01` [11]), `SWG_ROI_RTP` (`RTpeak` [12]), `SWG_ROI_TPS` (`TPsmoo` [53]), `SWG_ROI_DIR` (`Dir` [13]), `SWG_ROI_DSPR` (`Dspr` [16]), `SWG_ROI_QB` (`Qb` [8]), `SWG_ROI_DISSURF` (`Ssurf` [55]), `SWG_ROI_UBOT` (`Ubot` [6]), `SWG_ROI_PDIR` (`PkDir` [14]), `SWG_ROI_DEP` (`Depth` [4]), `SWG_ROI_URMS` (`Urms` [34]) + optional sparse 2-D `AC2` + zero-copy DLPack (`swg_batch.from_dlpack`).
+
+---
+
+## 6. Feature Matrix (`features.yaml`, `v1.0.0` `strict` `sm_61`)
+
+- **`gpu-validated` (22 explicit rows / 44 census values):**
+  `grid.type=regular`, `grid.oned=0`, `grid.repeating_x=0`, `grid.spherical=0|1`, `mode.nstatc=0|1` (nonstat pure transport), `propagation.scheme=PROPSC=1|2` (`BSBT`/`SORDUP`), `wind.iwind=0|5` (`GEN3 WESTH`), `whitecapping.iwcap=0|7`, `quadruplets.iquad=0|2` (DIA), `triads.itriad=0|1|5` (LTA/DCTA), `breaking.isurf=0|1`, `friction.ibot=0|1` (JONSWAP).
+- **`gpu-implemented` (3 rows, validation builds with `SWG_ADMIT=implemented`, staged for promotion):**
+  `friction.ibot=2` (Collins), `friction.ibot=3` (Madsen), `friction.varfr=1` (`INPGRID FRICTION`).
+- **Roadmap (`v1.x` & `v2.0.0`, fail-closed to Fortran fallback today):**
+  `v1.x`: nonstationary full physics (`PROPSC=3` S&L, `DYNDEP=1`, hosted `ICOND=4`, active `ITFRE=1`), `sm_120` seal.
+  `v2.0.0`: `OPTG=3` curvilinear, `ICUR=1` currents, `OPTG=5` unstructured, `ST6` (`IWIND=8`/`IWCAP=8`), `GEN1-4`, `XNL`, `IDIFFR`, `NUMOBS`, `LSETUP`, `IVEG`, `IMUD`, `IICE`, `IBRAG`, `IQCM`, `LSRFB` (`173/173` physics subroutines already `.o`-verified in `src/`).
+
+---
+
+## 7. Troubleshooting Checklist
+
+1. **Always check `norm_end` + `Errfile` + `swg_run.jsonl`** (SWAN Fortran can exit `0` after a terminating error).
+2. **`status -4` with `SWG_FALLBACK=none`:** Inspect `reason` and `gate_rows` in `swg_run.jsonl` to see the exact unvalidated switch or unfixtured `LADDS=1` term set.
+3. **`grid.type=regular is gpu-implemented`:** Either you invoked the parked `prod` DSO (`libswg_host_prod.so`) or compiled for an unsealed CUDA arch (`SWG_VALIDATED_CUDA_ARCHS="61"`). Use strict `swangpu`, or test with `val/host/swangpu` + `SWG_ADMIT=implemented`.
+4. **Localizing any discrepancy:** Run `SWG_CAPSULE=/tmp/cap swangpu`, then `swg-replay --dump-phases /tmp/cap.0001.swgc --out cpu.spl --backend cpu` and `--backend cuda`, then `swg-replay --diff-phases cpu.spl gpu.spl`.
+5. **Cold-verify warm starts:** Always verify `ICOND=4` warm-started inverse finalists with `kFpInitCold` against serial `swan.exe`.

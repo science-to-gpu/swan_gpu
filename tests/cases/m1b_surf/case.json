@@ -1,0 +1,167 @@
+{
+ "case": "m1b_surf",
+ "title": "surf breaking: BREAKING CONSTANT 1.0 0.73 (ISURF=1) + FRICTION JONSWAP over bar / trough / beach: active breaking on the bar and the shore, incipient breaking, non-breaking deep points (QB=0), wet/dry, EMAX rescale; quadruplets on (IQUAD=2) so that the action limiter and RESCALE run",
+ "kind": "structured",
+ "source": "lane m1b-fixtures synthetic deck (tests/m1b_fixtures/mkcases.py): analytic bathymetry/forcing, no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "77927cc22f4f70c3033c18f27ec22b8e4e18b5c5ac1aa0ef48b5a446c6886b68",
+ "deck_origin": {
+  "path": "tests/m1b_fixtures/mkcases.py",
+  "sha256": "42e902b0914ad4617d495f50392cb1d02b19e6bfa07168cc6db514a4791aa1a4",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m1b_surf.bot",
+   "src": "tests/cases/m1b_surf/m1b_surf.bot",
+   "sha256": "9e419a92a7f47913d37c43a392858940ac2bea83d2abcc9c4a496ed4e2b8242a"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m1b_surf.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "m1b": {
+  "branches_targeted": [
+   "SSURF BB<1 partial breaking",
+   "SSURF BB>=1",
+   "SSURF no dissipation (QB=0)",
+   "SINTGRL EMAX rescale",
+   "action limiter PHILIM (IQUAD=2)",
+   "RESCALE of negative action"
+  ],
+  "roi_calibration_holdout": false,
+  "control_deck": false
+ },
+ "grid": {
+  "mxc": 61,
+  "myc": 31,
+  "mcgrd": 1892,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 61,
+  "MYC": 31,
+  "MCGRD": 1892,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 15,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 1,
+  "ISURF": 1,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 0,
+  "IQUAD": 2,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 50.0,
+  "DY": 50.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 0.1,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "LAMBDA": 0.25,
+  "CNL4": 30000000.0,
+  "CSH1": 5.5,
+  "CSH2": 0.833,
+  "CSH3": -1.25,
+  "GAMMA": 0.038,
+  "ALPHA": 1.0,
+  "GAMMA#2": 0.73,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 15,
+ "accuracy_log_last": [
+  83.88,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 6.276,
+  "label": "[M] single run, nice 19, taskset 4, shared host (not a benchmark timing)",
+  "utc": "2026-12-06T14:30:30Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m1b_surf.mat": "f4e7c046eac91f03b948b395b2fb29d52e47c7ab8db081baa30cad0937558977",
+   "m1b_surf.spc": "38843e469741bb8ea1c67885989f34e30f4a21adfbe048eca54aaacfd31f3b5e",
+   "m1b_surf.tab": "c7313b2244ee122f3497b62a0749ec177b2ffd6bab185bb0c434d7ee1a686ed3",
+   "swg_final.hot": "7e0d1696ca0063a9a936e6bba1472c2d9ffba0ebcfa5d9c505d9e145bbc9340b"
+  }
+ }
+}

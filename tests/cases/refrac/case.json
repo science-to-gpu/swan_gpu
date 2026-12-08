@@ -1,0 +1,170 @@
+{
+ "case": "refrac",
+ "title": "refraction on a plane beach, sector, no sources",
+ "kind": "structured",
+ "source": "official SWAN test case, refrac.tar.gz (pinned in oracle/SHA256SUMS)",
+ "deck": "INPUT.swn",
+ "deck_sha256": "427e0891826c50e464300f8f3c2d839b1c0ace6e25afef78b6206e068eb494db",
+ "deck_origin": {
+  "path": "external/testcases/refrac/refrac/a11refr.swn",
+  "sha256": "b6dfb95305edc47f2cc73ab0d3c0e8228e524920f19d4aa4a3907cfd1c73f8ef",
+  "changes": [
+   "appended: HOTFILE 'swg_final.hot' UNFORMATTED (bit-preserving output, no effect on the solve)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "a11refr.bot",
+   "src": "external/testcases/refrac/refrac/a11refr.bot",
+   "sha256": "54172bb455fd409b8c5f30c6528ec64bac0f1c55608e7f9ba5ab47fbc9847d4b"
+  },
+  {
+   "name": "a11refr.loc",
+   "src": "external/testcases/refrac/refrac/a11refr.loc",
+   "sha256": "568ad7f6ea148471ab65b7bc6bd2e9f31738d22c5831be6ee2fd80c27d21b59c"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "grid": {
+  "mxc": 26,
+  "myc": 101,
+  "mcgrd": 2627,
+  "msc": 41,
+  "mdc": 101,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 26,
+  "MYC": 101,
+  "MCGRD": 2627,
+  "MSC": 41,
+  "MDC": 101,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 50,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 0,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 800.0,
+  "DY": 40.0,
+  "df/f": 0.04106,
+  "DDIR": 0.5,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "ALPHA": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Surf breaking is off",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 2,
+ "accuracy_log_last": [
+  100.0,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 1.99,
+  "label": "[M] single run, nice 19, taskset 1, shared host (not a benchmark timing)",
+  "utc": "2026-12-05T13:27:47Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "a11ref01.spc": "292488537bb7c7cc79e1425a7694029ea7d48464d79a03c709e98ce8dcf55a79",
+   "a11ref01.tab": "04e4a94acbeb80e48aaafc3cc78985244f0382583c7c54d383dfd48cbcdc6ad4",
+   "a11ref01.tbl": "94e1728c098059171723182c4dbf862fa4ae1cde56f52591162f5c55a2af021b",
+   "swg_final.hot": "d4ad3c60c1d289443d9406cc81ecf0ad1b76083a38d1d6d8eb17acea28511650"
+  },
+  "reproduced_from": {
+   "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+   "host": "old host (Ryzen 9 9950X, glibc 2.43, conda gcc 14.3.0-19, exe af337272)",
+   "utc": "2026-12-05T01:58:32Z",
+   "wall_s": 1.364,
+   "label": "[M] single run, nice 19, taskset 14, shared host (not a benchmark timing)",
+   "note": "this executable produced the output hashes first; the present producer reproduces every output file byte for byte (PRINT: rule L0012)",
+   "proof": {
+    "file": "tests/oracle/crosshost/crosshost.json",
+    "sha256": "921394f299948941260f65228f19bb9f6309e05922932666516ee9b160e3a27e",
+    "verdict": "IDENTICAL",
+    "utc": "2026-12-05T11:58:43Z",
+    "files_compared": 7,
+    "bytes_compared": 43635032
+   }
+  }
+ }
+}

@@ -1,0 +1,47 @@
+SWAN_GPU — GPU Port of SWAN 41.51
+=================================
+
+License
+-------
+This repository (`https://github.com/science-to-gpu/swan_gpu`) is free software
+distributed under the GNU General Public License, version 3 or later
+(`GPL-3.0-or-later`). See the `LICENSE` file in this directory for the full
+license text.
+
+Upstream Attribution — SWAN 41.51 (Delft University of Technology)
+------------------------------------------------------------------
+SWAN_GPU is a derivative work of SWAN (Simulating WAves Nearshore), version
+41.51, developed and maintained at Delft University of Technology:
+
+    SWAN (Simulating WAves Nearshore); a third generation wave model
+    Copyright (C) 1993-2024 Delft University of Technology
+    Faculty of Civil Engineering and Geosciences
+    Environmental Fluid Mechanics Section
+    P.O. Box 5048, 2600 GA Delft, The Netherlands
+    https://swanmodel.sourceforge.io/
+
+    Licensed under the GNU General Public License, version 3 or later
+    (GPL-3.0-or-later).
+
+SWAN_GPU ports SWAN 41.51 numerical algorithms and physics routines to single-
+source C++/CUDA with source-level provenance comments referencing the upstream
+Fortran routines, and integrates with SWAN 41.51's Fortran front end via a
+small patch set (`host/patches/`) and C ABI bridge (`host/src/swghost.f90`,
+`src/abi/swg.h`).
+
+Pristine Upstream Source Not Vendored
+-------------------------------------
+The pristine SWAN 41.51 source archive (`swan4151.tar.gz`) and official SWAN
+documentation/test-case archives are NOT vendored in this repository. Users
+fetch them directly from upstream via `scripts/fetch_swan.sh`, which verifies
+every downloaded archive against the SHA-256 digests pinned in
+`oracle/SHA256SUMS` (including `swan4151.tar.gz` SHA-256
+`325c229f3dde0b812db4ec9ae6fa1cd4086d2109562c389576590ce8f94b26bb`).
+
+Port Contributors
+-----------------
+SWAN_GPU CUDA/C++ core, scheduler, inverse-batch engine, validation harness,
+and documentation:
+    Copyright (C) 2026 science-to-gpu contributors (`science-to-gpu/swan_gpu`)
+    Licensed under the GNU General Public License, version 3 or later
+    (GPL-3.0-or-later).

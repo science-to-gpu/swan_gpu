@@ -1,0 +1,11 @@
+--- a/swancom1.ftn
++++ b/swancom1.ftn
+@@ -5998,6 +5998,8 @@
+ !
+         IF ( ISURF.NE.4                                                   41.38
+      &                  ) THEN
++!SWG-CANARY Q1: define the otherwise unassigned KTETA when surf breaking is off
++           IF (ISURF.EQ.0) KTETA = 1.E-30
+            CALL FRABRE (HM, ETOT, QB(KCGRD(1)), KTETA)                    41.47
+ !
+ !       --- calculate Qb when TG83 breaker is activated                   41.03

@@ -1,0 +1,179 @@
+{
+ "case": "m1b_wind_cap",
+ "title": "wind + whitecapping: GEN3 WESTH (Yan/Westhuysen wind IWIND=5, IWCAP=7), PRECOR (iteration 1 = GEN2 IWIND=2 IWCAP=0, restored in iteration 2), no swell, calm upwind band + dry island (zero-energy wet tasks: Q2)",
+ "kind": "structured",
+ "source": "lane m1b-fixtures synthetic deck (tests/m1b_fixtures/mkcases.py): analytic bathymetry/forcing, no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "8c21147255cac72f5b846dcae1a41544174a88f25bfeb9ffa8afb8bccf3c5323",
+ "deck_origin": {
+  "path": "tests/m1b_fixtures/mkcases.py",
+  "sha256": "42e902b0914ad4617d495f50392cb1d02b19e6bfa07168cc6db514a4791aa1a4",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m1b_wind_cap.bot",
+   "src": "tests/cases/m1b_wind_cap/m1b_wind_cap.bot",
+   "sha256": "02b537bb897b5e05f476c8eb38dd685f32e0a8b621ff3650f79420dd404dd696"
+  },
+  {
+   "name": "m1b_wind_cap.wnd",
+   "src": "tests/cases/m1b_wind_cap/m1b_wind_cap.wnd",
+   "sha256": "737d5765942dd52363c00eb817fe89f1b622bbe0e2d89d7ff34e4003288e9eb8"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m1b_wind_cap.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "m1b": {
+  "branches_targeted": [
+   "PRECOR iteration 1 WNDPAR (IWIND=2)",
+   "SWIND5 (IWIND=5) from iteration 2",
+   "SWCAP IWCAP=7",
+   "Q2 zero-energy wet tasks"
+  ],
+  "roi_calibration_holdout": false,
+  "control_deck": false
+ },
+ "grid": {
+  "mxc": 41,
+  "myc": 31,
+  "mcgrd": 1272,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 41,
+  "MYC": 31,
+  "MCGRD": 1272,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 15,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 0,
+  "IWCAP": 7,
+  "IWIND": 5,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 500.0,
+  "DY": 500.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "CDS2": 5e-05,
+  "BR": 0.00175,
+  "ALPHA": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Wind drag is Wu",
+  "Yan/Westhuysen wind input",
+  "Surf breaking is off",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [
+  {
+   "IWIND": 2,
+   "IWCAP": 0,
+   "IQUAD": 0
+  },
+  {
+   "IWIND": 5,
+   "IWCAP": 7,
+   "IQUAD": 0
+  }
+ ],
+ "iterations": 15,
+ "accuracy_log_last": [
+  59.04,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 4.969,
+  "label": "[M] single run, nice 19, taskset 11, shared host (not a benchmark timing)",
+  "utc": "2026-12-06T12:27:43Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m1b_wind_cap.mat": "e908f4a460da626f53e0904dcf68feb7f2119cfece64a4683abf26f25c63a92d",
+   "m1b_wind_cap.spc": "8dfdc5f8382f90f961a6c42331c20ae985a9c7c42f5c69b0f2c0fde08b8b3e67",
+   "m1b_wind_cap.tab": "7a12ea36a95c3200ecefceeff7a07eee2015ae278d9d2531562d7be0e46ab72b",
+   "swg_final.hot": "540db8e5eb233b01529e046e988ea244ba7b4e2388048d0c3844b2bcd4530eeb"
+  }
+ }
+}

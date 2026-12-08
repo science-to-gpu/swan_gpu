@@ -1,0 +1,22 @@
+# Exact identity of the reference build: pristine serial SWAN 41.51 (AGENTS.md §1, ledger L0003/L0008).
+# Compiled into libswg (capsule meta.reference) and checked by scripts/gate_m0_core.sh against the
+# fingerprint that scripts/build_oracle.sh serial prints. Reproduced by the author and independently by
+# the critic (review m0-core-2026-12-05). A different oracle binary needs a manager decision.
+# 2026-12-05 L0039: host move to qa-host — same tarball and flags, conda gcc 14.3.0-20 (was -19, exe af337272…);
+# the new binary reproduces the old host's refrac outputs byte-for-byte; the full 14-case cross-host proof
+# is the first job of lane m0-oracle on this host (old-host outputs archived for it).
+# 2026-12-06 K6 (ADR-0006 §4, lane m1b-math): pin dynamic runtime libm/libgfortran/glibc/IFUNC/MXCSR
+# identity checked by scripts/gate_m1b_math.sh; backward-compatible with m0-core/m0-oracle readers.
+tarball_sha256: 325c229f3dde0b812db4ec9ae6fa1cd4086d2109562c389576590ce8f94b26bb
+exe_sha256: bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f
+flags: -O
+compiler: GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0
+glibc_version: 2.44
+libm_sha256: 3244b7de99364c5cb8f743519edc41b1f7d125cf440f5aca27e2dcc32e888c3e
+libgfortran_sha256: 8b93406aef97f0f39ebac58aed3b63c58c9c26eb246595d8141dde5baeee5b33
+mxcsr_control: 0x1f80
+ifunc_expf: __expf_fma@0x107dd0
+ifunc_logf: __logf_fma@0x1086d0
+ifunc_powf: __powf_fma@0x108df0
+ifunc_sinf: __sinf_fma@0x10ec70
+ifunc_tanhf: tanhf@0xf6a30

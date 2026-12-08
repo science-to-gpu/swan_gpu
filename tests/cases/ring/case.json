@@ -1,0 +1,178 @@
+{
+ "case": "ring",
+ "title": "current ring, QC scattering (SCAT 2)",
+ "kind": "structured",
+ "source": "official SWAN test case, ring.tar.gz (pinned in oracle/SHA256SUMS)",
+ "deck": "INPUT.swn",
+ "deck_sha256": "36752bd239be227443e3127fb00db112dfe82a3e7a01bb889abb17e504484a0e",
+ "deck_origin": {
+  "path": "external/testcases/ring/ring/ring.swn",
+  "sha256": "0c859a9b3599fe3cc1c0103f564b94d730fcd829cefb3da19a62a6f6b2dbee66",
+  "changes": [
+   "appended: HOTFILE 'swg_final.hot' UNFORMATTED (bit-preserving output, no effect on the solve)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "ring.bot",
+   "src": "external/testcases/ring/ring/ring.bot",
+   "sha256": "4b22664b554f7f4b614e30b9bb3a4443b1a8fd55059fe0ed2f7bd202d87b3e59"
+  },
+  {
+   "name": "ring.cur",
+   "src": "external/testcases/ring/ring/ring.cur",
+   "sha256": "e9acaf38b0c54502989fb925d4ef75f45930d86e6c34823c6c25968d4165a21d"
+  },
+  {
+   "name": "ring.spc",
+   "src": "external/testcases/ring/ring/ring.spc",
+   "sha256": "d054bc85193e8862c58793b3d38cadfe2d98ae22fe4d30d209cfebb34d56b66b"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 3600,
+ "grid": {
+  "mxc": 81,
+  "myc": 161,
+  "mcgrd": 13042,
+  "msc": 46,
+  "mdc": 41,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 81,
+  "MYC": 161,
+  "MCGRD": 13042,
+  "MSC": 46,
+  "MDC": 41,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 50,
+  "ITFRE": 0,
+  "IREFR": 0,
+  "IBOT": 0,
+  "ISURF": 0,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 2,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 50.0,
+  "DY": 50.0,
+  "df/f": 0.06498,
+  "DDIR": 2.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.04999,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "QMAX": 1.0,
+  "ALPHA": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is  on",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "Wave-current interaction",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Surf breaking is off",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 7,
+ "accuracy_log_last": [
+  99.57,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 82.353,
+  "label": "[M] single run, nice 19, taskset 1, shared host (not a benchmark timing)",
+  "utc": "2026-12-05T13:26:54Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "interference.vts": "9b173b3c46affcb9cf3f10910b643499545baa626fbdbaadc5f8d763de151a82",
+   "sectA.tab": "6c2ee1c9b2210e635510e4e7eb22b44ec1f6b6db73be71a2023b595c88324445",
+   "sectB.tab": "1c5598055806ae8da60ecb695a5408b4d11ef33ea7a669983128eed2c43ac7f5",
+   "sectC.tab": "03c965d276c414f4765ac02e9fe54fe2fe4c64b27f8718afd4661eb3a250939b",
+   "sectD.tab": "458163893bb52312f9a9c5408b12625295742433a7ee8f455cddb87454cb52af",
+   "swg_final.hot": "fd19aaf5558b9daa3a3dff54e897e2fccf6265885a50ab6c0166cfb9da541c5b"
+  },
+  "reproduced_from": {
+   "exe_sha256": "af33727211f898fd683e7770c48bdce7db987f3cd94145784128d2497c17a6a5",
+   "host": "old host (Ryzen 9 9950X, glibc 2.43, conda gcc 14.3.0-19, exe af337272)",
+   "utc": "2026-12-05T02:00:45Z",
+   "wall_s": 66.403,
+   "label": "[M] single run, nice 19, taskset 15, shared host (not a benchmark timing)",
+   "note": "this executable produced the output hashes first; the present producer reproduces every output file byte for byte (PRINT: rule L0012)",
+   "proof": {
+    "file": "tests/oracle/crosshost/crosshost.json",
+    "sha256": "921394f299948941260f65228f19bb9f6309e05922932666516ee9b160e3a27e",
+    "verdict": "IDENTICAL",
+    "utc": "2026-12-05T11:58:43Z",
+    "files_compared": 9,
+    "bytes_compared": 99292099
+   }
+  }
+ }
+}

@@ -1,0 +1,22 @@
+PROJ 'unstruct_f' 'M4'
+$ lane m4-unstruct-dag synthetic unstructured deck m4_unstruct_fullphys (tests/cases/m4_unstruct_prop/mkdecks.py)
+$
+CGRID UNSTRUCTURED CIRCLE 36 0.05 1.0 31
+READ UNSTRUCTURED TRIANGLE 'm4_unstruct_fullphys'
+INPGRID BOTTOM REGULAR -100. -100. 0. 32 22 100. 100. EXC -99.
+READINP BOTTOM 1. 'm4_unstruct_fullphys.bot' 3 0 FREE
+BOUND SHAPESPEC JONSWAP 3.3 PEAK DSPR DEGREES
+BOUNDSPEC SIDE 2 CCW CONSTANT PAR 1.2 9.0 15. 25.
+WIND 10. 20.
+GEN3 KOMEN
+BREAKING
+FRICTION
+TRIAD
+NUM STOPC 0.005 0.01 0.005 101. STAT 6
+POINTS 'P' 500 1000 1200 1550 1700 1000 2300 600
+BLOCK 'COMPGRID' NOHEAD 'm4_unstruct_fullphys.mat' LAYOUT 3 XP YP DEP HS TM01 RTP DIR DSPR
+TABLE 'P' HEAD 'm4_unstruct_fullphys.tab' XP YP DEP HS TM01 RTP DIR DSPR
+SPEC 'P' SPEC2D 'm4_unstruct_fullphys.spc'
+COMPUTE
+HOTFILE 'swg_final.hot' UNFORMATTED
+STOP

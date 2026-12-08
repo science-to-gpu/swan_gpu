@@ -1,0 +1,3 @@
+# lane gates the manager re-runs on the merged tree (one script per line)
+scripts/gate_m0_core.sh
+tests/core/test_xytst_unalloc.sh

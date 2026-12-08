@@ -1,0 +1,747 @@
+{
+ "schema": "swg-tolerance-2",
+ "status": "PROPOSED - not approved; needs independent review and a manager ledger DECISION",
+ "level": "lockstep",
+ "comparator": "swgcmp-2.0",
+ "scope": "state after ONE iteration (4 sweeps) from a bit-identical entry state: lockstep / re-synchronised comparison; iteration checkpoints `iter.*[iter=n]` only",
+ "default": {
+  "class": "exact"
+ },
+ "observables": [
+  {
+   "match": "^iter\\.AC2\\[[^\\]]*iter=\\d+\\]$",
+   "class": "spectrum",
+   "rank": 3,
+   "calm_frac": 0.01,
+   "m0_mask_frac": 0.001,
+   "rel": 0.02,
+   "abs_calm_frac": 5e-05,
+   "m0_rel": 5e-05,
+   "m0_calm_abs_frac": 1e-08,
+   "action_rel": 5e-05,
+   "dir_deg": 0.0005,
+   "point_energy_l1_rel_max": 0.02,
+   "abs_zero_peak": 0,
+   "qualification": "engineering-ceiling",
+   "note": "point_energy_l1_rel_max = 0.02 [I]: equal to the per-bin lockstep ceiling `rel`, so it adds no freedom beyond it and bounds the calm bins of an energetic point (the review fixes 0.01 for the free run only). Scope: registered record shape (mdc, msc, points) at iteration checkpoints only (only iteration AC2 supplied the state calibration); the moment proxies omit output integration windows and tails and qualify no delivered HS / period. Zero-input points and all-zero fields must be exactly zero; no negative action where the reference has none."
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JBIPH\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 5e-05,
+   "abs_calm_frac": 5e-07,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JBOTLV\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 1e-06,
+   "abs_calm_frac": 5e-08,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JDHS\\[[^\\]]*iter=\\d+\\]$",
+   "class": "convergence_delta",
+   "kind": "H",
+   "rel_hist": 5e-06,
+   "abs_cap_hist": 0.01,
+   "roundoff_ulp32": 4,
+   "unit": "m",
+   "abs_floor_pnums2_frac": 0.001,
+   "qualification": "engineering-ceiling",
+   "note": "replaces rel=5e-05, abs_calm_frac=1e-06 (zeroing every positive correction passed them; docs/consortium/tolerances_review_astra.md state revision 4). Stored update == serial-order evaluation on the path's own history (swancom1.ftn:4815-4829, 9850-9872; SwanConvStopc.ftn90:192-198), exact dry / sentinel rule, and |d| <= b(prev) + b(curr) + roundoff with b(x) = min(abs_cap_hist, rel_hist |x_ref|) [I]: H budget = the lockstep JHS ceiling 5e-6 (capped 0.01 m); low-energy floor F_stopc (lane m1b-swgcmp-followup, prereg amendment_swgcmp_followup): b(x) = max(min(cap, rel |x|), f) with f = abs_floor_pnums2_frac x PNUMS(2) = 1e-3 x DHABS of the run's own iter.pnums (SWSTPC tests HSABS = |HS2 - HS1| <= PNUMS(2) first, swancom1.ftn:9853, 9874-9878: an HS update error <= 1e-3 PNUMS(2) moves that predicate's margin by <= 0.1 % of its threshold); PNUMS must be recorded and identical in both paths (pnums-missing / pnums-differ); the stored update must still equal the path's own history (update-inconsistent). Fresh-twin evidence: worst ratio 0.144 (>= 6.9x headroom) incl. canairy_nest (committed form 5.52) and m1b_wind_cap (14.1), tests/tolerances/fresh_twins/jdhs_low_energy_trace.json"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JDP1\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 2e-06,
+   "abs_calm_frac": 2e-08,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JDP2\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 2e-06,
+   "abs_calm_frac": 2e-08,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JDP3\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 2e-06,
+   "abs_calm_frac": 2e-08,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.ALIAS1\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 5e-05,
+   "abs_calm_frac": 1e-08,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated",
+   "note": "COMPDA column 1 = the alias of every subarray the run does not use (swanmain.ftn:1791-1840, FINDINGS S6). The m0-oracle loader labelled it JDSS3 (last alias in its list); no physical meaning is assigned. The general limits calibrated under that label are retained unchanged (docs/consortium/tolerances_review_astra.md state revision 1). Column-ID audit (lane m1b-swgcmp-followup): ADDDIS receives COMPDA(1,JDSXB / JDSXS / JDSXW / ... / JRADS) (swancom1.ftn:3762-3784) and accumulates into each (swancom5.ftn:5116-5147); every unrequested budget column aliases column 1, which therefore holds a run-dependent signed SUM of several budget terms (zeroed per iteration, swancom1.ftn:1499-1521). Cancellation leaves its relative error unbounded (m1b_wind_cap/fma 0.225 rel at a near-zero sum): no physical row can be calibrated for it and the fresh decks do not change the retained numbers. L0174 item 2 Option (a) is DISABLED (L0181 DECISION): the wind-cap ADDDIS store performs read-modify-write on aliasable targets and the static guard (tools/swgcmp/alias1_guard.py) cannot prove zero feedback; the row is judged with the retained numbers in every mode until a proved admitted-access-map feedback check exists."
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JDTM\\[[^\\]]*iter=\\d+\\]$",
+   "class": "convergence_delta",
+   "kind": "T",
+   "rel_hist": 0.0001,
+   "abs_cap_hist": 0.05,
+   "roundoff_ulp32": 4,
+   "unit": "s",
+   "qualification": "engineering-ceiling",
+   "note": "replaces rel=1.0, abs_calm_frac=0.02 (zeroing every positive correction passed them; docs/consortium/tolerances_review_astra.md state revision 4). Stored update == serial-order evaluation on the path's own history (swancom1.ftn:4815-4829, 9850-9872; SwanConvStopc.ftn90:192-198), exact dry / sentinel rule, and |d| <= b(prev) + b(curr) + roundoff with b(x) = min(abs_cap_hist, rel_hist |x_ref|) [I]: T budget = m0_rel + action_rel lockstep ceilings = 1e-4 (capped 0.05 s)"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JHS\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 5e-06,
+   "abs_calm_frac": 5e-09,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated",
+   "calm_monotone": true
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JHSIBC\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 5e-06,
+   "abs_calm_frac": 0.0,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JQB\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 2e-05,
+   "abs_calm_frac": 2e-07,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JUBOT\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 5e-06,
+   "abs_calm_frac": 5e-08,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JURSEL\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 5e-05,
+   "abs_calm_frac": 2e-07,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JUSTAR\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 2e-06,
+   "abs_calm_frac": 0.0,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JWX2\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 1e-06,
+   "abs_calm_frac": 0.0,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JWX3\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 1e-06,
+   "abs_calm_frac": 0.0,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JWY2\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 1e-06,
+   "abs_calm_frac": 0.0,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  },
+  {
+   "match": "^iter\\.COMPDA\\.JWY3\\[[^\\]]*iter=\\d+\\]$",
+   "class": "real",
+   "calm_frac": 0.01,
+   "rel": 1e-06,
+   "abs_calm_frac": 0.0,
+   "abs_zero_peak": 0,
+   "qualification": "calibrated"
+  }
+ ],
+ "fixtures": {
+  "refrac": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "sector",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 2.402,
+   "Hmin_m": 0.07595790939724448,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "shoal01": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "sector",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 2.5781,
+   "Hmin_m": 0.08152668035680098,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "shoal02": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "unstructured",
+    "dir_grid": "sector",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 2.58543,
+   "Hmin_m": 0.08175847530929133,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "slancur": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "sector",
+    "scat": 0,
+    "current": true,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.04632,
+   "Hmin_m": 0.03308754361387378,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "haringvliet01": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 3.2696404457092285,
+   "Hmin_m": 0.10339510938249276,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "haringvliet03": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 3.561,
+   "Hmin_m": 0.11260870747859598,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "f32harin": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "unstructured",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 3.2163407802581787,
+   "Hmin_m": 0.10170962596898972,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "canairy_parent": {
+   "role": "calibration",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": true,
+    "spherical": true,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 4.477737903594971,
+   "Hmin_m": 0.14159850540627567,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "shoal03": {
+   "role": "held-out",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "sector",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.60293,
+   "Hmin_m": 0.050689097298137,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "shoal04": {
+   "role": "held-out",
+   "effective_options": {
+    "grid": "unstructured",
+    "dir_grid": "sector",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.60294,
+   "Hmin_m": 0.05068941352590302,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "ring": {
+   "role": "held-out",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "sector",
+    "scat": 2,
+    "current": true,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.5426430702209473,
+   "Hmin_m": 0.04878265718573262,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "haringvliet02": {
+   "role": "held-out",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 3.239,
+   "Hmin_m": 0.1024261734128538,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "haringvliet04": {
+   "role": "held-out",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 3.528,
+   "Hmin_m": 0.11156515585074042,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "canairy_nest": {
+   "role": "held-out",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": true,
+    "spherical": true,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 3.449544668197632,
+   "Hmin_m": 0.10908418041994315,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_roi_surfspot_a": {
+   "role": "fresh-roi-holdout",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 2.0054268836975098,
+   "Hmin_m": 0.06341716633417725,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_roi_surfspot_b": {
+   "role": "fresh-roi-holdout",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 2.867952346801758,
+   "Hmin_m": 0.09069261636718674,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_sbot": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.7515387535095215,
+   "Hmin_m": 0.05538851871142329,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_surf": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 2.2272040843963623,
+   "Hmin_m": 0.07043037720722385,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_spherical": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": true,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 5.532009601593018,
+   "Hmin_m": 0.17493750378954576,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_wind_cap": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 0.8242922425270081,
+   "Hmin_m": 0.02606640943993253,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_wcap_calm": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": false,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 0.0,
+   "Hmin_m": 0.0,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": true
+  },
+  "m1b_nl_triad": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.92818021774292,
+   "Hmin_m": 0.06097441227347036,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  },
+  "m1b_nl_triad_lta": {
+   "role": "fresh-untouched",
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "circle",
+    "scat": 0,
+    "current": false,
+    "breaking": true,
+    "nautical": false,
+    "spherical": false,
+    "inrhog": 0,
+    "mode": "stationary",
+    "oned": false
+   },
+   "Hsig_ref_max": 1.8791905641555786,
+   "Hmin_m": 0.059425223402284,
+   "Hmin_m_rule": "sqrt(0.001) * max(valid Hsig_ref) over every delivered Hsig field of the pinned serial reference",
+   "all_calm": false
+  }
+ },
+ "strict_diagnostics": [
+  {
+   "name": "sharp-front-qc-current",
+   "cases": [
+    "ring"
+   ],
+   "effective_options": {
+    "grid": "regular",
+    "dir_grid": "sector",
+    "scat": 2,
+    "current": true,
+    "breaking": false
+   },
+   "strict": "zero differing defined transport / strict-math words where the slice is supported, otherwise the whole-solve CPU fallback or a refusal is reported",
+   "prod": "not admitted: the tolerance view is computed and listed (its failures stay visible) and never applied; the general JHS / JUBOT / ALIAS1 (ex JDSS3) limits are NOT relaxed for it",
+   "note": "admission is by effective options (regular sector grid, SCAT 2 with current, breaking off: ring/INPUT.swn), not by the case name; a future sharp-front class needs a mechanism, independent decks and a new decision"
+  }
+ ],
+ "pending_rules": [
+  {
+   "name": "history-records",
+   "rule": "iter.HSAC0/1/2, iter.SACC0/1/2, iter.HSDIFC, iter.TMDIFC have no calibrated rule and stay EXACT; convergence_delta uses HSAC1/2 and SACC1/2 as the pinned operands of each path"
+  },
+  {
+   "name": "sweep-records",
+   "rule": "sweep.AC2 / sweep.COMPDA and AC1 have no calibration (only iteration AC2 did): EXACT"
+  },
+  {
+   "name": "convergence-record",
+   "rule": "iter.conv / iter.log (numerator, denominator, pre-rounded metric, threshold) are EXACT: a predicate flip fails and needs a review of forced-equal-iteration trajectories and independently stopped outputs"
+  }
+ ],
+ "prod_requirements": [
+  "a prod AOT build has its own build id, per-site FMA / reciprocal / native FP32, preserved declared DOUBLE and guards, no global fast math",
+  "the lockstep evidence is iteration 1 after four sweeps only: V0/V1 math and branch fixtures and V2 full-state, identical-entry PER-SWEEP comparisons at iterations 1 and >= 2 are required (sweep records are EXACT here: uncalibrated)",
+  "free-run bounds apply at each common iteration without resync; output bounds apply to independent stops, mixed batches, hotfiles and the next step / nest",
+  "record the raw convergence numerator, denominator, pre-rounded metric and threshold (iter.conv is compared exactly); run Haringvliet forced-18 and free-stop; a non-marginal predicate flip fails",
+  "strict = zero-word comparison (swgcmp --mode strict) on defined transport state and pinned strict-math sites; quirk masks only at documented sites",
+  "before a ledger DECISION: pin the table hashes, effective options / field manifest, physical budgets and comparator version (tests/tolerances/ratification_manifest.json); qualification of a prod binary needs its own pinned serial comparison JSON and backend witness"
+ ],
+ "notes": [
+  "unlisted fields (indices, options, visitation, counts, axes, history records) are EXACT",
+  "calm_frac = 0.01 is explicit: for a spectrum the energetic-bin cutoff uses the POINT peak, the calm-bin error the FIELD peak; the hole (spurious action at a zero-energy point inside the field-wide allowance) is closed by the exact zero-point rule and, at a weak wet point, by the retained absolute energy test m0_calm_abs_frac",
+  "ref64 (REAL*8) changes visitation or stopping on some decks and calibrates nothing",
+  "the twins perturb compiler ordering and FMA contraction only; they do not characterise CUDA reciprocal preparation or a native libm: these numbers are pinned before any such result is inspected"
+ ],
+ "derivation": {
+  "review": "docs/consortium/tolerances_review_astra.md",
+  "calibration_evidence": "tests/tolerances/calibration_evidence.m0-oracle.json (table state.lockstep)",
+  "rule_of_retained_numbers": "per metric: envelope over calibration cases x {o0, fma} x iteration 1, times 4.0, rounded up to 1/2/5 x 10^n; unlisted fields (indices, options, visitation, counts) are EXACT",
+  "held_out_exceeds_m0_oracle_proposal": {
+   "AC2": {
+    "rel": {
+     "value": 0.46697872771333004,
+     "case": "ring",
+     "twin": "fma",
+     "iteration": 1
+    },
+    "abs_calm_frac": {
+     "value": 0.018655218034595435,
+     "case": "ring",
+     "twin": "fma",
+     "iteration": 1
+    },
+    "m0_rel": {
+     "value": 0.0029396782172299812,
+     "case": "ring",
+     "twin": "fma",
+     "iteration": 1
+    },
+    "m0_calm_abs_frac": {
+     "value": 2.2281691787136645e-06,
+     "case": "ring",
+     "twin": "fma",
+     "iteration": 1
+    },
+    "action_rel": {
+     "value": 0.002505251611525107,
+     "case": "ring",
+     "twin": "fma",
+     "iteration": 1
+    },
+    "dir_deg": {
+     "value": 0.022525284090231322,
+     "case": "ring",
+     "twin": "fma",
+     "iteration": 1
+    }
+   },
+   "COMPDA": {
+    "JDHS": {
+     "rel": 0.00220463829170172,
+     "abs_calm_frac": 2.7507694245926764e-07
+    },
+    "JDSS3": {
+     "rel": 0.0004934741724743243,
+     "abs_calm_frac": 0.0
+    },
+    "JHS": {
+     "rel": 0.0018496245154689846,
+     "abs_calm_frac": 4.071278263267551e-09
+    },
+    "JUBOT": {
+     "rel": 0.001804917155492824,
+     "abs_calm_frac": 2.3329550017491667e-08
+    }
+   }
+  },
+  "replay": "tests/tolerances/replay_report.json (every calibration and held-out pair under this judge)"
+ }
+}

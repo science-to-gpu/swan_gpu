@@ -1,0 +1,11 @@
+/* libswg_roi.so exports only the C ABI of src/roi/roi_capi.h (lane m2-roi-extract) */
+{
+  global:
+    swg_roi_*;
+    swg_inverse_*;
+    swg_receipt_*;
+    swg_nestbnd_*;
+    swg_bottom_*;
+  local:
+    *;
+};

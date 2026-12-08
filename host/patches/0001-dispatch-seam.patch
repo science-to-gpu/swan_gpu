@@ -1,0 +1,39 @@
+--- a/swanmain.ftn
++++ b/swanmain.ftn
+@@ -160,6 +160,7 @@
+       USE SwanBraggScat                                                   41.80
+       USE SwanQCM                                                         41.90
+       USE SwanGriddata                                                    40.80
++      USE SWGHOST
+ !METIS      USE SwanParallel                                                    41.36
+ !ADC      USE Couple2Adcirc                                                   41.20
+ !ADC      USE Couple2Swan, ONLY: ComputeRadiationStresses,                    41.20
+@@ -756,6 +757,9 @@
+ !             --- compute action density for current time step
+ !
+ !TIMG              CALL SWTSTA(8)                                              40.23
++!             --- SWAN_GPU dispatch seam: the gate of libswg decides
++!                 whether SWAN's own solver runs this solve
++              IF (SWGPRE(AC1, COMPDA, CROSS, BGRIDP, IT)) THEN
+               IF (OPTG.NE.5) THEN                                         40.80
+ !                structured grid                                          40.80
+                  CALL SWCOMP( AC1   , AC2   , COMPDA, SPCDIR, SPCSIG,     40.31
+@@ -767,6 +771,8 @@
+      &                                  SPCSIG, SPCDIR, XYTST ,           40.80
+      &                                  CROSS , IT    )                   40.80
+               ENDIF                                                       40.80
++              ENDIF
++              CALL SWGPST(AC1, COMPDA)
+ !TIMG              CALL SWTSTO(8)                                              40.23
+               IF (STPNOW()) RETURN                                        34.01
+ !
+--- a/Makefile
++++ b/Makefile
+@@ -41,6 +41,7 @@
+ $(PART_OBJS) \
+ $(NCF_OBJS) \
+ swan2coh.$(EXTO) \
++swghost.$(EXTO) \
+ swanmain.$(EXTO) \
+ swanpre1.$(EXTO) \
+ swanpre2.$(EXTO) \

@@ -1,0 +1,10 @@
+# fetched / generated — never in git
+/external
+/oracle/build/
+/oracle/runs/
+/build/
+*.o
+*.mod
+__pycache__/
+.pytest_cache/
+/scripts/host.local.sh

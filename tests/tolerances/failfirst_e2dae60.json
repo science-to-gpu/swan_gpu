@@ -1,0 +1,171 @@
+{
+ "what": "fail-first evidence, critic review 2026-12-06 pass 2: the same mutant inputs judged by the comparator of the old commit and by the fixed one (tests/tolerances/failfirst_r3.py; dev-record `Second pass (delta)`)",
+ "old_commit": "e2dae60",
+ "old_comparator": {
+  "version": "swgcmp-2.0",
+  "sha256": "a3db15c2777136f8ef25edef41103f0985bbf0cdcd3b022a2957f82910501f19"
+ },
+ "new_comparator": {
+  "version": "swgcmp-2.0",
+  "sha256": "3e7295a5b94011eddd7bad95f9b6d6bc831ae1d589ef0ad0ce716e1292cdf6fd"
+ },
+ "n_mutants": 10,
+ "n_false_pass_at_old_commit": 10,
+ "n_killed_now": 10,
+ "controls_unchanged": true,
+ "not_fail_first": [],
+ "results": [
+  {
+   "id": "3a",
+   "finding": 3,
+   "mutant": "exact directional tie, one FP32 word moves IDIRM 1 -> 6, PkDir stale at 195 deg (winner 345 deg), unfiltered",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "t.mat.PkDir: peak-ambiguous"
+   ],
+   "killed_now": true,
+   "control": false
+  },
+  {
+   "id": "3b",
+   "finding": 3,
+   "mutant": "near-tied frequency peaks, one FP32 word moves ISIGM 6 -> 12 (last bin): RTpeak stale, TPsmoo finite where SWAN delivers OVEXCV, unfiltered",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "t.mat.RTpeak: peak-ambiguous",
+    "t.mat.TPsmoo: peak-ambiguous"
+   ],
+   "killed_now": true,
+   "control": false
+  },
+  {
+   "id": "2",
+   "finding": 2,
+   "mutant": "identical printed RTpeak `8.1401` (0 of 4 points witnessed; the row claims 2 ulp) under an approved manifest: prod-admissible?",
+   "old_judge": true,
+   "old_was_false_pass": true,
+   "new_judge": false,
+   "new_reasons": [
+    "PASS",
+    "1 formatted field(s) are judged under a limit finer than their print precision without co-located binary evidence: the raw-value claim is not witnessed (first: r.tab.RTpeak)"
+   ],
+   "killed_now": true,
+   "control": false
+  },
+  {
+   "id": "5a1",
+   "finding": 5,
+   "mutant": "one-record `solve.scalars` savepoint of a non-pinned reference variant (o0i) under an approved outputs table: prod-admissible?",
+   "old_judge": true,
+   "old_was_false_pass": true,
+   "new_judge": false,
+   "new_reasons": [
+    "PASS",
+    "the outputs table judges the delivered outputs of two complete runs: a savepoint file is not delivered output"
+   ],
+   "killed_now": true,
+   "control": false
+  },
+  {
+   "id": "5a2",
+   "finding": 5,
+   "mutant": "one-record `solve.scalars` savepoint of a non-pinned reference variant (o0i) under an approved state.freerun table: prod-admissible?",
+   "old_judge": true,
+   "old_was_false_pass": true,
+   "new_judge": false,
+   "new_reasons": [
+    "PASS",
+    "the reference savepoints are incomplete for the freerun table: no solve.dims; no solve.dims.names; no solve.SPCSIG; no solve.SPCDIR",
+    "the reference savepoints are not of the savepoint twin of the serial oracle (variant 'o0i', not 'inst')",
+    "case 'selftest' registers no serial oracle outputs (tests/cases/selftest/case.json reference.outputs)"
+   ],
+   "killed_now": true,
+   "control": false
+  },
+  {
+   "id": "5a3",
+   "finding": 5,
+   "mutant": "one-record `solve.scalars` savepoint of a non-pinned reference variant (o0i) under an approved state.lockstep table: prod-admissible?",
+   "old_judge": true,
+   "old_was_false_pass": true,
+   "new_judge": false,
+   "new_reasons": [
+    "PASS",
+    "the reference savepoints are incomplete for the lockstep table: no solve.dims; no solve.dims.names; no solve.SPCSIG; no solve.SPCDIR",
+    "the reference savepoints are not of the savepoint twin of the serial oracle (variant 'o0i', not 'inst')",
+    "case 'selftest' registers no serial oracle outputs (tests/cases/selftest/case.json reference.outputs)"
+   ],
+   "killed_now": true,
+   "control": false
+  },
+  {
+   "id": "5b",
+   "finding": 5,
+   "mutant": "`QUANTITY TM01 FMIN 0.02 DIR FMIN 0.08 FMAX 0.12`: DIR 0.01 deg off against the full-band Hsig mask",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "t.mat.Dir: mask-window-mismatch"
+   ],
+   "killed_now": true,
+   "control": false
+  },
+  {
+   "id": "5c",
+   "finding": 5,
+   "mutant": "buoy distance 3426 -> 8426 under --only Dir",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "d.tab.Dist: differs"
+   ],
+   "killed_now": true,
+   "control": false
+  },
+  {
+   "id": "6",
+   "finding": 6,
+   "mutant": "one extra numeric token appended to the final spectral data row of a SPECOUT file",
+   "old_judge": "PASS",
+   "old_was_false_pass": true,
+   "new_judge": "FAIL",
+   "new_reasons": [
+    "unreadable candidate: ValueError: SWAN spectral file: LOCATION 2, record 4 of 4 holds 2 values, 1 expected (surplus payload)"
+   ],
+   "killed_now": true,
+   "control": false
+  },
+  {
+   "id": "7",
+   "finding": 7,
+   "mutant": "haringvliet01.o0.json with only the OUTER runs.serial.exe_sha256 = 64 zeros: number of merge errors",
+   "old_judge": 0,
+   "old_was_false_pass": true,
+   "new_judge": 4,
+   "new_reasons": [
+    "haringvliet01/o0: outer and inner identity of run serial disagree in exe_sha256 ('0000000000000000' vs 'bbd80445984023a9')",
+    "haringvliet01/o0: run serial records no executable identity (exe_sha256 '0000000000000000')",
+    "haringvliet01/o0: the published serial reference is not the pinned oracle executable"
+   ],
+   "killed_now": true,
+   "control": false
+  },
+  {
+   "id": "7c",
+   "finding": 7,
+   "mutant": "control: the same 28 pair documents unchanged: number of merge errors",
+   "old_judge": 0,
+   "old_was_false_pass": true,
+   "new_judge": 0,
+   "new_reasons": [],
+   "killed_now": true,
+   "control": true
+  }
+ ]
+}

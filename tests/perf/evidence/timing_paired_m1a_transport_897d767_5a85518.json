@@ -1,0 +1,66 @@
+{
+  "label": "[M] measured",
+  "control_commit": "897d7676f64e",
+  "candidate_commit": "5a85518b4595",
+  "deck": "m1a_harin_sordup",
+  "force_iterations": 20,
+  "pairs": 12,
+  "cpu_pin": "0",
+  "bound_ci95_hi_max": 1.05,
+  "idle_gpu_ok": true,
+  "idle_samples": [
+    "0 %, 429 MiB, 42, 1809 MHz",
+    "0 %, 429 MiB, 42, 1809 MHz",
+    "0 %, 429 MiB, 41, 1809 MHz",
+    "0 %, 429 MiB, 41, 1809 MHz",
+    "0 %, 429 MiB, 41, 1809 MHz"
+  ],
+  "compute_apps": "",
+  "gpu_after": "8 %, 429 MiB, 50, 1809 MHz",
+  "B1": {
+    "batch": 1,
+    "crc_bitwise_identical_vs_control": true,
+    "ctrl_ms_per_iter_median": 31.42,
+    "cand_ms_per_iter_median": 10.415,
+    "iter_ratio": {
+      "n_pairs": 12,
+      "geomean_ratio": 0.33124,
+      "ci95_lo": 0.33097,
+      "ci95_hi": 0.3315,
+      "min_ratio": 0.33067,
+      "max_ratio": 0.33188
+    },
+    "solve_ratio": {
+      "n_pairs": 12,
+      "geomean_ratio": 0.33564,
+      "ci95_lo": 0.33544,
+      "ci95_hi": 0.33583,
+      "min_ratio": 0.33508,
+      "max_ratio": 0.33609
+    },
+    "pass": true
+  },
+  "B8": {
+    "batch": 8,
+    "crc_bitwise_identical_vs_control": true,
+    "ctrl_ms_per_iter_median": 110.535,
+    "cand_ms_per_iter_median": 31.803,
+    "iter_ratio": {
+      "n_pairs": 12,
+      "geomean_ratio": 0.28752,
+      "ci95_lo": 0.28726,
+      "ci95_hi": 0.28779,
+      "min_ratio": 0.28657,
+      "max_ratio": 0.28787
+    },
+    "solve_ratio": {
+      "n_pairs": 12,
+      "geomean_ratio": 0.29141,
+      "ci95_lo": 0.29118,
+      "ci95_hi": 0.29165,
+      "min_ratio": 0.29047,
+      "max_ratio": 0.29175
+    },
+    "pass": true
+  }
+}

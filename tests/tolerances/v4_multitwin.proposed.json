@@ -1,0 +1,570 @@
+{
+ "schema": "swg-v4-multitwin-1",
+ "lane": "m1b-f1-v4-ratify",
+ "status": "PROPOSED -- pending formal manager DECISION + cross-family critic ratification; NOTHING here is read by swgcmp, v4_judge.py, v4_score.py or v4_gpu.py; tests/v4_prod/v4_bands.json and tests/tolerances/outputs.proposed.json are untouched",
+ "preregistration": {
+  "written_utc": "2026-12-07T15:10Z",
+  "status": "PRE-REGISTERED before any O3-twin, source-term (Swind / Swcap / Sfric / Snl3 / Snl4) or TPsmoo magnitude of any run was inspected",
+  "disclosure": [
+   "the Layer-1 documents of serial32 / ref64 / fma / GPU prod of gate 77d33d1f86a3 (lane m1b-v4-prod-gpu, docs/measurements/V4_PROD_GPU.md) were published before this file: the fma and GPU-prod literal-band FAILs and their max_abs_vs_ref64 magnitudes were therefore KNOWN; the envelope factor below is the existing m1b-roi-ratify factor 4 (tests/tolerances/fresh_twins/preregistration.json), not tuned to them",
+   "the GPU-prod study runs (scratch, build 5afc50ed4ea9 = main at dispatch, src/** unchanged on this lane) finished before this file was written; only their admission status (run_anchor.sh status line) was read"
+  ],
+  "up125": "smallest value of {1, 2, 5} x 10^k that is >= x (x > 0); up125(0) = 0",
+  "ulp32": "spacing of float32 at |x| (numpy.spacing(float32(x)))",
+  "A_layer1_multitwin_envelope": {
+   "what": "a PROPOSED candidate band for the V4-PROD Layer-1 anchors that admits every REAL*4 implementation of the same algorithm, replacing the literal serial32-vs-ref64 band (which only serial32 can meet by construction) for a NON-serial candidate",
+   "anchors": [
+    "A1_long_fetch_wind",
+    "A2_steep_bar_breaking",
+    "A3_crossing_swell_dia_triads",
+    "A4_spherical_parent",
+    "A4_spherical_nest"
+   ],
+   "rows": "every (anchor, stratum, observable) band row of the committed tests/v4_prod/v4_bands.json (hs, m0, action, tm01, dir, dspr, tail, spectrum_bins, transect bins: exactly the rows tests/v4_prod/v4_judge.py layer1 emits with a max_abs_vs_ref64)",
+   "calibration_twins": {
+    "serial32": "pristine serial pin bbd80445 (-O)",
+    "fma": "-O2 -mfma -ffp-contract=fast",
+    "o3": "-O3 -ffp-contract=fast (scratch build from a fresh copy of the pristine tree)"
+   },
+   "metric": "E_t(row) = max_abs_vs_ref64 of twin t in its v4_judge.py layer1 document against the committed cache (gate 77d33d1f86a3 cache, bands identical to the committed record); the low-energy exclusions and zero-energy mask rule of v4_judge.py apply unchanged",
+   "formula": "band_mt(row) = max( up125(4 * max_t E_t(row)), 4 ulp32(ref64_abs_max(row)) ), t over the three CPU REAL*4 twins",
+   "candidate_rule": "a candidate PASSes a row when its max_abs_vs_ref64 <= band_mt(row); zero_energy_mask and mask_branch rows keep their committed exact rules; the literal band verdict stays REPORTED next to it",
+   "robustness": "leave-one-out: band from {serial32, fma} only, o3 judged (reported; a FAIL is a finding, never a reason to change the factor)",
+   "holdout": "GPU prod (hosted val_prod/host/swangpu, SWG_BACKEND=cuda SWG_FALLBACK=none SWG_ADMIT=implemented, pristine decks; the nest also from the frozen serial boundaries) on every ADMITTED anchor; a refused anchor is [U] NOT-ADMITTED, never PASS",
+   "never": "a holdout FAIL never changes the factor or a row; v4_bands.json is never edited"
+  },
+  "B_source_terms": {
+   "what": "PROPOSED additive bounded rows for the binary (mat5-f4) source-term outputs that outputs.proposed.json does not register yet",
+   "quantities": {
+    "Swind": "GENERAT wind input (SWAN quantity Swind)",
+    "Swcap": "whitecapping dissipation",
+    "Sfric": "bottom friction dissipation",
+    "Snl3": "triad transfer",
+    "Snl4": "quadruplet transfer"
+   },
+   "reference": "serial32 (pin bbd80445) pristine deck, binary COMPGRID BLOCK .mat, valid values only (exception positions must be identical)",
+   "twins": {
+    "fma": "-O2 -mfma -ffp-contract=fast",
+    "o3": "-O3 -ffp-contract=fast"
+   },
+   "calibration_decks": "every registered V4 Layer-2 deck that delivers the quantity in its .mat and is NOT a roi holdout: m1b_wind_cap (Swind, Swcap), m1b_surf (Sfric), m1b_sbot (Sfric), m1b_nl_triad (Snl3, Snl4), m1b_nl_triad_lta (Snl3, Snl4)",
+   "holdout_decks": "m1b_roi_surfspot_a, m1b_roi_surfspot_b (case.json m1b.roi_calibration_holdout): never used to derive a number",
+   "energetic": "|ref| >= 0.01 * max valid |ref| of the field (calm_frac 0.01 of the committed tables)",
+   "rel": "up125(4 * max |d| / |ref| over energetic values of every calibration pair)",
+   "abs_floor": "max( up125(4 * max |d| over calm valid values), 4 ulp32(max valid |ref| over the calibration fields) )",
+   "abs_error_max": "up125(4 * max |d| over all valid values)",
+   "form": "class bounded: |d| <= min(abs_error_max, max(abs_floor, rel * |ref|)) on every valid value; signed (never clamped, never masked); validity mask identical",
+   "statistics": "per pair and quantity: abs and rel median / p99 / max on energetic ('active') and calm values",
+   "procedure": "two invocations of tests/v4_prod/v4_multitwin.py: `sources-derive` reads ONLY calibration pairs and writes the rows (with the SHA-256 of this preregistration block); `sources-holdout` reads the written rows and judges the holdout pairs (CPU twins on surfspot_a/b) and GPU prod on every ADMITTED deck that delivers the quantity",
+   "never": "outputs.proposed.json is NOT edited by this lane; a holdout FAIL is evidence, never a reason to change a number"
+  },
+  "C_TPsmoo": {
+   "what": "measurement only: the committed TPsmoo row (peak_fit, rel 5e-6, value_ulp32 2, requires a co-located peak witness, else identical) is not changed",
+   "metric": "per pair on every deck whose .mat delivers TPsmoo: number of valid values, number identical, number within the committed rel / 2-ulp32 allowance, number of larger (peak-bin) changes with their max |d|"
+  }
+ },
+ "preregistration_addendum_1": {
+  "written_utc": "2026-12-07T15:40Z",
+  "status": "written after the o3 twin was found BIT-IDENTICAL to serial32 (hotfile SHA-256 equal on m1b_wind_cap, haringvliet01, canairy_parent, m1b_nl_triad, m1b_surf) and BEFORE any o3n run existed; only hotfile hashes of o3 were inspected, no magnitude",
+  "reason": "x86-64 baseline (SSE2) has no fused multiply-add: -ffp-contract=fast has nothing to contract and -O3 vectorisation keeps the REAL*4 results, so o3 carries no information beyond serial32",
+  "added_twin": {
+   "o3n": "-O3 -march=native -ffp-contract=fast on the qa-host Ryzen 5 5500 (Zen 3: AVX2 + FMA3; scratch build from a fresh copy of the pristine tree)"
+  },
+  "effect": "rules A and B unchanged; the CPU REAL*4 twin set of A becomes {serial32, fma, o3, o3n} (A leave-one-out: band from {serial32, fma}, o3n judged); the B twins become {fma, o3, o3n}"
+ },
+ "timestamp_note": "the written_utc values inside preregistration (15:10Z) and preregistration_addendum_1 (15:40Z) were hand-entered and are WRONG; the authoritative times are the git commit times: preregistration 2166d71 2026-12-07T14:38:59Z, addendum 3bec232 2026-12-07T14:42:02Z (run.json mtimes [M]: fma 14:37:08-14:39:37, gpu 14:37:35-14:38:03, o3 14:40:15-14:41:38 = after the preregistration commit, o3n 14:43:08-14:44:22 = after the addendum; no fma / gpu magnitude was read before the commit). The blocks are left byte-for-byte unchanged so that their recorded SHA-256 stays valid.",
+ "results": {
+  "measured_utc": "2026-12-07T14:45Z",
+  "evidence": "$SWG_DATA/m1b-f1-v4-ratify/evidence/{layer1,sources_rows,sources_holdout,tpsmoo}.json + o3/o3n fingerprints (tests/v4_prod/v4_multitwin.py, preregistration_sha256 0afcf3a8a63cc8b73c0251de01ce36d203830c33332707838193d2191bdcccb9)",
+  "twins": {
+   "serial": "bbd80445 (pin)",
+   "fma": "790379956d1a (oracle/tools/build_variant.sh fma)",
+   "o3": "94c37d70f13d (-O3 -ffp-contract=fast): solve state BIT-IDENTICAL to serial32 (all 13 hotfiles); output stage differs only in Ubot of the 4 SBOT decks' .mat (surfspot_a 231 / surfspot_b 309 / sbot 118 / surf 216 values, <= 2.4e-7 m/s abs, <= 2.2e-7 rel, <= 2 ulp32) and one printed digit of shoal02 a21sho02.tbl",
+   "o3n": "d6229ed5e2b7 (-O3 -march=native -ffp-contract=fast)",
+   "gpu": "hosted val_prod/host/swangpu build 5afc50ed4ea9 (exe 2aaf4c21b0ec, libswg_host_prod 362a6c99e2aa)"
+  },
+  "A_layer1": {
+   "verdict": "GPU prod PASSes band_mt on every row of the 4 admitted anchors (A2 NOT-ADMITTED [U]: LADDS=1 surf-zone composition refused); o3n leave-one-out PASS on all 5 anchors; band_mt never edits v4_bands.json",
+   "anchors": {
+    "A1_long_fetch_wind": {
+     "n_rows": 23,
+     "gpu_band_mt": "PASS",
+     "o3n_leave_one_out": "PASS",
+     "literal_band_verdicts": {
+      "serial": "PASS",
+      "fma": "FAIL",
+      "o3": "PASS",
+      "o3n": "FAIL",
+      "gpu": "FAIL"
+     },
+     "max_E_over_literal_band": {
+      "fma": 1.0498,
+      "o3": 1.0,
+      "o3n": 1.0399,
+      "gpu": 1.0987
+     },
+     "max_E_over_band_mt": {
+      "serial": 0.2408,
+      "fma": 0.2472,
+      "o3n": 0.2466,
+      "gpu": 0.2477
+     },
+     "gpu_worst_row": "upstream.dir"
+    },
+    "A2_steep_bar_breaking": {
+     "n_rows": 41,
+     "gpu_band_mt": "NOT-ADMITTED",
+     "o3n_leave_one_out": "PASS",
+     "literal_band_verdicts": {
+      "serial": "PASS",
+      "fma": "FAIL",
+      "o3": "PASS",
+      "o3n": "FAIL",
+      "gpu": "NOT-ADMITTED"
+     },
+     "max_E_over_literal_band": {
+      "fma": 1.0627,
+      "o3": 1.0,
+      "o3n": 1.06,
+      "gpu": null
+     },
+     "max_E_over_band_mt": {
+      "serial": 0.2475,
+      "fma": 0.2474,
+      "o3n": 0.2474,
+      "gpu": null
+     },
+     "gpu_worst_row": null
+    },
+    "A3_crossing_swell_dia_triads": {
+     "n_rows": 50,
+     "gpu_band_mt": "PASS",
+     "o3n_leave_one_out": "PASS",
+     "literal_band_verdicts": {
+      "serial": "PASS",
+      "fma": "FAIL",
+      "o3": "PASS",
+      "o3n": "FAIL",
+      "gpu": "FAIL"
+     },
+     "max_E_over_literal_band": {
+      "fma": 1.3149,
+      "o3": 1.0,
+      "o3n": 1.3835,
+      "gpu": 1.2826
+     },
+     "max_E_over_band_mt": {
+      "serial": 0.2399,
+      "fma": 0.2396,
+      "o3n": 0.2388,
+      "gpu": 0.2603
+     },
+     "gpu_worst_row": "breaker.action"
+    },
+    "A4_spherical_parent": {
+     "n_rows": 41,
+     "gpu_band_mt": "PASS",
+     "o3n_leave_one_out": "PASS",
+     "literal_band_verdicts": {
+      "serial": "PASS",
+      "fma": "FAIL",
+      "o3": "PASS",
+      "o3n": "FAIL",
+      "gpu": "FAIL"
+     },
+     "max_E_over_literal_band": {
+      "fma": 1.0012,
+      "o3": 1.0,
+      "o3n": 1.0012,
+      "gpu": 1.0016
+     },
+     "max_E_over_band_mt": {
+      "serial": 0.2244,
+      "fma": 0.2244,
+      "o3n": 0.2244,
+      "gpu": 0.2244
+     },
+     "gpu_worst_row": "lee.hs"
+    },
+    "A4_spherical_nest": {
+     "n_rows": 50,
+     "gpu_band_mt": "PASS",
+     "o3n_leave_one_out": "PASS",
+     "literal_band_verdicts": {
+      "serial": "PASS",
+      "fma": "FAIL",
+      "o3": "PASS",
+      "o3n": "FAIL",
+      "gpu": "FAIL"
+     },
+     "max_E_over_literal_band": {
+      "fma": 1.0035,
+      "o3": 1.0,
+      "o3n": 1.0035,
+      "gpu": 1.0
+     },
+     "max_E_over_band_mt": {
+      "serial": 0.2484,
+      "fma": 0.2484,
+      "o3n": 0.2484,
+      "gpu": 0.2484
+     },
+     "gpu_worst_row": "lee.energy_bin"
+    }
+   }
+  },
+  "B_source_terms": {
+   "Swind": {
+    "row": {
+     "class": "bounded",
+     "rel": 2e-06,
+     "abs_floor": 1.1641532182693481e-10,
+     "abs_error_max": 5e-10,
+     "formats": [
+      "mat5-f4"
+     ]
+    },
+    "envelope": {
+     "rel": 4.6480221329517924e-07,
+     "calm_abs": 0.0,
+     "all_abs": 8.731149137020111e-11,
+     "peak": 0.0003140923799946904,
+     "pairs": [
+      "m1b_wind_cap/fma",
+      "m1b_wind_cap/o3",
+      "m1b_wind_cap/o3n"
+     ]
+    },
+    "cpu_holdout_failed_pairs": [
+     "m1b_roi_surfspot_b/fma",
+     "m1b_roi_surfspot_b/o3n"
+    ],
+    "cpu_holdout_worst_excess": {
+     "m1b_roi_surfspot_b/fma": 1.2005330063402653e-10,
+     "m1b_roi_surfspot_b/o3n": 1.7280399333685637e-10
+    },
+    "gpu": {
+     "m1b_wind_cap": "PASS",
+     "m1b_roi_surfspot_a": "NOT-ADMITTED",
+     "m1b_roi_surfspot_b": "NOT-ADMITTED"
+    },
+    "qualification": "NOT QUALIFIED: the pre-registered rows FAIL the CPU holdout (calibration set too narrow for this quantity); the rows are NOT proposed for outputs.proposed.json; GPU prod PASSes them on its admitted decks only as regression evidence"
+   },
+   "Swcap": {
+    "row": {
+     "class": "bounded",
+     "rel": 2e-06,
+     "abs_floor": 1.1641532182693481e-10,
+     "abs_error_max": 5e-10,
+     "formats": [
+      "mat5-f4"
+     ]
+    },
+    "envelope": {
+     "rel": 4.29592090281699e-07,
+     "calm_abs": 1.401298464324817e-45,
+     "all_abs": 8.731149137020111e-11,
+     "peak": 0.00030743423849344254,
+     "pairs": [
+      "m1b_wind_cap/fma",
+      "m1b_wind_cap/o3",
+      "m1b_wind_cap/o3n"
+     ]
+    },
+    "cpu_holdout_failed_pairs": [
+     "m1b_roi_surfspot_a/fma",
+     "m1b_roi_surfspot_a/o3n",
+     "m1b_roi_surfspot_b/fma",
+     "m1b_roi_surfspot_b/o3n"
+    ],
+    "cpu_holdout_worst_excess": {
+     "m1b_roi_surfspot_a/fma": 2.855331520549953e-09,
+     "m1b_roi_surfspot_a/o3n": 2.6952604530379178e-09,
+     "m1b_roi_surfspot_b/fma": 4.022187441587448e-10,
+     "m1b_roi_surfspot_b/o3n": 4.604264050722122e-10
+    },
+    "gpu": {
+     "m1b_wind_cap": "PASS",
+     "m1b_roi_surfspot_a": "NOT-ADMITTED",
+     "m1b_roi_surfspot_b": "NOT-ADMITTED"
+    },
+    "qualification": "NOT QUALIFIED: the pre-registered rows FAIL the CPU holdout (calibration set too narrow for this quantity); the rows are NOT proposed for outputs.proposed.json; GPU prod PASSes them on its admitted decks only as regression evidence"
+   },
+   "Sfric": {
+    "row": {
+     "class": "bounded",
+     "rel": 5e-06,
+     "abs_floor": 9.313225746154785e-10,
+     "abs_error_max": 5e-09,
+     "formats": [
+      "mat5-f4"
+     ]
+    },
+    "envelope": {
+     "rel": 7.88372328068215e-07,
+     "calm_abs": 1.8189894035458565e-11,
+     "all_abs": 9.313225746154785e-10,
+     "peak": 0.0038676776457577944,
+     "pairs": [
+      "m1b_surf/fma",
+      "m1b_surf/o3",
+      "m1b_surf/o3n",
+      "m1b_sbot/fma",
+      "m1b_sbot/o3",
+      "m1b_sbot/o3n"
+     ]
+    },
+    "cpu_holdout_failed_pairs": [],
+    "cpu_holdout_worst_excess": {},
+    "gpu": {
+     "m1b_roi_surfspot_a": "NOT-ADMITTED",
+     "m1b_roi_surfspot_b": "NOT-ADMITTED",
+     "m1b_surf": "PASS",
+     "m1b_sbot": "PASS"
+    },
+    "qualification": "QUALIFIED-PROPOSED (calibration rule reproduced, every CPU holdout pair PASS, GPU prod PASS on every admitted deck)"
+   },
+   "Snl3": {
+    "row": {
+     "class": "bounded",
+     "rel": 2e-05,
+     "abs_floor": 1.4901161193847656e-08,
+     "abs_error_max": 5e-07,
+     "formats": [
+      "mat5-f4"
+     ]
+    },
+    "envelope": {
+     "rel": 3.1418270083119278e-06,
+     "calm_abs": 1.0477378964424133e-09,
+     "all_abs": 5.21540641784668e-08,
+     "peak": 0.031883206218481064,
+     "pairs": [
+      "m1b_nl_triad/fma",
+      "m1b_nl_triad/o3",
+      "m1b_nl_triad/o3n",
+      "m1b_nl_triad_lta/fma",
+      "m1b_nl_triad_lta/o3",
+      "m1b_nl_triad_lta/o3n"
+     ]
+    },
+    "cpu_holdout_failed_pairs": [],
+    "cpu_holdout_worst_excess": {},
+    "gpu": {
+     "m1b_roi_surfspot_a": "NOT-ADMITTED",
+     "m1b_roi_surfspot_b": "NOT-ADMITTED",
+     "m1b_nl_triad": "NOT-ADMITTED",
+     "m1b_nl_triad_lta": "PASS"
+    },
+    "qualification": "QUALIFIED-PROPOSED (calibration rule reproduced, every CPU holdout pair PASS, GPU prod PASS on every admitted deck)"
+   },
+   "Snl4": {
+    "row": {
+     "class": "bounded",
+     "rel": 0.001,
+     "abs_floor": 5e-10,
+     "abs_error_max": 1e-08,
+     "formats": [
+      "mat5-f4"
+     ]
+    },
+    "envelope": {
+     "rel": 0.0001413758253748596,
+     "calm_abs": 1.1004885891452432e-10,
+     "all_abs": 2.166416379623115e-09,
+     "peak": 0.0001621870615053922,
+     "pairs": [
+      "m1b_nl_triad/fma",
+      "m1b_nl_triad/o3",
+      "m1b_nl_triad/o3n",
+      "m1b_nl_triad_lta/fma",
+      "m1b_nl_triad_lta/o3",
+      "m1b_nl_triad_lta/o3n"
+     ]
+    },
+    "cpu_holdout_failed_pairs": [
+     "m1b_roi_surfspot_a/fma",
+     "m1b_roi_surfspot_a/o3n"
+    ],
+    "cpu_holdout_worst_excess": {
+     "m1b_roi_surfspot_a/fma": 2.6525307223200798e-08,
+     "m1b_roi_surfspot_a/o3n": 2.6263372749090194e-08
+    },
+    "gpu": {
+     "m1b_roi_surfspot_a": "NOT-ADMITTED",
+     "m1b_roi_surfspot_b": "NOT-ADMITTED",
+     "m1b_nl_triad": "NOT-ADMITTED",
+     "m1b_nl_triad_lta": "PASS"
+    },
+    "qualification": "NOT QUALIFIED: the pre-registered rows FAIL the CPU holdout (calibration set too narrow for this quantity); the rows are NOT proposed for outputs.proposed.json; GPU prod PASSes them on its admitted decks only as regression evidence"
+   }
+  },
+  "C_TPsmoo": {
+   "pairs": {
+    "m1b_roi_surfspot_a/fma": {
+     "n_valid": 2122,
+     "mask_differs": 0,
+     "identical": 1483,
+     "within_rel_or_2ulp": 639,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "m1b_roi_surfspot_a/o3": {
+     "n_valid": 2122,
+     "mask_differs": 0,
+     "identical": 2122,
+     "within_rel_or_2ulp": 0,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "m1b_roi_surfspot_a/o3n": {
+     "n_valid": 2122,
+     "mask_differs": 0,
+     "identical": 1475,
+     "within_rel_or_2ulp": 647,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "canairy_parent/fma": {
+     "n_valid": 47928,
+     "mask_differs": 0,
+     "identical": 17784,
+     "within_rel_or_2ulp": 30144,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "canairy_parent/o3": {
+     "n_valid": 47928,
+     "mask_differs": 0,
+     "identical": 47928,
+     "within_rel_or_2ulp": 0,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "canairy_parent/o3n": {
+     "n_valid": 47928,
+     "mask_differs": 0,
+     "identical": 17778,
+     "within_rel_or_2ulp": 30150,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "canairy_parent/gpu": {
+     "n_valid": 47928,
+     "mask_differs": 0,
+     "identical": 18435,
+     "within_rel_or_2ulp": 29493,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "canairy_nest/fma": {
+     "n_valid": 49206,
+     "mask_differs": 0,
+     "identical": 21132,
+     "within_rel_or_2ulp": 28074,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "canairy_nest/o3": {
+     "n_valid": 49206,
+     "mask_differs": 0,
+     "identical": 49206,
+     "within_rel_or_2ulp": 0,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "canairy_nest/o3n": {
+     "n_valid": 49206,
+     "mask_differs": 0,
+     "identical": 21117,
+     "within_rel_or_2ulp": 28089,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "canairy_nest/gpu": {
+     "n_valid": 49206,
+     "mask_differs": 0,
+     "identical": 22334,
+     "within_rel_or_2ulp": 26872,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "m1b_roi_surfspot_b/fma": {
+     "n_valid": 2195,
+     "mask_differs": 0,
+     "identical": 1094,
+     "within_rel_or_2ulp": 1101,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "m1b_roi_surfspot_b/o3": {
+     "n_valid": 2195,
+     "mask_differs": 0,
+     "identical": 2195,
+     "within_rel_or_2ulp": 0,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "m1b_roi_surfspot_b/o3n": {
+     "n_valid": 2195,
+     "mask_differs": 0,
+     "identical": 1116,
+     "within_rel_or_2ulp": 1079,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "m1b_surf/fma": {
+     "n_valid": 1767,
+     "mask_differs": 0,
+     "identical": 1127,
+     "within_rel_or_2ulp": 640,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "m1b_surf/o3": {
+     "n_valid": 1767,
+     "mask_differs": 0,
+     "identical": 1767,
+     "within_rel_or_2ulp": 0,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "m1b_surf/o3n": {
+     "n_valid": 1767,
+     "mask_differs": 0,
+     "identical": 1127,
+     "within_rel_or_2ulp": 640,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    },
+    "m1b_surf/gpu": {
+     "n_valid": 1767,
+     "mask_differs": 0,
+     "identical": 1237,
+     "within_rel_or_2ulp": 530,
+     "larger": 0,
+     "larger_max_abs_s": 0.0,
+     "larger_max_rel": 0.0
+    }
+   },
+   "finding": "0 values beyond the committed rel 5e-6 / 2 ulp32 allowance on every pair (no peak-bin change), but only 37-64 % of the valid values are identical for fma / o3n / gpu: without the co-located peak witness (pending rule peak-witness-outside-compgrid) the committed TPsmoo row requires identity and would FAIL every non-serial REAL*4 implementation -- the witness capture is the blocker, not the tolerance"
+  }
+ }
+}

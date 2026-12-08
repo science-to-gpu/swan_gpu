@@ -1,0 +1,656 @@
+// V0 unit tests of the parent → nest handoff (lane m1b-canairy-serve): SWAN number formats and
+// integer power, every branch of SWIPOL/SWCMSP/SWOINA/WRSPEC on a synthetic grid, CPU == CUDA on
+// random states (when a device is present), and the fail-closed parsers (JSON, ASCII, binary).
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <random>
+#include <string>
+#include <vector>
+
+#include <fcntl.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "nest/confined_fs.h"
+#include "nest/json.h"
+#include "nest/nest_bnd.h"
+#include "nest/nest_cuda.h"
+#include "nest/nest_handoff.h"
+
+using namespace swg::nest;
+
+static int g_fail = 0, g_pass = 0;
+#define CHECK(c)                                                         \
+  do {                                                                   \
+    if (c) {                                                             \
+      ++g_pass;                                                          \
+    } else {                                                             \
+      ++g_fail;                                                          \
+      std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c);           \
+    }                                                                    \
+  } while (0)
+
+static uint32_t bits(float f) {
+  uint32_t u;
+  std::memcpy(&u, &f, 4);
+  return u;
+}
+
+// ---------------------------------------------------------------- synthetic parent grid
+// 8 x 6 nodes, unit spacing, Cartesian; node (1,1) is land (KGRPNT = 1); MDC = 4, MSC = 3.
+struct Synth {
+  ParentGrid g;
+  std::vector<float> ac2, dep2;
+};
+static Synth synth(uint32_t seed) {
+  Synth s;
+  ParentGrid& g = s.g;
+  g.mxc = 8;
+  g.myc = 6;
+  g.mdc = 4;
+  g.msc = 3;
+  g.kgrpnt.assign(static_cast<size_t>(g.mxc * g.myc), 1);
+  int32_t k = 1;
+  for (int iy = 1; iy <= g.myc; ++iy)
+    for (int ix = 1; ix <= g.mxc; ++ix)
+      if (!(ix == 1 && iy == 1)) g.kgrpnt[static_cast<size_t>((ix - 1) + (iy - 1) * g.mxc)] = ++k;
+  g.mcgrd = k;
+  g.dx = g.dy = 1.0f;
+  g.pi = 4.0f * std::atan(1.0f);
+  g.dnorth = 90.0f;
+  g.depmin = 0.05f;
+  g.kspher = 0;
+  g.spcsig = {0.5f, 1.0f, 2.0f};
+  g.spcdir1 = {0.0f, 0.5f * g.pi, g.pi, 1.5f * g.pi};
+  g.vertxt = "41.51AB             ";
+  g.projid = "unit            ";
+  g.projnr = "0001";
+  std::mt19937 rng(seed);
+  std::uniform_real_distribution<float> u(0.0f, 1.0f);
+  const int64_t nbin = int64_t(g.mdc) * g.msc;
+  s.ac2.assign(static_cast<size_t>(int64_t(g.mcgrd) * nbin), 0.0f);
+  for (float& v : s.ac2) v = u(rng) * 0.01f;
+  s.dep2.assign(static_cast<size_t>(g.mcgrd), 0.0f);
+  for (float& v : s.dep2) v = 1.0f + 10.0f * u(rng);
+  return s;
+}
+static int32_t kg(const ParentGrid& g, int ix, int iy) { return g.kgrpnt[static_cast<size_t>((ix - 1) + (iy - 1) * g.mxc)]; }
+
+static void test_formats() {
+  CHECK(bits(powisf2(10.0f, -4)) == 0x38d1b717u);  // gfortran 10.**(-4) (probe, pinned gfortran -O)
+  CHECK(powisf2(10.0f, 4) == 10000.0f);
+  CHECK(powisf2(2.0f, 0) == 1.0f);
+  CHECK(eqreal(-99.0f, -99.0f));
+  CHECK(!eqreal(-99.0f, -98.99999f));
+  CHECK(eqreal(1.0f, std::nanf("")));  // EQREAL is true for NaN (ABS(NaN) > TINY is false)
+  CHECK(fortran_e(3.7439568e-05, 18, 8) == "    0.37439568E-04");
+  CHECK(fortran_e(-99.0, 14, 4) == "   -0.9900E+02");
+  CHECK(fortran_e(0.0, 14, 4) == "    0.0000E+00");
+  int32_t d = 0, e = 0;
+  e8_digits(3.7439568e-05f, &d, &e);
+  CHECK(d == 37439568 && e == -4);
+  CHECK(e8_text(d, e) == "    0.37439568E-04");
+  CHECK(e8_value(d, e) == std::strtof("0.37439568E-04", nullptr));
+  e8_digits(0.1f, &d, &e);  // 0.100000001490116 → 0.10000000E+00 (normalised leading digit)
+  CHECK(d == 10000000 && e == 0 && e8_text(d, e) == "    0.10000000E+00");
+  e8_digits(1.0e-4f, &d, &e);  // 9.99999974737875e-05 → 0.99999997E-04
+  CHECK(d == 99999997 && e == -4);
+  CHECK(quantize(2.5f, 1.0f) == 3.0f && quantize(-2.5f, 1.0f) == -3.0f && quantize(-0.4f, 1.0f) == 0.0f &&
+        !std::signbit(quantize(-0.4f, 1.0f)));
+}
+
+static void test_branches() {
+  Synth s = synth(1);
+  const int64_t nbin = 12;
+  // nest perimeter through nodes: origin (2,1) (0-based x=2, y=1), 3 x 2 meshes, unit steps
+  NestGridSpec n;
+  n.xpn = 2.0;
+  n.ypn = 1.0;
+  n.xlenn = 3.0f;
+  n.ylenn = 2.0f;
+  n.mxn = 3;
+  n.myn = 2;
+  NestPlan p;
+  CHECK(build_plan(s.g, n, &p).empty());
+  CHECK(p.mip == 10);
+  // first point (3,1) lies on node ix=4, iy=2: one SWOINA corner with weight 1
+  {
+    const PlanPoint& q = p.pts[0];
+    int nz = 0;
+    for (int jc = 0; jc < 4; ++jc) nz += q.sp_ww[jc] > 0.0f;
+    CHECK(nz == 1 && q.sp_sumww == 1.0f && q.sp_static_nodata == 0 && q.ip_static_exc == 0);
+    CHECK(q.sp_indx[0] == kg(s.g, 4, 2) - 1);
+  }
+  ExtractRaw raw;
+  extract_cpu(p, s.ac2.data(), s.dep2.data(), &raw);
+  CHECK(raw.nonfinite == 0 && raw.n_factor == 10);
+  {  // value table of point 1 = NINT(AC2*SIG/EFAC) of node (4,2), EFAC = 1.01*max*10**-4
+    const float* a = s.ac2.data() + int64_t(kg(s.g, 4, 2) - 1) * nbin;
+    float m = 0.0f;
+    for (int b = 0; b < nbin; ++b) m = std::max(m, a[b] * s.g.spcsig[static_cast<size_t>(b / 4)]);
+    const float ef = 1.01f * m * powisf2(10.0f, -4);
+    bool ok = true;
+    for (int b = 0; b < nbin; ++b) ok = ok && raw.values[static_cast<size_t>(b)] == std::round(a[b] * s.g.spcsig[static_cast<size_t>(b / 4)] / ef);
+    CHECK(ok);
+    CHECK(raw.facout[0] == ef * 2.0f * (s.g.pi * s.g.pi) / 180.0f);
+    // the maximum bin quantizes to NINT(1/1.01e-4) = 9901
+    float mx = 0;
+    for (int b = 0; b < nbin; ++b) mx = std::max(mx, raw.values[static_cast<size_t>(b)]);
+    CHECK(mx == 9901.0f);
+  }
+  // dry corner (DEP2 <= DEPMIN) at a node the perimeter passes → SWIPOL OUTSID → NODATA
+  {
+    Synth d = s;
+    d.dep2[static_cast<size_t>(kg(s.g, 4, 2) - 1)] = 0.05f;  // exactly DEPMIN (LE)
+    extract_cpu(p, d.ac2.data(), d.dep2.data(), &raw);
+    CHECK(raw.status[0] == kNoData && raw.n_ip_dry >= 1);
+    bool zero_row = true;
+    for (int b = 0; b < nbin; ++b) zero_row = zero_row && raw.values[static_cast<size_t>(b)] == 0.0f;
+    CHECK(zero_row);
+  }
+  // negative depth at every node: every corner is dry (DEP2 <= DEPMIN) → SWIPOL exception → NODATA
+  {
+    Synth d = s;
+    for (float& v : d.dep2) v = -1.0f;
+    extract_cpu(p, d.ac2.data(), d.dep2.data(), &raw);
+    CHECK(raw.n_factor == 0 && raw.n_ip_dry == 10);
+  }
+  // all-zero spectrum → ZERO
+  {
+    Synth d = s;
+    for (float& v : d.ac2) v = 0.0f;
+    extract_cpu(p, d.ac2.data(), d.dep2.data(), &raw);
+    CHECK(raw.n_zero == 10 && raw.status[3] == kZero);
+  }
+  // negative action density: EFAC uses 10*|a| (WRSPEC swanser.ftn:5559)
+  {
+    Synth d = s;
+    float* a = d.ac2.data() + int64_t(kg(s.g, 4, 2) - 1) * nbin;
+    for (int b = 0; b < nbin; ++b) a[b] = (b == 5) ? -0.01f : 1.0e-4f;
+    extract_cpu(p, d.ac2.data(), d.dep2.data(), &raw);
+    CHECK(raw.status[0] == kFactor && raw.n_negative >= 1);
+    CHECK(raw.values[5] == std::round(-0.01f * 1.0f / (1.01f * (10.0f * 0.01f * 1.0f) * powisf2(10.0f, -4))));  // ≈ -990
+    CHECK(raw.values[5] == -990.0f);
+  }
+  // non-finite AC2 → extraction fails (never written out)
+  {
+    Synth d = s;
+    d.ac2[static_cast<size_t>(int64_t(kg(s.g, 4, 2) - 1) * nbin)] = std::nanf("");
+    extract_cpu(p, d.ac2.data(), d.dep2.data(), &raw);
+    NestBnd b;
+    CHECK(raw.nonfinite == 1 && !finalize(p, raw, &b).empty());
+  }
+  // a nest corner next to the land node (1,1): its weight is zeroed and the sum renormalised
+  {
+    NestGridSpec m;
+    m.xpn = 0.25;
+    m.ypn = 0.5;
+    m.xlenn = 1.0f;
+    m.ylenn = 1.0f;
+    m.mxn = 4;
+    m.myn = 2;
+    NestPlan q;
+    CHECK(build_plan(s.g, m, &q).empty());
+    CHECK(q.n_sp_zeroed > 0 && q.n_sp_divide > 0);
+    extract_cpu(q, s.ac2.data(), s.dep2.data(), &raw);
+    CHECK(raw.nonfinite == 0 && raw.n_factor > 0);
+  }
+  // perimeter partly outside the parent grid: SWIPOL static exception and SWCMSP range → NODATA
+  {
+    NestGridSpec m;
+    m.xpn = -2.0;
+    m.ypn = 1.0;
+    m.xlenn = 4.0f;
+    m.ylenn = 2.0f;
+    m.mxn = 4;
+    m.myn = 2;
+    NestPlan q;
+    CHECK(build_plan(s.g, m, &q).empty());
+    CHECK(q.n_static_exc > 0 && q.n_static_nodata > 0);
+    extract_cpu(q, s.ac2.data(), s.dep2.data(), &raw);
+    int nod = 0;
+    for (int i = 0; i < q.mip; ++i) nod += raw.status[static_cast<size_t>(i)] == kNoData;
+    CHECK(nod >= static_cast<int>(q.n_static_nodata));
+  }
+  // rotated nest (alpn = 30): sincosf path, still a valid plan
+  {
+    NestGridSpec m = n;
+    m.alpn = 30.0f;
+    NestPlan q;
+    CHECK(build_plan(s.g, m, &q).empty() && q.mip == 10);
+  }
+  // admission: refused configurations
+  {
+    NestPlan q;
+    ParentGrid g = s.g;
+    g.numobs = 1;
+    CHECK(!build_plan(g, n, &q).empty());
+    g = s.g;
+    g.inrhog = 1;
+    CHECK(!build_plan(g, n, &q).empty());
+    g = s.g;
+    g.kgrpnt[3] = g.mcgrd + 1;
+    CHECK(!build_plan(g, n, &q).empty());
+    g = s.g;
+    g.nstatm = 1;
+    CHECK(!build_plan(g, n, &q).empty());
+  }
+  // CPU result → ASCII → read → identical NestBnd (lossless SWAN format, Cartesian LOCATIONS)
+  {
+    extract_cpu(p, s.ac2.data(), s.dep2.data(), &raw);
+    NestBnd b, c;
+    CHECK(finalize(p, raw, &b).empty());
+    std::string t;
+    CHECK(write_ascii(b, &t).empty());
+    CHECK(read_ascii(t, &c).empty());
+    c.producer = b.producer;
+    c.source = b.source;
+    CHECK(compare(b, c).empty());
+    CHECK(t.find("LOCATIONS") != std::string::npos && t.find("FACTOR") != std::string::npos);
+  }
+}
+
+static void test_cuda() {
+  std::string why;
+  if (!CudaExtractor::available(&why)) {
+    std::printf("cuda: skipped (%s)\n", why.c_str());
+    return;
+  }
+  int cases = 0;
+  for (uint32_t seed = 1; seed <= 6; ++seed) {
+    Synth s = synth(seed);
+    // mix in every branch: dry nodes, zero nodes, negative values
+    std::mt19937 rng(seed * 7u);
+    for (size_t i = 0; i < s.dep2.size(); i += 5) s.dep2[i] = (seed % 2) ? 0.05f : -0.5f;
+    const int64_t nbin = 12;
+    for (int32_t k = 0; k < s.g.mcgrd; k += 3)
+      for (int64_t b = 0; b < nbin; ++b) s.ac2[static_cast<size_t>(k * nbin + b)] = (seed % 3 == 0) ? 0.0f : -0.001f * float(b);
+    NestGridSpec n;
+    n.xpn = 0.3 + 0.1 * seed;
+    n.ypn = 0.2;
+    n.alpn = 7.0f * float(seed);
+    n.xlenn = 5.5f;
+    n.ylenn = 3.7f;
+    n.mxn = 11;
+    n.myn = 7;
+    NestPlan p;
+    if (!build_plan(s.g, n, &p).empty()) continue;
+    ExtractRaw rc, rg;
+    extract_cpu(p, s.ac2.data(), s.dep2.data(), &rc);
+    CudaExtractor cx;
+    void *da = nullptr, *dd = nullptr;
+    bool ok = cx.prepare(p).empty() && dev_alloc(&da, s.ac2.size() * 4).empty() && dev_alloc(&dd, s.dep2.size() * 4).empty() &&
+              dev_upload(da, s.ac2.data(), s.ac2.size() * 4).empty() && dev_upload(dd, s.dep2.data(), s.dep2.size() * 4).empty() &&
+              cx.run(static_cast<float*>(da), static_cast<float*>(dd)).empty() && cx.sync().empty() && cx.fetch_raw(&rg).empty();
+    CHECK(ok);
+    CHECK(rg.status == rc.status);
+    CHECK(std::memcmp(rg.facout.data(), rc.facout.data(), rc.facout.size() * 4) == 0);
+    CHECK(std::memcmp(rg.values.data(), rc.values.data(), rc.values.size() * 4) == 0);
+    CHECK(rg.nonfinite == rc.nonfinite);
+    dev_free(da);
+    dev_free(dd);
+    ++cases;
+  }
+  std::printf("cuda: %d random synthetic cases CPU == CUDA checked\n", cases);
+}
+
+static void test_json() {
+  JVal v;
+  CHECK(parse_json("{\"a\":1,\"b\":[true,null,\"x\\u0041\"]}", &v).empty() && v.get("b")->a[2].s == "xA");
+  CHECK(!parse_json("{\"a\":1,\"a\":2}", &v).empty());        // duplicate key
+  CHECK(!parse_json("{\"a\":1} x", &v).empty());              // trailing garbage
+  CHECK(!parse_json("{\"a\":01}", &v).empty());               // leading zero
+  CHECK(!parse_json("{\"a\":NaN}", &v).empty());
+  CHECK(!parse_json("{\"a\":1e999}", &v).empty());            // not finite
+  CHECK(!parse_json("{\"a\":\"\\ud800\"}", &v).empty());      // surrogate
+  CHECK(!parse_json("{\"a\":\"x\ny\"}", &v).empty());         // raw control char
+  CHECK(!parse_json(std::string(40, '[') + std::string(40, ']'), &v).empty());  // depth
+  CHECK(!parse_json("{\"a\":", &v).empty());
+  CHECK(json_quote("a\"b\\\n") == "\"a\\\"b\\\\\\u000a\"");
+}
+
+static NestBnd small_bnd() {
+  Synth s = synth(3);
+  NestGridSpec n;
+  n.xpn = 2.0;
+  n.ypn = 1.0;
+  n.xlenn = 3.0f;
+  n.ylenn = 2.0f;
+  n.mxn = 3;
+  n.myn = 2;
+  NestPlan p;
+  build_plan(s.g, n, &p);
+  s.dep2[static_cast<size_t>(kg(s.g, 5, 2) - 1)] = -1.0f;  // some NODATA
+  ExtractRaw raw;
+  extract_cpu(p, s.ac2.data(), s.dep2.data(), &raw);
+  NestBnd b;
+  finalize(p, raw, &b);
+  return b;
+}
+
+static void test_binary() {
+  NestBnd b = small_bnd();
+  CHECK(validate(b).empty());
+  std::vector<uint8_t> bin;
+  CHECK(to_binary(b, &bin).empty());
+  NestBnd c;
+  CHECK(from_binary(bin.data(), bin.size(), &c).empty() && compare(b, c).empty());
+  std::vector<uint8_t> again;
+  CHECK(to_binary(c, &again).empty() && again == bin);  // canonical
+  // every truncation and every single-bit flip of a header/payload byte is rejected
+  int rejected = 0, tried = 0;
+  for (size_t cut = 0; cut < bin.size(); cut += 7) {
+    ++tried;
+    rejected += !from_binary(bin.data(), cut, &c).empty();
+  }
+  for (size_t i = 0; i < bin.size(); i += 5) {
+    std::vector<uint8_t> x = bin;
+    x[i] ^= 0x10u;
+    ++tried;
+    rejected += !from_binary(x.data(), x.size(), &c).empty();
+  }
+  CHECK(rejected == tried);
+  // semantic refusals by validate()
+  NestBnd x = b;
+  x.values[0] = std::nanf("");
+  CHECK(!validate(x).empty());
+  x = b;
+  for (size_t i = 0; i < x.status.size(); ++i)
+    if (x.status[i] == kNoData) {
+      x.values[i * 12] = 1.0f;  // NODATA row with data (cross-job bleed signature)
+      break;
+    }
+  CHECK(!validate(x).empty());
+  x = b;
+  x.freq_hz[1] = x.freq_hz[0];
+  CHECK(!validate(x).empty());
+  x = b;
+  x.status[0] = 7;
+  CHECK(!validate(x).empty());
+  x = b;
+  x.rfac[0] = x.rfac[0] * 1.0000001f;  // digits no longer match
+  CHECK(!validate(x).empty());
+  x = b;
+  x.xy.pop_back();
+  CHECK(!validate(x).empty());
+}
+
+static void test_ascii() {
+  NestBnd b = small_bnd();
+  std::string t;
+  CHECK(write_ascii(b, &t).empty());
+  NestBnd c;
+  CHECK(read_ascii(t, &c).empty());
+  std::string t2;
+  CHECK(write_ascii(c, &t2).empty() && t2 == t);
+  // refusals of lossy writes
+  NestBnd x = b;
+  for (size_t i = 0; i < x.status.size(); ++i)
+    if (x.status[i] == kFactor) {
+      x.values[i * 12] = 0.5f;
+      break;
+    }
+  CHECK(!write_ascii(x, &t2).empty());
+  x = b;
+  for (size_t i = 0; i < x.status.size(); ++i)
+    if (x.status[i] == kFactor) {
+      x.fac_digits[i] = 0;
+      x.fac_e10[i] = 0;
+      break;
+    }
+  CHECK(!write_ascii(x, &t2).empty());
+  // parser refusals
+  auto bad = [&](const std::string& s) { return !read_ascii(s, &c).empty(); };
+  CHECK(bad(""));
+  CHECK(bad("XWAN   1\n"));
+  {
+    std::string s = t;
+    s.replace(s.find("LOCATIONS"), 9, "TIME     ");
+    CHECK(bad(s));
+  }
+  CHECK(bad(t + "FACTOR\n"));                                       // trailing data
+  CHECK(bad(t.substr(0, t.size() - 6)));                           // truncated
+  {
+    std::string s = t;
+    const size_t f = s.find("FACTOR\n");
+    s.replace(f, 6, "FACTUR");
+    CHECK(bad(s));
+  }
+  {
+    std::string s = t;
+    s.insert(s.find("FACTOR\n") + 7, "   nan\n");
+    CHECK(bad(s));
+  }
+  {
+    std::string s = t;
+    s[s.find("QUANT")] = 'X';
+    CHECK(bad(s));
+  }
+  {
+    std::string s = t;
+    s.insert(s.size() / 2, "\r");
+    CHECK(bad(s));
+  }
+}
+
+// ---------------------------------------------------------------- r1: hotfile binding (Class A #1)
+// A hotfile as BACKUP writes it for the synthetic grid (swanpre1.ftn:6896-6945): every header record
+// is bound to the capsule; same-shape hotfiles with other axes / locations are refused.
+static HotFile hot_of(const ParentGrid& g) {
+  HotFile h;
+  h.nstatm = g.nstatm;
+  h.optg = g.optg;
+  h.mxc = g.mxc;
+  h.myc = g.myc;
+  h.msc = g.msc;
+  h.mdc = g.mdc;
+  h.kgrpnt = g.kgrpnt;
+  for (int ix = 1; ix <= g.mxc; ++ix)
+    for (int iy = 1; iy <= g.myc; ++iy) {
+      const size_t c = static_cast<size_t>((ix - 1) + (iy - 1) * g.mxc);
+      h.xy.push_back(g.xcgrid[c] + g.xoffs);
+      h.xy.push_back(g.ycgrid[c] + g.yoffs);
+    }
+  const float pi2 = 2.0f * g.pi;
+  for (float s : g.spcsig) h.freq_hz.push_back(s / pi2);
+  for (float d : g.spcdir1) h.dir_deg.push_back(d * 180.0f / g.pi);
+  return h;
+}
+static float next_up(float v) { return std::nextafter(v, 1e30f); }
+static void test_hotfile_binding() {
+  Synth s = synth(7);
+  ParentGrid& g = s.g;
+  for (int iy = 1; iy <= g.myc; ++iy)
+    for (int ix = 1; ix <= g.mxc; ++ix) {
+      g.xcgrid.push_back(static_cast<float>(ix - 1) * g.dx);
+      g.ycgrid.push_back(static_cast<float>(iy - 1) * g.dy);
+    }
+  g.xoffs = 6960.2f;
+  g.yoffs = 0.0f;
+  const HotFile h0 = hot_of(g);
+  CHECK(check_hotfile_binding(g, h0).empty());
+  auto refused = [&](HotFile h) { return !check_hotfile_binding(g, h).empty(); };
+  {  // the reviewer's probe: every frequency * 1.01, same shape and KGRPNT
+    HotFile h = h0;
+    for (float& f : h.freq_hz) f *= 1.01f;
+    CHECK(refused(h));
+  }
+  {
+    HotFile h = h0;
+    h.freq_hz[1] = next_up(h.freq_hz[1]);
+    CHECK(refused(h));
+  }
+  {
+    HotFile h = h0;
+    for (float& d : h.dir_deg) d += 1.0f;
+    CHECK(refused(h));
+  }
+  {
+    HotFile h = h0;
+    h.dir_deg.back() = next_up(h.dir_deg.back());
+    CHECK(refused(h));
+  }
+  {
+    HotFile h = h0;
+    for (size_t k = 0; k < h.xy.size(); k += 2) h.xy[k] += 1.0f;
+    CHECK(refused(h));
+  }
+  {
+    HotFile h = h0;
+    h.xy[h.xy.size() / 2 + 1] = next_up(h.xy[h.xy.size() / 2 + 1]);
+    CHECK(refused(h));
+  }
+  {
+    HotFile h = h0;
+    std::swap(h.mxc, h.myc);
+    CHECK(refused(h));
+  }
+  {
+    HotFile h = h0;
+    h.kgrpnt[5] = 1;
+    CHECK(refused(h));
+  }
+  {
+    HotFile h = h0;
+    h.optg = 3;
+    CHECK(refused(h));
+  }
+  {  // the same hotfile with a different XOFFS in the request: refused (its coordinates no longer match)
+    ParentGrid g2 = g;
+    g2.xoffs = 6960.25f;
+    CHECK(!check_hotfile_binding(g2, h0).empty());
+    g2 = g;
+    g2.yoffs = 0.5f;
+    CHECK(!check_hotfile_binding(g2, h0).empty());
+  }
+  {  // missing arrays fail closed
+    ParentGrid g2 = g;
+    g2.xcgrid.clear();
+    CHECK(!check_hotfile_binding(g2, h0).empty());
+    HotFile h = h0;
+    h.freq_hz.pop_back();
+    CHECK(refused(h));
+  }
+}
+
+// ---------------------------------------------------------------- r1: confined I/O (Class A #2a)
+static bool write_raw(const std::string& p, const std::string& s) {
+  std::FILE* f = std::fopen(p.c_str(), "wb");
+  if (!f) return false;
+  const bool ok = std::fwrite(s.data(), 1, s.size(), f) == s.size();
+  return std::fclose(f) == 0 && ok;
+}
+static bool exists_l(const std::string& p) {
+  struct stat st;
+  return ::lstat(p.c_str(), &st) == 0;
+}
+static bool is_link(const std::string& p) {
+  struct stat st;
+  return ::lstat(p.c_str(), &st) == 0 && S_ISLNK(st.st_mode);
+}
+static void test_confined_fs() {
+  char tmpl[] = "/dev/shm/swg-nest-unit-XXXXXX";
+  const char* base = ::mkdtemp(tmpl);
+  CHECK(base != nullptr);
+  if (!base) return;
+  const std::string B = base, A = B + "/allowed", O = B + "/outside";
+  CHECK(::mkdir(A.c_str(), 0755) == 0 && ::mkdir(O.c_str(), 0755) == 0 && ::mkdir((A + "/sub").c_str(), 0755) == 0);
+  ConfinedFs fs;
+  CHECK(!fs.add_root("relative").empty());
+  CHECK(!fs.add_root(B + "/missing").empty());
+  CHECK(fs.add_root(A + "/").empty());  // trailing slash tolerated
+  std::vector<uint8_t> got;
+  const std::string payload = "payload-123";
+  // plain write + read inside the root (atomic publication)
+  CHECK(fs.write_atomic(A + "/sub/f.bin", payload.data(), payload.size()).empty());
+  CHECK(fs.read_all(A + "/sub/f.bin", 1 << 20, &got).empty() && std::string(got.begin(), got.end()) == payload);
+  CHECK(!fs.read_all(A + "/sub/f.bin", 4, &got).empty());  // larger than allowed
+  // overwrite of an existing regular target
+  CHECK(fs.write_atomic(A + "/sub/f.bin", "x", 1).empty());
+  CHECK(fs.read_all(A + "/sub/f.bin", 16, &got).empty() && got.size() == 1);
+  // the review's probe: '<target>.part' planted as a symlink out of the root
+  CHECK(::symlink((O + "/leaked.bin").c_str(), (A + "/escaped.swnb.part").c_str()) == 0);
+  const std::string e1 = fs.write_atomic(A + "/escaped.swnb", payload.data(), payload.size());
+  CHECK(!exists_l(O + "/leaked.bin"));
+  CHECK(e1.empty() && !is_link(A + "/escaped.swnb"));
+  // target symlink (dangling / to an existing outside file / to an inside file): refused, nothing written
+  CHECK(::symlink((O + "/dangling.bin").c_str(), (A + "/t1").c_str()) == 0);
+  CHECK(!fs.write_atomic(A + "/t1", "x", 1).empty() && !exists_l(O + "/dangling.bin") && is_link(A + "/t1"));
+  CHECK(!fs.check_write(A + "/t1").empty());
+  CHECK(write_raw(O + "/victim", "untouched"));
+  CHECK(::symlink((O + "/victim").c_str(), (A + "/t2").c_str()) == 0);
+  CHECK(!fs.write_atomic(A + "/t2", "x", 1).empty());
+  CHECK(fs.read_all(A + "/sub/f.bin", 16, &got).empty());
+  {
+    std::FILE* f = std::fopen((O + "/victim").c_str(), "rb");
+    char b[32] = {0};
+    const size_t n = f ? std::fread(b, 1, sizeof b, f) : 0;
+    if (f) std::fclose(f);
+    CHECK(std::string(b, n) == "untouched");
+  }
+  // leaf symlink reads (outside and inside targets) are refused
+  CHECK(!fs.read_all(A + "/t2", 1 << 20, &got).empty());
+  CHECK(::symlink((A + "/sub/f.bin").c_str(), (A + "/inlink").c_str()) == 0);
+  CHECK(!fs.read_all(A + "/inlink", 1 << 20, &got).empty());
+  // directory component symlink out of the root: no read, no write through it
+  CHECK(::symlink(O.c_str(), (A + "/dlink").c_str()) == 0);
+  CHECK(!fs.read_all(A + "/dlink/victim", 1 << 20, &got).empty());
+  CHECK(!fs.write_atomic(A + "/dlink/new.bin", "x", 1).empty() && !exists_l(O + "/new.bin"));
+  CHECK(!fs.check_write(A + "/dlink/new.bin").empty());
+  // lexical refusals
+  for (const char* bad : {"/sub/../../outside/victim", "/./sub/f.bin", "//sub/f.bin", "/sub/", "/sub/.", "/sub/.."})
+    CHECK(!fs.read_all(A + bad, 1 << 20, &got).empty());
+  CHECK(!fs.read_all(O + "/victim", 1 << 20, &got).empty());  // outside the roots
+  CHECK(!fs.read_all(A, 1 << 20, &got).empty());              // the root itself is no file
+  CHECK(!fs.read_all(A + "/sub", 1 << 20, &got).empty());     // a directory
+  CHECK(!fs.read_all(std::string("relative/x"), 1 << 20, &got).empty());
+  {
+    std::string nul = A + "/sub/f.bin";
+    nul[A.size() + 2] = '\0';
+    CHECK(!fs.read_all(nul, 1 << 20, &got).empty());
+  }
+  // fifo: refused at once (never blocks)
+  CHECK(::mkfifo((A + "/fifo").c_str(), 0644) == 0);
+  CHECK(!fs.read_all(A + "/fifo", 1 << 20, &got).empty());
+  CHECK(!fs.write_atomic(A + "/fifo", "x", 1).empty());
+  // a target that is a directory: refused
+  CHECK(!fs.write_atomic(A + "/sub", "x", 1).empty());
+  // missing directory
+  CHECK(!fs.write_atomic(A + "/nodir/x.bin", "x", 1).empty());
+  // the outside directory holds only what the test put there; no temporaries are left in the root
+  int n_out = 0, n_tmp = 0;
+  for (const char* nm : {"leaked.bin", "dangling.bin", "new.bin"}) n_out += exists_l(O + "/" + nm) ? 1 : 0;
+  {
+    DIR* d = ::opendir(A.c_str());
+    while (d) {
+      dirent* de = ::readdir(d);
+      if (!de) break;
+      if (std::strstr(de->d_name, ".swgtmp.")) ++n_tmp;
+    }
+    if (d) ::closedir(d);
+  }
+  CHECK(n_out == 0 && n_tmp == 0);
+  // clean up by exact names
+  for (const char* nm : {"/escaped.swnb.part", "/escaped.swnb", "/t1", "/t2", "/inlink", "/dlink", "/fifo", "/sub/f.bin"})
+    ::unlink((A + nm).c_str());
+  ::unlink((O + "/victim").c_str());
+  ::rmdir((A + "/sub").c_str());
+  ::rmdir(A.c_str());
+  ::rmdir(O.c_str());
+  CHECK(::rmdir(B.c_str()) == 0);
+}
+
+int main() {
+  test_formats();
+  test_branches();
+  test_cuda();
+  test_json();
+  test_binary();
+  test_ascii();
+  test_hotfile_binding();
+  test_confined_fs();
+  std::printf("test_nest_unit: %d passed, %d failed\n", g_pass, g_fail);
+  return g_fail == 0 ? 0 : 1;
+}

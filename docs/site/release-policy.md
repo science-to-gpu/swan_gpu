@@ -1,0 +1,84 @@
+# Release Policy, Versioning & Licensing
+
+---
+
+## 1. Versioning Scheme (SemVer + SWAN 41.51 Target)
+
+SWAN_GPU follows **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** anchored to upstream **SWAN 41.51** (`swan4151.tar.gz`, SHA-256 `325c229f3dde0b812db4ec9ae6fa1cd4086d2109562c389576590ce8f94b26bb`):
+
+| Milestone | Scope | Key Guarantees |
+|---|---|---|
+| **`v1.0.0`** *(Stage-1 Operational & Inverse Release)* | Regular Cartesian & spherical grids, `BSBT`/`SORDUP`, stationary full physics (`M1-POS`: `SWIND5`, `IWCAP=7`, `IQUAD=2` DIA, `ITRIAD=1/5` LTA/DCTA, `ISURF=1`, `IBOT=1`), nonstationary transport (`NSTATC=1`), persistent `swg-serve` `12×` nesting, `FullPhysEngine` inverse bathymetry & `swanout1`-exact ROI extraction. | `0` bit differences vs pristine serial SWAN 41.51 (`strict` FP on `sm_61`), `0` spills, `0` PTX, `0` loop allocations, `100%` fail-closed fallback. |
+| **`v1.x`** *(Incremental Validated Expansions)* | Spatially variable friction (`IBOT=2` Collins, `IBOT=3` Madsen, `VARFR=1`) row promotion (`22→25`), nonstationary full physics (`PROPSC=3` S&L, `DYNDEP=1`, hosted `ICOND=4`, `ITFRE=1`), and formal `sm_120` (RTX 5090) architectural sealing (`SWG_VALIDATED_CUDA_ARCHS`). | Backwards-compatible CLI, `swg_run.jsonl`, and `swg-serve/1` protocol; every newly promoted row passes full `V0–V5` oracle parity and independent review. |
+| **`v2.0.0`** *(Full Feature-Complete SWAN 41.51)* | End-to-end GPU admission of curvilinear grids (`OPTG=3`), ambient currents (`ICUR=1`), unstructured triangular meshes (`OPTG=5`), `ST6`, `GEN1–4`, `XNL`, diffraction, obstacles, wave-induced set-up, vegetation, mud, sea ice, Bragg & QC scattering (`173/173` subroutines already `.o`-verified in `src/`). | Complete SWAN 41.51 feature matrix parity under strict oracle verification. |
+
+---
+
+## 2. Two-Repository Clean Release Workflow
+
+Development happens in an internal working repository with full engineering history, experiment ledgers, and verification harnesses. Public releases are exported cleanly to **`https://github.com/science-to-gpu/swan_gpu`** by the internal release-export pipeline:
+
+1. **Snapshot via `git archive`:** Exports only tracked source, build, test, documentation, and license files from the tagged release commit.
+2. **Strip internal dev artifacts:** Removes internal agent metadata, git hooks, host-specific overrides, and internal dev runbooks before packaging.
+3. **Promote public README & verify licensing:** Promotes `README_PUBLIC.md → README.md`, confirms verbatim `LICENSE` (`GPL-3.0-or-later`) and `NOTICE` (Delft University of Technology attribution) are present.
+4. **Fail-closed secret & private-data audit:** Scans every file in the exported tree and refuses to complete if any secret token, private key, LAN IP, or developer-machine path is detected.
+5. **Emit `RELEASE_MANIFEST.json`:** Records release version, source commit SHA, pinned SWAN 41.51 tarball SHA-256, validated CUDA architectures, and export file count/digest.
+
+---
+
+## 3. Mandatory Validation Gates Before Any Tag
+
+No feature row is promoted to `gpu-validated` and no public version is tagged unless every gate passes on a clean checkout:
+
+- **Oracle Parity (`V0–V3`):** `0` bit differences vs pristine serial SWAN 41.51 (`swgcmp --mode strict`, `gate_m1b_admit_promote.sh`, `gate_fast.sh`).
+- **Build & Sanitizer Hygiene:** Clean `-Werror` builds (`cpu`, `cpu-asan`, `cuda`, `debug`), `0` register spills / `0 B` stack / `0 B` lmem (`-Xptxas=-warn-spills,-warn-lmem-usage,-Werror`), `0` embedded PTX (`cuobjdump -lptx`), `0` `compute-sanitizer` `memcheck`/`racecheck` errors.
+- **Fail-Closed Negative Proofs:** Release binaries must refuse every unvalidated row, unfixtured combination, unsealed CUDA arch, and parked `prod` DSO.
+- **Documentation & Link Integrity:** `python3 -I docs/site/scripts/check_docs.py` (`0` broken links, valid XML SVGs, cross-checked against `benchmarks.json`) and `mkdocs build --strict`.
+
+---
+
+## 4. License, Copyright & Upstream Attribution (`GPL-3.0-or-later`)
+
+**SWAN_GPU is free software distributed under the GNU General Public License, version 3 or later (`GPL-3.0-or-later`).**
+
+Because SWAN_GPU ports SWAN 41.51 numerical algorithms with source-level provenance and integrates with SWAN 41.51's Fortran front end, the entire port inherits and strictly respects SWAN's copyleft license:
+
+> **Upstream Software:**
+> SWAN (Simulating WAves Nearshore), version 41.51
+> Copyright © 1993–2024 Delft University of Technology
+> Faculty of Civil Engineering and Geosciences, Environmental Fluid Mechanics Section
+> P.O. Box 5048, 2600 GA Delft, The Netherlands
+> Official website: <https://swanmodel.sourceforge.io/>
+> License: GNU General Public License, version 3 or later (`GPL-3.0-or-later`)
+
+- Full license text: [`LICENSE`](https://github.com/science-to-gpu/swan_gpu/blob/main/LICENSE)
+- Attribution & upstream notice: [`NOTICE`](https://github.com/science-to-gpu/swan_gpu/blob/main/NOTICE)
+- Pristine upstream source tarball is **not vendored**; users fetch and verify it directly via `scripts/fetch_swan.sh` and [`oracle/SHA256SUMS`](https://github.com/science-to-gpu/swan_gpu/blob/main/oracle/SHA256SUMS).
+
+---
+
+## 5. Citing SWAN & SWAN_GPU
+
+When publishing results generated with SWAN_GPU, please cite **both** the upstream SWAN model (Booij et al., 1999; Ris et al., 1999; SWAN Team, 2024) and this GPU port:
+
+```bibtex
+@article{booij1999swan,
+  title   = {A third-generation wave model for coastal regions: 1. Model description and validation},
+  author  = {Booij, N. and Ris, R. C. and Holthuijsen, L. H.},
+  journal = {Journal of Geophysical Research: Oceans},
+  volume  = {104},
+  number  = {C4},
+  pages   = {7649--7666},
+  year    = {1999},
+  doi     = {10.1029/98JC02622}
+}
+
+@software{swan_gpu_v1,
+  title   = {SWAN\_GPU: Bit-Exact Ahead-of-Time CUDA GPU Port of SWAN 41.51},
+  author  = {{science-to-gpu contributors}},
+  version = {1.0.0},
+  year    = {2026},
+  url     = {https://github.com/science-to-gpu/swan_gpu},
+  license = {GPL-3.0-or-later}
+}
+```

@@ -1,0 +1,1505 @@
+{
+ "what": "derivation blocks of the three PROPOSED tables of lane m0-oracle (schema swg-tolerance-1), verbatim: the calibration evidence the swg-tolerance-2 tables keep their retained numbers from",
+ "source_commit": "6be8825 (tables as merged with m0-oracle 79244d9)",
+ "tables": {
+  "outputs": {
+   "scope": "delivered outputs of a converged free run (tables, block output, spectra files, hotfile)",
+   "derivation": {
+    "rule": "per quantity: envelope over calibration cases x {o0, fma} (runs that stopped at the serial iteration) times 4.0, rounded up to 1/2/5 x 10^n; hot.AC2 as in the free-run state file",
+    "caveats": [
+     "the twins perturb only last-bit rounding of the same REAL*4 arithmetic (o0: no optimisation; fma: -O2 with fused multiply-add). A GPU port also has another libm (exp, log, pow, sin, tanh) - expect it near, not necessarily inside, this envelope; the envelope measures how SWAN amplifies last-bit noise",
+     "undefined and order-accidental oracle values (docs/ORACLE_QUIRKS.md) are masked, never part of an envelope",
+     "8 of 14 cases are bit-identical under o0: a zero envelope on a case is not a tolerance of zero",
+     "formatted output has 4-7 significant digits: differences below that are invisible there, and one last-digit step can exceed a tight relative bound",
+     "directions need a minimum-energy mask before this is used as a gate (not applied)",
+     "quantities seen only in held-out cases have no proposal and stay EXACT",
+     "exception fills of block output are excluded only against the registered masks (tests/oracle/exception_masks); a twin output that could not be compared (not_comparable) is in no envelope and would FAIL a comparison",
+     "a field whose reference is all zero has no relative metric: it must be equal (abs_zero_peak = 0, not proposed); twin differences on such fields are listed under zero_peak_fields_differing"
+    ],
+    "envelope_by_quantity": {
+     "numbers": {
+      "calibration": {
+       "rel": 0.0,
+       "abs_calm_frac": 2.4518336783520994e-05,
+       "circular_deg": 0.0,
+       "n": 14
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 4.903667356704269e-06,
+       "circular_deg": 0.0,
+       "n": 8
+      }
+     },
+     "c1": {
+      "calibration": {
+       "rel": 2.2026189138908164e-05,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 20
+      },
+      "held-out": {
+       "rel": 6.425991851741744e-06,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 12
+      }
+     },
+     "c2": {
+      "calibration": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 20
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 12
+      }
+     },
+     "c3": {
+      "calibration": {
+       "rel": 6.48214169961684e-05,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 20
+      },
+      "held-out": {
+       "rel": 6.864360241629805e-05,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 12
+      }
+     },
+     "c4": {
+      "calibration": {
+       "rel": 8.0906148867305e-05,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 20
+      },
+      "held-out": {
+       "rel": 0.00015199416342417526,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 12
+      }
+     },
+     "c5": {
+      "calibration": {
+       "rel": 0.0009568814497489381,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 20
+      },
+      "held-out": {
+       "rel": 9.552740681297763e-05,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 12
+      }
+     },
+     "c6": {
+      "calibration": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 10
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 8
+      }
+     },
+     "x": {
+      "calibration": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 16
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 12
+      }
+     },
+     "y": {
+      "calibration": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 16
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 12
+      }
+     },
+     "freq": {
+      "calibration": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 16
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 12
+      }
+     },
+     "dir": {
+      "calibration": {
+       "rel": 1.9562552631417641e-07,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 16
+      },
+      "held-out": {
+       "rel": 2.3841870699932355e-07,
+       "abs_calm_frac": 4.2688762775940244e-08,
+       "circular_deg": 0.0,
+       "n": 12
+      }
+     },
+     "AC2": {
+      "calibration": {
+       "rel": 0.08739982863191792,
+       "abs_calm_frac": 1.9490876265745824e-05,
+       "circular_deg": 0.0,
+       "n": 16
+      },
+      "held-out": {
+       "rel": 0.01454301226891003,
+       "abs_calm_frac": 0.0002404121224321108,
+       "circular_deg": 0.0,
+       "n": 12
+      }
+     },
+     "Dist": {
+      "calibration": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 8
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 4
+      }
+     },
+     "Depth": {
+      "calibration": {
+       "rel": 1.1915424791447299e-07,
+       "abs_calm_frac": 1.064511219369158e-09,
+       "circular_deg": 0.0,
+       "n": 10
+      },
+      "held-out": {
+       "rel": 1.1880093738691635e-07,
+       "abs_calm_frac": 8.602627223084045e-10,
+       "circular_deg": 0.0,
+       "n": 6
+      }
+     },
+     "Hsig": {
+      "calibration": {
+       "rel": 0.0007542089038466977,
+       "abs_calm_frac": 6.655664764069463e-09,
+       "circular_deg": 0.0,
+       "n": 14
+      },
+      "held-out": {
+       "rel": 1.943521271831475e-05,
+       "abs_calm_frac": 3.2398104591656363e-09,
+       "circular_deg": 0.0,
+       "n": 14
+      }
+     },
+     "RTpeak": {
+      "calibration": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 10
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 6
+      }
+     },
+     "Tm01": {
+      "calibration": {
+       "rel": 0.0017460264335411907,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 14
+      },
+      "held-out": {
+       "rel": 1.6273387705976337e-06,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 6
+      }
+     },
+     "Tm02": {
+      "calibration": {
+       "rel": 0.000233054962128543,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 10
+      },
+      "held-out": {
+       "rel": 9.158067326244243e-07,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 6
+      }
+     },
+     "Dspr": {
+      "calibration": {
+       "rel": 0.0007616799533568169,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 14
+      },
+      "held-out": {
+       "rel": 0.00019551871114054778,
+       "abs_calm_frac": 0.00031490469358337657,
+       "circular_deg": 0.0,
+       "n": 14
+      }
+     },
+     "Dir": {
+      "calibration": {
+       "rel": 0.00020903010033451798,
+       "abs_calm_frac": 8.477483042066796e-08,
+       "circular_deg": 0.002999999999985903,
+       "n": 10
+      },
+      "held-out": {
+       "rel": 2.487895455647479e-07,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 6.103515625e-05,
+       "n": 6
+      }
+     },
+     "X-Transp": {
+      "calibration": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 4
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 4
+      }
+     },
+     "Y-Transp": {
+      "calibration": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 4
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 4
+      }
+     },
+     "c7": {
+      "calibration": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 4
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 4
+      }
+     },
+     "Xp": {
+      "calibration": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 6
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 2
+      }
+     },
+     "Yp": {
+      "calibration": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 6
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 10
+      }
+     },
+     "Botlev": {
+      "calibration": {
+       "rel": 2.1997621617150755e-07,
+       "abs_calm_frac": 5.408981455795563e-09,
+       "circular_deg": 0.0,
+       "n": 4
+      }
+     },
+     "X-WForce": {
+      "calibration": {
+       "rel": 0.004798080767693004,
+       "abs_calm_frac": 1.0542462402943484e-05,
+       "circular_deg": 0.0,
+       "n": 4
+      }
+     },
+     "Y-WForce": {
+      "calibration": {
+       "rel": 0.0017185821697099193,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 4
+      }
+     },
+     "PkDir": {
+      "calibration": {
+       "rel": 1.1302806712962963e-07,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 1.52587890625e-05,
+       "n": 2
+      },
+      "held-out": {
+       "rel": 0.0,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 2
+      }
+     },
+     "TPsmoo": {
+      "calibration": {
+       "rel": 1.0092068256694448e-06,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 2
+      },
+      "held-out": {
+       "rel": 1.8173044377600815e-06,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 2
+      }
+     },
+     "Windv_x": {
+      "calibration": {
+       "rel": 2.2704908392506109e-07,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 2
+      },
+      "held-out": {
+       "rel": 2.016441255420194e-07,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 2
+      }
+     },
+     "Windv_y": {
+      "calibration": {
+       "rel": 2.27896594199348e-07,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 2
+      },
+      "held-out": {
+       "rel": 1.7848228304541464e-07,
+       "abs_calm_frac": 0.0,
+       "circular_deg": 0.0,
+       "n": 2
+      }
+     }
+    },
+    "held_out_exceeds_proposal": {
+     "Dspr": {
+      "rel": 0.00019551871114054778,
+      "abs_calm_frac": 0.00031490469358337657,
+      "circular_deg": 0.0,
+      "n": 14
+     },
+     "dir": {
+      "rel": 2.3841870699932355e-07,
+      "abs_calm_frac": 4.2688762775940244e-08,
+      "circular_deg": 0.0,
+      "n": 12
+     }
+    },
+    "not_comparable": [],
+    "zero_peak_fields_differing": [],
+    "twin_report": "twin_report.json",
+    "commit": "0d0bff13a3d3b570aea642b6d9af486fa1a3b108"
+   },
+   "observables": [
+    {
+     "match": "^hot\\.AC2$",
+     "class": "spectrum",
+     "calm_frac": 0.01,
+     "m0_mask_frac": 0.001,
+     "rel": 0.5,
+     "abs_calm_frac": 0.0001,
+     "m0_rel": 0.005,
+     "m0_calm_abs_frac": 2e-07,
+     "action_rel": 0.002,
+     "dir_deg": 0.5
+    },
+    {
+     "match": "\\.Botlev$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 5e-08
+    },
+    {
+     "match": "\\.Depth$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 5e-07,
+     "abs_calm_frac": 5e-09
+    },
+    {
+     "match": "\\.Dir$",
+     "class": "circular",
+     "period": 360.0,
+     "abs": 0.02
+    },
+    {
+     "match": "\\.Dist$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.Dspr$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.005,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.Hsig$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.005,
+     "abs_calm_frac": 5e-08
+    },
+    {
+     "match": "\\.PkDir$",
+     "class": "circular",
+     "period": 360.0,
+     "abs": 0.0001
+    },
+    {
+     "match": "\\.RTpeak$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.TPsmoo$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 5e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.Tm01$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.01,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.Tm02$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.001,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.Windv_x$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.Windv_y$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.X\\-Transp$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.X\\-WForce$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.02,
+     "abs_calm_frac": 5e-05
+    },
+    {
+     "match": "\\.Xp$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.Y\\-Transp$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.Y\\-WForce$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.01,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.Yp$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.c1$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0001,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.c2$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.c3$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0005,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.c4$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0005,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.c5$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.005,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.c6$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.c7$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.dir$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.freq$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.numbers$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0,
+     "abs_calm_frac": 0.0001
+    },
+    {
+     "match": "\\.x$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "\\.y$",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0,
+     "abs_calm_frac": 0.0
+    }
+   ]
+  },
+  "state.freerun": {
+   "scope": "state after every iteration of a FREE run from the same start (differences accumulate and feed back through limiter and convergence)",
+   "derivation": {
+    "rule": "per metric: envelope over calibration cases x {o0, fma} x all common iterations, times 4.0, rounded up to 1/2/5 x 10^n; unlisted fields (indices, options, visitation, counts) are EXACT",
+    "caveats": [
+     "the twins perturb only last-bit rounding of the same REAL*4 arithmetic (o0: no optimisation; fma: -O2 with fused multiply-add). A GPU port also has another libm (exp, log, pow, sin, tanh) - expect it near, not necessarily inside, this envelope; the envelope measures how SWAN amplifies last-bit noise",
+     "undefined and order-accidental oracle values (docs/ORACLE_QUIRKS.md) are masked, never part of an envelope",
+     "8 of 14 cases are bit-identical under o0: a zero envelope on a case is not a tolerance of zero",
+     "a free run can stop one iteration earlier or later (ref64 does on haringvliet03): compare equal iteration numbers, and treat the stop iteration as its own exact-or-reviewed observable"
+    ],
+    "calibration_envelope": {
+     "rel": {
+      "value": 0.08739982863191792,
+      "case": "haringvliet01",
+      "twin": "fma",
+      "iteration": 18
+     },
+     "abs_calm_frac": {
+      "value": 1.9490876265745824e-05,
+      "case": "haringvliet03",
+      "twin": "fma",
+      "iteration": 19
+     },
+     "m0_rel": {
+      "value": 0.0010440631201881101,
+      "case": "f32harin",
+      "twin": "fma",
+      "iteration": 15
+     },
+     "m0_calm_abs_frac": {
+      "value": 3.172850451231249e-08,
+      "case": "haringvliet03",
+      "twin": "fma",
+      "iteration": 19
+     },
+     "action_rel": {
+      "value": 0.0004053614434218368,
+      "case": "f32harin",
+      "twin": "fma",
+      "iteration": 15
+     },
+     "dir_deg": {
+      "value": 0.07700108553940924,
+      "case": "f32harin",
+      "twin": "fma",
+      "iteration": 15
+     }
+    },
+    "held_out_envelope": {
+     "rel": {
+      "value": 2.403253810759024,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 2
+     },
+     "abs_calm_frac": {
+      "value": 0.018655218034595435,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "m0_rel": {
+      "value": 0.003473777224161287,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 3
+     },
+     "m0_calm_abs_frac": {
+      "value": 2.7363264861742873e-06,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 4
+     },
+     "action_rel": {
+      "value": 0.033336104729616706,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 4
+     },
+     "dir_deg": {
+      "value": 0.1602653613429901,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 3
+     }
+    },
+    "held_out_exceeds_proposal": {
+     "rel": {
+      "value": 2.403253810759024,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 2
+     },
+     "abs_calm_frac": {
+      "value": 0.018655218034595435,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "m0_calm_abs_frac": {
+      "value": 2.7363264861742873e-06,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 4
+     },
+     "action_rel": {
+      "value": 0.033336104729616706,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 4
+     }
+    },
+    "held_out_exceeds_proposal_COMPDA": {
+     "JDSS3": {
+      "rel": 0.002699870518219624,
+      "abs_calm_frac": 0.0
+     },
+     "JHS": {
+      "rel": 0.003263471301072198,
+      "abs_calm_frac": 0.00037083704680871424
+     },
+     "JUBOT": {
+      "rel": 0.005110676082100144,
+      "abs_calm_frac": 2.3329550017491667e-08
+     }
+    },
+    "relative_envelope_at_lower_floors": {
+     "1e-06": {
+      "calibration": {
+       "fma": {
+        "rel": 1.0,
+        "abs_calm_frac": 8.484284144052985e-07,
+        "rel_at": "haringvliet03 iteration 19",
+        "abs_calm_frac_at": "haringvliet03 iteration 18"
+       },
+       "ref64": {
+        "rel": 10465.608918218493,
+        "abs_calm_frac": 0.7454743180493395,
+        "rel_at": "canairy_parent iteration 1",
+        "abs_calm_frac_at": "shoal02 iteration 1"
+       },
+       "o0": {
+        "rel": 0.5345890990547602,
+        "abs_calm_frac": 3.22323336047487e-08,
+        "rel_at": "haringvliet03 iteration 19",
+        "abs_calm_frac_at": "haringvliet01 iteration 18"
+       }
+      },
+      "held-out": {
+       "fma": {
+        "rel": 36.14848312361109,
+        "abs_calm_frac": 6.450583934645103e-05,
+        "rel_at": "ring iteration 2",
+        "abs_calm_frac_at": "ring iteration 4"
+       },
+       "ref64": {
+        "rel": 305.3220284271681,
+        "abs_calm_frac": 0.9999995433178902,
+        "rel_at": "ring iteration 2",
+        "abs_calm_frac_at": "shoal04 iteration 1"
+       },
+       "o0": {
+        "rel": 24.673831200047015,
+        "abs_calm_frac": 9.398855047517895e-06,
+        "rel_at": "haringvliet02 iteration 18",
+        "abs_calm_frac_at": "haringvliet02 iteration 17"
+       }
+      }
+     },
+     "0.0001": {
+      "calibration": {
+       "fma": {
+        "rel": 0.30264089628717356,
+        "abs_calm_frac": 7.0607411258142214e-06,
+        "rel_at": "f32harin iteration 15",
+        "abs_calm_frac_at": "haringvliet03 iteration 18"
+       },
+       "ref64": {
+        "rel": 113.67276293737184,
+        "abs_calm_frac": 0.7454743180493395,
+        "rel_at": "canairy_parent iteration 3",
+        "abs_calm_frac_at": "shoal02 iteration 1"
+       },
+       "o0": {
+        "rel": 0.18390513555220758,
+        "abs_calm_frac": 3.5077334780812593e-06,
+        "rel_at": "haringvliet01 iteration 18",
+        "abs_calm_frac_at": "haringvliet03 iteration 19"
+       }
+      },
+      "held-out": {
+       "fma": {
+        "rel": 7.027953500238154,
+        "abs_calm_frac": 0.0002478075576804253,
+        "rel_at": "ring iteration 1",
+        "abs_calm_frac_at": "ring iteration 4"
+       },
+       "ref64": {
+        "rel": 78.5031908440504,
+        "abs_calm_frac": 0.9999995433178902,
+        "rel_at": "ring iteration 1",
+        "abs_calm_frac_at": "shoal04 iteration 1"
+       },
+       "o0": {
+        "rel": 0.31226318608784187,
+        "abs_calm_frac": 9.398855047517895e-06,
+        "rel_at": "haringvliet02 iteration 17",
+        "abs_calm_frac_at": "haringvliet02 iteration 17"
+       }
+      }
+     }
+    },
+    "ref64_envelope_for_information": {
+     "rel": {
+      "value": 13.692138731487223,
+      "case": "canairy_parent",
+      "twin": "ref64",
+      "iteration": 1
+     },
+     "abs_calm_frac": {
+      "value": 0.7454743180493395,
+      "case": "shoal02",
+      "twin": "ref64",
+      "iteration": 2
+     },
+     "m0_rel": {
+      "value": 1.0,
+      "case": "canairy_parent",
+      "twin": "ref64",
+      "iteration": 4
+     },
+     "m0_calm_abs_frac": {
+      "value": 0.0007149704585656812,
+      "case": "canairy_parent",
+      "twin": "ref64",
+      "iteration": 1
+     },
+     "action_rel": {
+      "value": 1.0,
+      "case": "canairy_parent",
+      "twin": "ref64",
+      "iteration": 4
+     },
+     "dir_deg": {
+      "value": 34.006384076638774,
+      "case": "canairy_parent",
+      "twin": "ref64",
+      "iteration": 2
+     }
+    },
+    "twin_report": "twin_report.json",
+    "commit": "0d0bff13a3d3b570aea642b6d9af486fa1a3b108"
+   },
+   "observables": [
+    {
+     "match": "(^|\\.)(AC2|AC1)(\\[|$)|^hot\\.AC2$",
+     "class": "spectrum",
+     "calm_frac": 0.01,
+     "m0_mask_frac": 0.001,
+     "rel": 0.5,
+     "abs_calm_frac": 0.0001,
+     "m0_rel": 0.005,
+     "m0_calm_abs_frac": 2e-07,
+     "action_rel": 0.002,
+     "dir_deg": 0.5
+    },
+    {
+     "match": "COMPDA\\.JBIPH(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.02,
+     "abs_calm_frac": 0.0002
+    },
+    {
+     "match": "COMPDA\\.JBOTLV(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 5e-08
+    },
+    {
+     "match": "COMPDA\\.JDHS(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 5.0,
+     "abs_calm_frac": 5.0
+    },
+    {
+     "match": "COMPDA\\.JDP1(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 2e-06,
+     "abs_calm_frac": 2e-08
+    },
+    {
+     "match": "COMPDA\\.JDP2(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 2e-06,
+     "abs_calm_frac": 2e-08
+    },
+    {
+     "match": "COMPDA\\.JDP3(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 2e-06,
+     "abs_calm_frac": 2e-08
+    },
+    {
+     "match": "COMPDA\\.JDSS3(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.001,
+     "abs_calm_frac": 1e-08
+    },
+    {
+     "match": "COMPDA\\.JDTM(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 10.0,
+     "abs_calm_frac": 1.0
+    },
+    {
+     "match": "COMPDA\\.JHS(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.005,
+     "abs_calm_frac": 2e-07
+    },
+    {
+     "match": "COMPDA\\.JHSIBC(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 5e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "COMPDA\\.JQB(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.0002,
+     "abs_calm_frac": 5e-06
+    },
+    {
+     "match": "COMPDA\\.JUBOT(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.001,
+     "abs_calm_frac": 5e-08
+    },
+    {
+     "match": "COMPDA\\.JURSEL(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 0.001,
+     "abs_calm_frac": 5e-05
+    },
+    {
+     "match": "COMPDA\\.JUSTAR(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 2e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "COMPDA\\.JWX2(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "COMPDA\\.JWX3(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "COMPDA\\.JWY2(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "COMPDA\\.JWY3(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 0.0
+    }
+   ]
+  },
+  "state.lockstep": {
+   "scope": "state after ONE iteration (4 sweeps) from a bit-identical entry state: lockstep / re-synchronised comparison (AC2 and COMPDA columns)",
+   "derivation": {
+    "rule": "per metric: envelope over calibration cases x {o0, fma} x iteration 1, times 4.0, rounded up to 1/2/5 x 10^n; unlisted fields (indices, options, visitation, counts) are EXACT",
+    "caveats": [
+     "the twins perturb only last-bit rounding of the same REAL*4 arithmetic (o0: no optimisation; fma: -O2 with fused multiply-add). A GPU port also has another libm (exp, log, pow, sin, tanh) - expect it near, not necessarily inside, this envelope; the envelope measures how SWAN amplifies last-bit noise",
+     "undefined and order-accidental oracle values (docs/ORACLE_QUIRKS.md) are masked, never part of an envelope",
+     "8 of 14 cases are bit-identical under o0: a zero envelope on a case is not a tolerance of zero",
+     "measured on iteration 1 of the free runs (identical start); with wind that iteration runs the 2nd-generation first guess (FINDINGS S3), later iterations are covered only by the free-run file"
+    ],
+    "calibration_envelope": {
+     "rel": {
+      "value": 0.0026719603181783046,
+      "case": "f32harin",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "abs_calm_frac": {
+      "value": 9.750977967663127e-06,
+      "case": "f32harin",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "m0_rel": {
+      "value": 6.225902598832269e-06,
+      "case": "canairy_parent",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "m0_calm_abs_frac": {
+      "value": 1.9098496050036257e-09,
+      "case": "haringvliet03",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "action_rel": {
+      "value": 6.157518488553813e-06,
+      "case": "canairy_parent",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "dir_deg": {
+      "value": 9.848415192721376e-05,
+      "case": "haringvliet03",
+      "twin": "fma",
+      "iteration": 1
+     }
+    },
+    "held_out_envelope": {
+     "rel": {
+      "value": 0.46697872771333004,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "abs_calm_frac": {
+      "value": 0.018655218034595435,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "m0_rel": {
+      "value": 0.0029396782172299812,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "m0_calm_abs_frac": {
+      "value": 2.2281691787136645e-06,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "action_rel": {
+      "value": 0.002505251611525107,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "dir_deg": {
+      "value": 0.022525284090231322,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     }
+    },
+    "held_out_exceeds_proposal": {
+     "rel": {
+      "value": 0.46697872771333004,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "abs_calm_frac": {
+      "value": 0.018655218034595435,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "m0_rel": {
+      "value": 0.0029396782172299812,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "m0_calm_abs_frac": {
+      "value": 2.2281691787136645e-06,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "action_rel": {
+      "value": 0.002505251611525107,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     },
+     "dir_deg": {
+      "value": 0.022525284090231322,
+      "case": "ring",
+      "twin": "fma",
+      "iteration": 1
+     }
+    },
+    "held_out_exceeds_proposal_COMPDA": {
+     "JDHS": {
+      "rel": 0.00220463829170172,
+      "abs_calm_frac": 2.7507694245926764e-07
+     },
+     "JDSS3": {
+      "rel": 0.0004934741724743243,
+      "abs_calm_frac": 0.0
+     },
+     "JHS": {
+      "rel": 0.0018496245154689846,
+      "abs_calm_frac": 4.071278263267551e-09
+     },
+     "JUBOT": {
+      "rel": 0.001804917155492824,
+      "abs_calm_frac": 2.3329550017491667e-08
+     }
+    },
+    "relative_envelope_at_lower_floors": {
+     "1e-06": {
+      "calibration": {
+       "fma": {
+        "rel": 1.0,
+        "abs_calm_frac": 8.484284144052985e-07,
+        "rel_at": "haringvliet03 iteration 19",
+        "abs_calm_frac_at": "haringvliet03 iteration 18"
+       },
+       "ref64": {
+        "rel": 10465.608918218493,
+        "abs_calm_frac": 0.7454743180493395,
+        "rel_at": "canairy_parent iteration 1",
+        "abs_calm_frac_at": "shoal02 iteration 1"
+       },
+       "o0": {
+        "rel": 0.5345890990547602,
+        "abs_calm_frac": 3.22323336047487e-08,
+        "rel_at": "haringvliet03 iteration 19",
+        "abs_calm_frac_at": "haringvliet01 iteration 18"
+       }
+      },
+      "held-out": {
+       "fma": {
+        "rel": 36.14848312361109,
+        "abs_calm_frac": 6.450583934645103e-05,
+        "rel_at": "ring iteration 2",
+        "abs_calm_frac_at": "ring iteration 4"
+       },
+       "ref64": {
+        "rel": 305.3220284271681,
+        "abs_calm_frac": 0.9999995433178902,
+        "rel_at": "ring iteration 2",
+        "abs_calm_frac_at": "shoal04 iteration 1"
+       },
+       "o0": {
+        "rel": 24.673831200047015,
+        "abs_calm_frac": 9.398855047517895e-06,
+        "rel_at": "haringvliet02 iteration 18",
+        "abs_calm_frac_at": "haringvliet02 iteration 17"
+       }
+      }
+     },
+     "0.0001": {
+      "calibration": {
+       "fma": {
+        "rel": 0.30264089628717356,
+        "abs_calm_frac": 7.0607411258142214e-06,
+        "rel_at": "f32harin iteration 15",
+        "abs_calm_frac_at": "haringvliet03 iteration 18"
+       },
+       "ref64": {
+        "rel": 113.67276293737184,
+        "abs_calm_frac": 0.7454743180493395,
+        "rel_at": "canairy_parent iteration 3",
+        "abs_calm_frac_at": "shoal02 iteration 1"
+       },
+       "o0": {
+        "rel": 0.18390513555220758,
+        "abs_calm_frac": 3.5077334780812593e-06,
+        "rel_at": "haringvliet01 iteration 18",
+        "abs_calm_frac_at": "haringvliet03 iteration 19"
+       }
+      },
+      "held-out": {
+       "fma": {
+        "rel": 7.027953500238154,
+        "abs_calm_frac": 0.0002478075576804253,
+        "rel_at": "ring iteration 1",
+        "abs_calm_frac_at": "ring iteration 4"
+       },
+       "ref64": {
+        "rel": 78.5031908440504,
+        "abs_calm_frac": 0.9999995433178902,
+        "rel_at": "ring iteration 1",
+        "abs_calm_frac_at": "shoal04 iteration 1"
+       },
+       "o0": {
+        "rel": 0.31226318608784187,
+        "abs_calm_frac": 9.398855047517895e-06,
+        "rel_at": "haringvliet02 iteration 17",
+        "abs_calm_frac_at": "haringvliet02 iteration 17"
+       }
+      }
+     }
+    },
+    "ref64_envelope_for_information": {
+     "rel": {
+      "value": 13.692138731487223,
+      "case": "canairy_parent",
+      "twin": "ref64",
+      "iteration": 1
+     },
+     "abs_calm_frac": {
+      "value": 0.7454743180493395,
+      "case": "shoal02",
+      "twin": "ref64",
+      "iteration": 1
+     },
+     "m0_rel": {
+      "value": 1.0,
+      "case": "canairy_parent",
+      "twin": "ref64",
+      "iteration": 1
+     },
+     "m0_calm_abs_frac": {
+      "value": 0.0007149704585656812,
+      "case": "canairy_parent",
+      "twin": "ref64",
+      "iteration": 1
+     },
+     "action_rel": {
+      "value": 1.0,
+      "case": "canairy_parent",
+      "twin": "ref64",
+      "iteration": 1
+     },
+     "dir_deg": {
+      "value": 33.90689388781732,
+      "case": "canairy_parent",
+      "twin": "ref64",
+      "iteration": 1
+     }
+    },
+    "twin_report": "twin_report.json",
+    "commit": "0d0bff13a3d3b570aea642b6d9af486fa1a3b108"
+   },
+   "observables": [
+    {
+     "match": "(^|\\.)(AC2|AC1)(\\[|$)|^hot\\.AC2$",
+     "class": "spectrum",
+     "calm_frac": 0.01,
+     "m0_mask_frac": 0.001,
+     "rel": 0.02,
+     "abs_calm_frac": 5e-05,
+     "m0_rel": 5e-05,
+     "m0_calm_abs_frac": 1e-08,
+     "action_rel": 5e-05,
+     "dir_deg": 0.0005
+    },
+    {
+     "match": "COMPDA\\.JBIPH(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 5e-05,
+     "abs_calm_frac": 5e-07
+    },
+    {
+     "match": "COMPDA\\.JBOTLV(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 5e-08
+    },
+    {
+     "match": "COMPDA\\.JDHS(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 5e-05,
+     "abs_calm_frac": 1e-06
+    },
+    {
+     "match": "COMPDA\\.JDP1(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 2e-06,
+     "abs_calm_frac": 2e-08
+    },
+    {
+     "match": "COMPDA\\.JDP2(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 2e-06,
+     "abs_calm_frac": 2e-08
+    },
+    {
+     "match": "COMPDA\\.JDP3(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 2e-06,
+     "abs_calm_frac": 2e-08
+    },
+    {
+     "match": "COMPDA\\.JDSS3(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 5e-05,
+     "abs_calm_frac": 1e-08
+    },
+    {
+     "match": "COMPDA\\.JDTM(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1.0,
+     "abs_calm_frac": 0.02
+    },
+    {
+     "match": "COMPDA\\.JHS(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 5e-06,
+     "abs_calm_frac": 5e-09
+    },
+    {
+     "match": "COMPDA\\.JHSIBC(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 5e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "COMPDA\\.JQB(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 2e-05,
+     "abs_calm_frac": 2e-07
+    },
+    {
+     "match": "COMPDA\\.JUBOT(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 5e-06,
+     "abs_calm_frac": 5e-08
+    },
+    {
+     "match": "COMPDA\\.JURSEL(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 5e-05,
+     "abs_calm_frac": 2e-07
+    },
+    {
+     "match": "COMPDA\\.JUSTAR(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 2e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "COMPDA\\.JWX2(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "COMPDA\\.JWX3(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "COMPDA\\.JWY2(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 0.0
+    },
+    {
+     "match": "COMPDA\\.JWY3(\\[|$)",
+     "class": "real",
+     "calm_frac": 0.01,
+     "rel": 1e-06,
+     "abs_calm_frac": 0.0
+    }
+   ]
+  }
+ }
+}

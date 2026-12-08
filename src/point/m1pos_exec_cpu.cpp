@@ -1,0 +1,606 @@
+// CPU executor of the unified M1-POS / M1-POS+ slice (lanes m1b-m1pos-integrate & m6-fullphys-speed).
+// Supports conditional stored DCTA QTL2 (Auto / ForceStored / ForceOtf) and single-owner INSAC/SWSTPC
+// convergence reduction (src/phys/conv_reduce.h).
+// Compiled twice:
+//   - SWG_M1POS_MUTANTS=0 (swgcore / swgcore_prod -> libswg_host[_prod].so): kMutants=false, 0 mutant code
+//   - SWG_M1POS_MUTANTS=1 (swg_m1pos_val[_prod] -> val/libswg_host[_prod].so & tests): kMutants=true
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "core/arena.h"
+#include "core/executor.h"
+#include "core/lane.h"
+#include "phys/conv_reduce.h"
+#include "phys/m1pos_point.h"
+#include "phys/transport_point.h"
+#include "point/m1pos_exec.h"
+
+#ifndef SWG_M1POS_MUTANTS
+#define SWG_M1POS_MUTANTS 0
+#endif
+
+namespace swg {
+namespace {
+
+double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+void* host_alloc(uint64_t bytes, void*) {
+  const uint64_t sz = bytes > 0 ? ((bytes + 255ull) / 256ull) * 256ull : 256ull;
+  return std::aligned_alloc(256, static_cast<size_t>(sz));
+}
+void host_free(void* p, void*) { std::free(p); }
+
+template <bool kMutants, M1PosMode kMode>
+class CpuM1PosExec final : public M1PosExec {
+ public:
+  using L = DirFast;
+  using PointFn = M1PosPointFn<L, ActiveFpProfile, math::DefaultProfile, kMutants, kMode, M1FastVariant::kGeneric>;
+
+  ~CpuM1PosExec() override { destroy(); }
+  const char* name() const override { return "cpu"; }
+  int32_t ncols_dev() const override { return ncols_; }
+  int32_t slot_reals() const override { return tab_ ? tab_->ws_reals : 0; }
+  M1PosMode mode() const override { return kMode; }
+  bool stored_qtl2_active() const override { return stored_qtl2_; }
+  bool no_dia_active() const override { return false; }
+  bool smem_tile_active() const override { return false; }
+
+  bool create_m1pos(const TExecSpec& spec, const M1PosTables& tab, const M1PosExecOptions& opt, std::string* err) override {
+    const double t0 = now();
+    s_ = spec;
+    tab_ = &tab;
+    opt_ = opt;
+    stored_qtl2_ = false;
+    if (spec.tab != &tab.t) return fail(err, "TExecSpec::tab must point to M1PosTables::t");
+    if (!kMutants && (tab.base.mutant != kM1MutNone || tab.t.params.mutant != 0))
+      return fail(err, "gate mutants are compiled out of this build");
+    if (spec.ncase < 0) return fail(err, "negative ncase");
+    if (spec.ac1 || spec.max_scatter != 0) return fail(err, "stationary M1-POS does not support AC1 or scatter");
+    const std::string lay = spec.layout_freq ? std::string("freq") : (spec.layout.empty() ? std::string("dir") : spec.layout);
+    if (lay != "dir") return fail(err, "m1pos runs the dir layout only");
+
+    const TTables& t = tab.t;
+    np_ = t.npoint;
+    mdc_ = t.mdc;
+    msc_ = t.msc;
+    nb_ = mdc_ * msc_;
+    cap_ = spec.ncase;
+    ncols_ = tab.base.ncols_dev;
+    nforcing_ = (opt.nforcing > 1) ? opt.nforcing : 1;
+    if (nforcing_ != 1 && nforcing_ != cap_) return fail(err, "nforcing must be 1 or ncase");
+
+    UnifiedExecConfig ucfg;
+    ucfg.executor = spec.executor.empty() ? "levels" : spec.executor;
+    ucfg.mapping = "thread";
+    ucfg.layout = L::name();
+    ucfg.max_slots = spec.max_slots;
+    ucfg.seed = spec.seed;
+    ucfg.allow_zero_capacity = true;
+    if (!exec_.init(cap_, t.exec_sched, ucfg, tab.ws_reals, kTSlotGuard, 0, spec.allow_unproven_dag, &arena_, err)) return false;
+
+    const int64_t rsz = static_cast<int64_t>(sizeof(real));
+    const int64_t cap_alloc = cap_ > 0 ? cap_ : 1;
+    const bool has_wind = tab.base.iwind != 0;
+    const bool has_wcap = tab.forcing.frozen_p_ok;
+    uint64_t ac2_b = 0, cols_b = 0, cs_b = 0, dep_b = 0, tbl_b = 0, spec_b = 0, sbot_b = 0, sph_b = 0;
+    uint64_t wpt_b = 0, dd_b = 0, fz_b = 0, af_b = 0, q1_b = 0, pair_b = 0, lta_b = 0, chist_b = 0, frc_b = 0;
+    // SBOT IBOT 2/3 with VARFR (lane m3-varcf-b1, swancom2.ftn:342-357): the FRCOEF plane COMPDA(:,JFRC2) must be bound
+    if (tab.base.varfr != 0 && static_cast<int32_t>(tab.frcoef.size()) != np_) {
+      if (err) *err = "m1pos cpu: VARFR with IBOT 2/3 but no FRCOEF plane of npoint values in the tables";
+      return false;
+    }
+    if (!region_bytes(static_cast<int64_t>(cap_) * np_, static_cast<int64_t>(nb_) * rsz, "AC2", &ac2_b, err) ||
+        !region_bytes(static_cast<int64_t>(cap_) * ncols_, static_cast<int64_t>(np_) * rsz, "columns", &cols_b, err) ||
+        !region_bytes(cap_alloc, static_cast<int64_t>(sizeof(M1PosCaseState)), "M1PosCaseState", &cs_b, err) ||
+        !region_bytes(np_, rsz, "DEP2", &dep_b, err) ||
+        !region_bytes(np_, static_cast<int64_t>(msc_) * rsz, "wave tables", &tbl_b, err) ||
+        !region_bytes(static_cast<int64_t>(7 * msc_ + 2 * mdc_), rsz, "spectral tables", &spec_b, err) ||
+        !region_bytes(static_cast<int64_t>(tab.sbot.size()), static_cast<int64_t>(sizeof(SbotEntry)), "SBOT", &sbot_b, err) ||
+        !region_bytes(static_cast<int64_t>(tab.coslat.size()), rsz, "COSLAT", &sph_b, err) ||
+        !region_bytes(static_cast<int64_t>(tab.frcoef.size()), rsz, "FRCOEF", &frc_b, err) ||
+        !region_bytes(has_wind ? static_cast<int64_t>(nforcing_) * np_ : 0, static_cast<int64_t>(sizeof(M1PosWPoint)), "WPoint", &wpt_b, err) ||
+        !region_bytes(has_wind ? static_cast<int64_t>(nforcing_) * np_ : 0, static_cast<int64_t>(mdc_) * rsz, "DIRDIS", &dd_b, err) ||
+        !region_bytes(has_wcap ? static_cast<int64_t>(nforcing_) * np_ : 0, static_cast<int64_t>(msc_) * rsz, "frozen P", &fz_b, err) ||
+        !region_bytes(static_cast<int64_t>(tab.af11.size()), rsz, "AF11", &af_b, err) ||
+        !region_bytes(static_cast<int64_t>(tab.qtl1.size()), rsz, "QTL1", &q1_b, err) ||
+        !region_bytes(static_cast<int64_t>(tab.pair_is1.size()), static_cast<int64_t>(sizeof(int16_t)), "DCTA pairs", &pair_b, err) ||
+        !region_bytes(static_cast<int64_t>(tab.lta_qtl2.size()), rsz, "LTA QTL2", &lta_b, err) ||
+        !region_bytes(static_cast<int64_t>(cap_) * kConvNumArrays, static_cast<int64_t>(np_) * rsz, "convergence history", &chist_b, err))
+      return false;
+
+    r_ac2_ = arena_.reserve("AC2 [B][k][is][id]", ac2_b);
+    r_cols_ = arena_.reserve("columns [B][ncols][k]", cols_b);
+    r_cases_ = arena_.reserve("M1PosCaseState [B]", cs_b);
+    r_convhist_ = arena_.reserve("conv history [B][10][k]", chist_b);
+    r_convmask_ = arena_.reserve("conv mask [k]", static_cast<uint64_t>(np_ > 0 ? np_ : 1));
+    r_dep_ = arena_.reserve("DEP2 [k]", dep_b);
+    r_kwave_ = arena_.reserve("KWAVE [k][is]", tbl_b);
+    r_cgo_ = arena_.reserve("CGO [k][is]", tbl_b);
+    r_sinh2_ = arena_.reserve("SINH2 [k][is]", tbl_b);
+    r_spec_ = arena_.reserve("spectral tables", spec_b);
+    r_sbot_ = arena_.reserve("SBOT [k][is]", sbot_b);
+    r_frcoef_ = arena_.reserve("FRCOEF [k]", frc_b);
+    r_coslat_ = arena_.reserve("COSLAT [k]", sph_b);
+    r_tanlat_ = arena_.reserve("TANLAT [k]", sph_b);
+    r_wpt_ = arena_.reserve("WPoint [Gf][k]", wpt_b);
+    r_dirdis_ = arena_.reserve("DIRDIS [Gf][k][id]", dd_b);
+    r_fzh_ = arena_.reserve("frozen P/2 [Gf][k][is]", fz_b);
+    r_fzp_ = arena_.reserve("frozen f2pow [Gf][k][is]", fz_b);
+    r_fzf_ = arena_.reserve("frozen fac2 [Gf][k][is]", fz_b);
+    r_af11_ = arena_.reserve("AF11 [is]", af_b);
+    r_qtl1_ = arena_.reserve("DCTA QTL1 [2*msc4d]", q1_b);
+    r_pis1_ = arena_.reserve("DCTA pair_is1", pair_b);
+    r_pis2_ = arena_.reserve("DCTA pair_is2", pair_b);
+    r_lta_ = arena_.reserve("LTA QTL2 [k][2*msc]", lta_b);
+    for (int s = 0; s < 4; ++s) {
+      r_geom_[s] = arena_.reserve("task geom sweep " + std::to_string(s + 1), t.level_geom[s].size() * sizeof(TTaskGeom));
+      r_tstate_[s] = arena_.reserve("task state sweep " + std::to_string(s + 1), t.level_state[s].size() * sizeof(TTaskState));
+    }
+
+    r_dcta_qtl2_ = -1;
+    if (tab.base.itriad == 5 && tab.base.triad.msc4d > 0 && opt.qtl2_mode != M1Qtl2Mode::ForceOtf) {
+      uint64_t q2_b = 0;
+      if (region_bytes(np_, static_cast<int64_t>(2 * tab.base.triad.msc4d) * rsz, "DCTA QTL2", &q2_b, nullptr)) {
+        const uint64_t q2_aligned = (q2_b + 255ull) & ~255ull;
+        constexpr uint64_t kSoftCapBytes = 256ull * 1024ull * 1024ull;
+        const bool want_store = (opt.qtl2_mode == M1Qtl2Mode::ForceStored) ||
+                                (q2_b <= kSoftCapBytes && (spec.budget_bytes == 0 || arena_.planned_bytes() + q2_aligned <= spec.budget_bytes));
+        if (want_store) {
+          r_dcta_qtl2_ = arena_.reserve("DCTA QTL2 [k][2*msc4d]", q2_b);
+          stored_qtl2_ = true;
+        }
+      }
+    }
+
+    if (!arena_.admit(spec.budget_bytes, err)) return false;
+    if (!arena_.commit(host_alloc, host_free, nullptr, err)) return false;
+    exec_.post_commit(&arena_, kTCanaryBits);
+    const double t1 = now();
+    rep_.seconds_arena = t1 - t0;
+
+    std::memcpy(arena_.ptr(r_dep_), tab.dep2.data(), dep_b);
+    std::memcpy(arena_.ptr(r_kwave_), t.kwave.data(), tbl_b);
+    std::memcpy(arena_.ptr(r_cgo_), t.cgo.data(), tbl_b);
+    std::memcpy(arena_.ptr(r_sinh2_), t.sinh2.data(), tbl_b);
+    if (np_ > 0) {
+      if (static_cast<int32_t>(t.conv_mask.size()) == np_) {
+        std::memcpy(arena_.ptr(r_convmask_), t.conv_mask.data(), static_cast<size_t>(np_));
+      } else {
+        std::memset(arena_.ptr(r_convmask_), 0, static_cast<size_t>(np_));
+      }
+    }
+    real* sp = static_cast<real*>(arena_.ptr(r_spec_));
+    std::memcpy(sp, spec.spcsig, static_cast<size_t>(msc_) * sizeof(real));
+    std::memcpy(sp + msc_, tab.sigpow6.data(), static_cast<size_t>(6 * msc_) * sizeof(real));
+    std::memcpy(sp + 7 * msc_, t.ecos.data(), static_cast<size_t>(mdc_) * sizeof(real));
+    std::memcpy(sp + 7 * msc_ + mdc_, t.esin.data(), static_cast<size_t>(mdc_) * sizeof(real));
+    if (sbot_b > 0) std::memcpy(arena_.ptr(r_sbot_), tab.sbot.data(), sbot_b);
+    if (frc_b > 0) std::memcpy(arena_.ptr(r_frcoef_), tab.frcoef.data(), frc_b);
+    if (sph_b > 0) {
+      std::memcpy(arena_.ptr(r_coslat_), tab.coslat.data(), sph_b);
+      std::memcpy(arena_.ptr(r_tanlat_), tab.tanlat.data(), sph_b);
+    }
+    if (af_b > 0) std::memcpy(arena_.ptr(r_af11_), tab.af11.data(), af_b);
+    if (q1_b > 0) std::memcpy(arena_.ptr(r_qtl1_), tab.qtl1.data(), q1_b);
+    if (pair_b > 0) {
+      std::memcpy(arena_.ptr(r_pis1_), tab.pair_is1.data(), pair_b);
+      std::memcpy(arena_.ptr(r_pis2_), tab.pair_is2.data(), pair_b);
+    }
+    if (lta_b > 0) std::memcpy(arena_.ptr(r_lta_), tab.lta_qtl2.data(), lta_b);
+    for (int s = 0; s < 4; ++s) {
+      std::memcpy(arena_.ptr(r_geom_[s]), t.level_geom[s].data(), t.level_geom[s].size() * sizeof(TTaskGeom));
+      std::memcpy(arena_.ptr(r_tstate_[s]), t.level_state[s].data(), t.level_state[s].size() * sizeof(TTaskState));
+    }
+    if (stored_qtl2_ && np_ > 0) {
+      const int32_t m4 = tab.base.triad.msc4d;
+      const real p_exp = tab.base.triad.ptriad[1];
+      const uint8_t* cmask = static_cast<const uint8_t*>(arena_.ptr(r_convmask_));
+      std::vector<real> kp(static_cast<size_t>(msc_));
+      SerialLane sl;
+      real* dst_base = static_cast<real*>(arena_.ptr(r_dcta_qtl2_));
+      const real* dep2 = static_cast<const real*>(arena_.ptr(r_dep_));
+      const real* kw = static_cast<const real*>(arena_.ptr(r_kwave_));
+      const real* cg = static_cast<const real*>(arena_.ptr(r_cgo_));
+      const real* q1 = static_cast<const real*>(arena_.ptr(r_qtl1_));
+      const int16_t* p1 = static_cast<const int16_t*>(arena_.ptr(r_pis1_));
+      const int16_t* p2 = static_cast<const int16_t*>(arena_.ptr(r_pis2_));
+      for (int32_t k = 0; k < np_; ++k) {
+        real* dst = dst_base + static_cast<int64_t>(k) * static_cast<int64_t>(2 * m4);
+        if ((cmask[k] & kConvMaskWet) == 0) {
+          std::memset(dst, 0, static_cast<size_t>(2 * m4) * sizeof(real));
+        } else {
+          dcta_regen_qtl2(sl, msc_, m4, p_exp, dep2[k], kw + static_cast<int64_t>(k) * msc_, cg + static_cast<int64_t>(k) * msc_, q1, p1,
+                          p2, kp.data(), dst);
+        }
+      }
+    }
+    if (ac2_b > 0) std::memset(arena_.ptr(r_ac2_), 0, ac2_b);
+    if (cols_b > 0) std::memset(arena_.ptr(r_cols_), 0, cols_b);
+    M1PosCaseState* cs = static_cast<M1PosCaseState*>(arena_.ptr(r_cases_));
+    for (int32_t c = 0; c < cap_alloc; ++c) {
+      cs[c] = M1PosCaseState{};
+      cs[c].logical_id = c;
+      cs[c].resident_slot = c;
+      cs[c].params = t.params;
+      cs[c].mp = tab.base;
+      cs[c].first_diag_packed = kNoDiagPacked;
+    }
+    created_ = true;
+    if (has_wind) {
+      for (int32_t f = 0; f < nforcing_; ++f)
+        if (!upload_forcing(f, tab.forcing, err)) return false;
+    }
+    rep_.seconds_upload = now() - t1;
+    synced_ = false;
+    return true;
+  }
+
+  void set_options(const M1PosExecOptions& o) override {
+    opt_.canary = o.canary;
+    opt_.frozen_p = o.frozen_p;
+    opt_.adddis_path = o.adddis_path;
+    synced_ = false;
+  }
+
+  bool upload_forcing(int32_t icase, const M1PosForcing& f, std::string* err) override {
+    if (!created_) return fail(err, "not created");
+    if (icase < 0 || icase >= nforcing_) return fail(err, "forcing slot out of range");
+    if (tab_->base.iwind == 0) return true;
+    const size_t unp = static_cast<size_t>(np_), umdc = static_cast<size_t>(mdc_), umsc = static_cast<size_t>(msc_);
+    if (f.wpt.size() != unp || f.dirdis.size() != unp * umdc) return fail(err, "malformed forcing tables");
+    std::memcpy(static_cast<M1PosWPoint*>(arena_.ptr(r_wpt_)) + static_cast<size_t>(icase) * unp, f.wpt.data(),
+                unp * sizeof(M1PosWPoint));
+    std::memcpy(static_cast<real*>(arena_.ptr(r_dirdis_)) + static_cast<size_t>(icase) * unp * umdc, f.dirdis.data(),
+                unp * umdc * sizeof(real));
+    if (tab_->forcing.frozen_p_ok) {
+      if (f.fz_halfp.size() != unp * umsc) return fail(err, "malformed frozen P tables");
+      const size_t off = static_cast<size_t>(icase) * unp * umsc;
+      std::memcpy(static_cast<real*>(arena_.ptr(r_fzh_)) + off, f.fz_halfp.data(), unp * umsc * sizeof(real));
+      std::memcpy(static_cast<real*>(arena_.ptr(r_fzp_)) + off, f.fz_f2pow.data(), unp * umsc * sizeof(real));
+      std::memcpy(static_cast<real*>(arena_.ptr(r_fzf_)) + off, f.fz_fac2.data(), unp * umsc * sizeof(real));
+    }
+    return true;
+  }
+
+  bool upload_state(int32_t icase, const real* ac2, const real* ac1, std::string* err) override {
+    if (!check_case(icase, err)) return false;
+    if (ac1) return fail(err, "AC1 not supported");
+    if (ac2) std::memcpy(ac2_case(icase), ac2, state_case_bytes());
+    return true;
+  }
+  bool upload_m1cols(int32_t icase, const real* cols, std::string* err) override {
+    if (!check_case(icase, err)) return false;
+    std::memcpy(cols_case(icase), cols, m1cols_case_bytes());
+    return true;
+  }
+  bool download_m1cols(int32_t icase, real* cols, std::string* err) override {
+    if (!check_case(icase, err)) return false;
+    std::memcpy(cols, cols_case(icase), m1cols_case_bytes());
+    return true;
+  }
+  bool download_state(int32_t icase, real* ac2, real* ac1, real* cols, std::string* err) override {
+    if (!check_case(icase, err)) return false;
+    if (ac1) return fail(err, "AC1 not supported");
+    if (ac2) std::memcpy(ac2, ac2_case(icase), state_case_bytes());
+    if (cols) std::memcpy(cols, cols_case(icase), static_cast<size_t>(kNumCols) * static_cast<size_t>(np_) * sizeof(real));
+    return true;
+  }
+  bool set_active(const int32_t* slots, int32_t n, std::string* err, const int32_t* logical_ids = nullptr) override {
+    if (!created_) return fail(err, "not created");
+    if (!exec_.set_active(slots, n, err, logical_ids)) return false;
+    synced_ = false;
+    return true;
+  }
+  int32_t active_count() const override { return created_ ? exec_.nactive() : 0; }
+  bool reset_counters(std::string* err) override {
+    if (!created_) return fail(err, "not created");
+    M1PosCaseState* cs = static_cast<M1PosCaseState*>(arena_.ptr(r_cases_));
+    for (int32_t c = 0; c < cap_; ++c) {
+      cs[c].first_diag_packed = kNoDiagPacked;
+      std::memset(cs[c].counters, 0, sizeof(cs[c].counters));
+    }
+    return true;
+  }
+  bool zero_cols(uint32_t colmask, std::string* err) override {
+    if (!created_) return fail(err, "not created");
+    const int32_t nact = exec_.nactive();
+    const uint32_t mask = (colmask & ((1u << kNumCols) - 1u)) | (tab_->extra_zero << kNumCols);
+    if (nact == 0 || mask == 0) return true;
+    const int32_t* act = exec_.active_cases();
+    for (int32_t i = 0; i < nact; ++i) {
+      real* base = cols_case(act[i]);
+      for (int32_t c = 0; c < ncols_; ++c)
+        if ((mask >> c) & 1u) std::memset(base + static_cast<size_t>(c) * static_cast<size_t>(np_), 0, static_cast<size_t>(np_) * sizeof(real));
+    }
+    ++rep_.aux_launches;
+    return true;
+  }
+  bool set_iter_params(int32_t iter, const TParams& tp, const M1PosParams& mp, std::string* err) override {
+    if (!created_) return fail(err, "not created");
+    if (!kMutants && (tp.mutant != 0 || mp.mutant != kM1MutNone)) return fail(err, "gate mutants are compiled out of this build");
+    const int32_t nact = exec_.nactive();
+    if (nact == 0) return true;
+    M1PosCaseState* cs = static_cast<M1PosCaseState*>(arena_.ptr(r_cases_));
+    const int32_t* act = exec_.active_cases();
+    for (int32_t i = 0; i < nact; ++i) {
+      M1PosCaseState& c = cs[act[i]];
+      c.iter = iter;
+      c.params = tp;
+      c.predictor = tp.predictor;
+      c.precor_active = (tab_->precor && iter == 1 && mp.mutant != kM1MutPrecorDrop) ? 1 : 0;
+      c.mp = mp;
+    }
+    last_tp_ = tp;
+    last_mp_ = mp;
+    last_iter_ = iter;
+    synced_ = true;
+    return true;
+  }
+  bool sweep(int s, const TParams& p, const int32_t* order, std::string* err) override {
+    if (!created_) return fail(err, "not created");
+    if (s < 0 || s >= 4) return fail(err, "sweep out of range");
+    if (!synced_) {
+      const int32_t it = p.predictor ? 1 : 2;
+      const M1PosParams mp = m1pos_iter_params(*tab_, it, opt_.canary, opt_.frozen_p, opt_.adddis_path);
+      if (!set_iter_params(it, p, mp, err)) return false;
+    }
+    return sweep_batch(s, order, err);
+  }
+  bool sweep_batch(int s, const int32_t* order, std::string* err) override {
+    if (!created_) return fail(err, "not created");
+    if (s < 0 || s >= 4) return fail(err, "sweep out of range");
+    if (exec_.nactive() == 0) return true;
+    const M1PosFastViews v = views(s);
+    SerialLane lane;
+    UnifiedSweepStats st;
+    if (!exec_.run_sweep(s, v, order, false, &st, lane, err)) return false;
+    rep_.launches += static_cast<uint64_t>(st.launches);
+    return true;
+  }
+  bool moments(real* m, std::string* err) override {
+    if (!created_) return fail(err, "not created");
+    if (cap_ == 0) return true;
+    const real* ac2 = static_cast<const real*>(arena_.ptr(r_ac2_));
+    const real* spcsig = static_cast<const real*>(arena_.ptr(r_spec_));
+    const size_t n = static_cast<size_t>(cap_) * static_cast<size_t>(np_);
+    for (size_t i = 0; i < n; ++i)
+      phys::transport_moments(BinView<const real, L>{ac2 + i * static_cast<size_t>(nb_), mdc_, msc_}, spcsig, mdc_, msc_, &m[2 * i],
+                              &m[2 * i + 1]);
+    ++rep_.aux_launches;
+    ++rep_.d2h_transfers;
+    ++rep_.conv_d2h_transfers;
+    rep_.d2h_bytes += n * 2 * sizeof(real);
+    rep_.conv_d2h_bytes += n * 2 * sizeof(real);
+    return true;
+  }
+
+  bool has_device_conv() const override { return true; }
+  bool conv_begin(const ConvParams& cp, std::string* err) override {
+    if (!created_) return fail(err, "not created");
+    if (!kMutants && cp.mutant != kConvMutNone) return fail(err, "convergence mutants are not compiled into release builds");
+    if (cap_ == 0) return true;
+    const real* ac2 = static_cast<const real*>(arena_.ptr(r_ac2_));
+    const real* spcsig = static_cast<const real*>(arena_.ptr(r_spec_));
+    const uint8_t* mask = static_cast<const uint8_t*>(arena_.ptr(r_convmask_));
+    real* hist = static_cast<real*>(arena_.ptr(r_convhist_));
+    const int64_t np = np_;
+    for (int32_t c = 0; c < cap_; ++c) {
+      real* hc = hist + static_cast<int64_t>(c) * kConvNumArrays * np;
+      const real* ac = ac2 + static_cast<int64_t>(c) * np * nb_;
+      for (int64_t k = 0; k < np; ++k) {
+        const uint8_t m = mask[k];
+        real m0 = real(0), m1 = real(0);
+        if ((m & (kConvMaskVisited | kConvMaskWet)) == (kConvMaskVisited | kConvMaskWet)) {
+          phys::transport_moments(BinView<const real, L>{ac + k * nb_, mdc_, msc_}, spcsig, mdc_, msc_, &m0, &m1);
+        }
+        phys::conv_insac_point(k, np, m, m0, m1, cp, hc);
+      }
+    }
+    ++rep_.aux_launches;
+    return true;
+  }
+  bool conv_step(const ConvParams& cp, int32_t iter, bool force_active, ConvCaseSummary* out_all_cases, std::string* err) override {
+    if (!created_) return fail(err, "not created");
+    if (!kMutants && cp.mutant != kConvMutNone) return fail(err, "convergence mutants are not compiled into release builds");
+    const int32_t nact = exec_.nactive();
+    if (cap_ == 0 || nact == 0) return true;
+    const real* ac2 = static_cast<const real*>(arena_.ptr(r_ac2_));
+    const real* spcsig = static_cast<const real*>(arena_.ptr(r_spec_));
+    const uint8_t* mask = static_cast<const uint8_t*>(arena_.ptr(r_convmask_));
+    real* hist = static_cast<real*>(arena_.ptr(r_convhist_));
+    const int32_t* act = exec_.active_cases();
+    const int64_t np = np_;
+    for (int32_t i = 0; i < nact; ++i) {
+      const int32_t slot = act[i];
+      real* hc = hist + static_cast<int64_t>(slot) * kConvNumArrays * np;
+      const real* ac = ac2 + static_cast<int64_t>(slot) * np * nb_;
+      ConvCaseSummary sum{};
+      for (int64_t k = 0; k < np; ++k) {
+        const uint8_t m = mask[k];
+        real m0 = real(0), m1 = real(0);
+        if ((m & (kConvMaskVisited | kConvMaskWet)) == (kConvMaskVisited | kConvMaskWet)) {
+          phys::transport_moments(BinView<const real, L>{ac + k * nb_, mdc_, msc_}, spcsig, mdc_, msc_, &m0, &m1);
+        }
+        const phys::ConvPointOut po = phys::conv_swstpc_point(k, np, m, m0, m1, cp, hc);
+        sum.wetgrd += po.wet;
+        sum.iaccur += po.acc;
+        sum.nonfinite += po.nonfinite;
+        if (po.hs_margin_bits < sum.hs_margin_bits) sum.hs_margin_bits = po.hs_margin_bits;
+        if (po.tm_margin_bits < sum.tm_margin_bits) sum.tm_margin_bits = po.tm_margin_bits;
+      }
+      phys::conv_finalize_summary(cp, iter, force_active, &sum, nullptr);
+      if (out_all_cases) out_all_cases[slot] = sum;
+    }
+    ++rep_.aux_launches;
+    ++rep_.d2h_transfers;
+    ++rep_.conv_d2h_transfers;
+    const uint64_t bytes = static_cast<uint64_t>(nact) * sizeof(ConvCaseSummary);
+    rep_.d2h_bytes += bytes;
+    rep_.conv_d2h_bytes += bytes;
+    return true;
+  }
+  bool download_conv_del(int32_t icase, real* delhs, real* deltm, std::string* err) override {
+    if (!check_case(icase, err)) return false;
+    const real* hc = static_cast<const real*>(arena_.ptr(r_convhist_)) + static_cast<int64_t>(icase) * kConvNumArrays * np_;
+    const size_t bytes = static_cast<size_t>(np_) * sizeof(real);
+    if (delhs) std::memcpy(delhs, hc + static_cast<int64_t>(phys::kConvDelhs) * np_, bytes);
+    if (deltm) std::memcpy(deltm, hc + static_cast<int64_t>(phys::kConvDeltm) * np_, bytes);
+    return true;
+  }
+
+  bool case_counters(int32_t icase, unsigned long long out[kTNumCounters], FirstDiag* first_diag, std::string* err) override {
+    if (!check_case(icase, err)) return false;
+    const M1PosCaseState& cs = static_cast<const M1PosCaseState*>(arena_.ptr(r_cases_))[icase];
+    if (out) std::memcpy(out, cs.counters, kTNumCounters * sizeof(unsigned long long));
+    if (first_diag) *first_diag = unpack_first_diag(cs.first_diag_packed);
+    return true;
+  }
+  bool counters(unsigned long long out[kTNumCounters], std::string* err) override {
+    if (!created_) return fail(err, "not created");
+    std::memset(out, 0, kTNumCounters * sizeof(unsigned long long));
+    const M1PosCaseState* cs = static_cast<const M1PosCaseState*>(arena_.ptr(r_cases_));
+    for (int32_t c = 0; c < cap_; ++c)
+      for (int32_t i = 0; i < kTNumCounters; ++i) out[i] += cs[c].counters[i];
+    return true;
+  }
+  bool m1_counters(int32_t icase, unsigned long long out[kM1NumCounters], std::string* err) override {
+    if (!created_) return fail(err, "not created");
+    if (icase >= cap_) return fail(err, "case index out of range");
+    std::memset(out, 0, kM1NumCounters * sizeof(unsigned long long));
+    const M1PosCaseState* cs = static_cast<const M1PosCaseState*>(arena_.ptr(r_cases_));
+    for (int32_t c = 0; c < cap_; ++c) {
+      if (icase >= 0 && c != icase) continue;
+      for (int32_t i = 0; i < kM1NumCounters; ++i) out[i] += cs[c].counters[i];
+    }
+    return true;
+  }
+  uint64_t launches() const override { return rep_.launches + rep_.aux_launches; }
+  TExecReport report() const override {
+    TExecReport r = rep_;
+    const UnifiedExecMetrics& m = exec_.metrics();
+    r.executor = m.executor;
+    r.mapping = m.mapping;
+    r.layout = m.layout;
+    r.profile = m.profile;
+    r.arena_table = arena_.table(s_.budget_bytes);
+    r.arena_bytes = arena_.planned_bytes();
+    r.arena_allocations = arena_.allocations();
+    r.arena_late_requests = arena_.late_requests();
+    r.slots = m.slots;
+    r.slot_high_water = m.slot_high_water;
+    r.threads_per_block = m.threads_per_block;
+    r.level_chunks = m.level_chunks;
+    r.canary_checks = m.canary_checks;
+    return r;
+  }
+  void destroy() override {
+    arena_.release();
+    created_ = false;
+    synced_ = false;
+  }
+
+ private:
+  static bool fail(std::string* err, const char* m) {
+    if (err) *err = std::string("m1pos cpu executor: ") + m;
+    return false;
+  }
+  bool check_case(int32_t icase, std::string* err) const {
+    if (!created_) return fail(err, "not created");
+    if (icase < 0 || icase >= cap_) return fail(err, "case index out of range");
+    return true;
+  }
+  size_t state_case_bytes() const { return static_cast<size_t>(np_) * static_cast<size_t>(nb_) * sizeof(real); }
+  size_t m1cols_case_bytes() const { return static_cast<size_t>(ncols_) * static_cast<size_t>(np_) * sizeof(real); }
+  real* ac2_case(int32_t c) { return static_cast<real*>(arena_.ptr(r_ac2_)) + static_cast<size_t>(c) * static_cast<size_t>(np_) * static_cast<size_t>(nb_); }
+  real* cols_case(int32_t c) { return static_cast<real*>(arena_.ptr(r_cols_)) + static_cast<size_t>(c) * static_cast<size_t>(ncols_) * static_cast<size_t>(np_); }
+
+  M1PosFastViews views(int s) const {
+    M1PosFastViews v;
+    const real* sp = static_cast<const real*>(arena_.ptr(r_spec_));
+    v.ac2 = static_cast<real*>(arena_.ptr(r_ac2_));
+    v.cols = static_cast<real*>(arena_.ptr(r_cols_));
+    v.cases = static_cast<M1PosCaseState*>(arena_.ptr(r_cases_));
+    v.dep2 = static_cast<const real*>(arena_.ptr(r_dep_));
+    v.kwave = static_cast<const real*>(arena_.ptr(r_kwave_));
+    v.cgo = static_cast<const real*>(arena_.ptr(r_cgo_));
+    v.sinh2 = static_cast<const real*>(arena_.ptr(r_sinh2_));
+    v.spcsig = sp;
+    v.sigpow6 = sp + msc_;
+    v.ecos = sp + 7 * msc_;
+    v.esin = sp + 7 * msc_ + mdc_;
+    v.sbot = tab_->sbot.empty() ? nullptr : static_cast<const SbotEntry*>(arena_.ptr(r_sbot_));
+    v.frcoef = tab_->frcoef.empty() ? nullptr : static_cast<const real*>(arena_.ptr(r_frcoef_));
+    v.coslat = tab_->coslat.empty() ? nullptr : static_cast<const real*>(arena_.ptr(r_coslat_));
+    v.tanlat = tab_->tanlat.empty() ? nullptr : static_cast<const real*>(arena_.ptr(r_tanlat_));
+    v.forcing_pt_stride = (nforcing_ > 1) ? static_cast<int64_t>(np_) : 0;
+    v.wpt = (tab_->base.iwind != 0) ? static_cast<const M1PosWPoint*>(arena_.ptr(r_wpt_)) : nullptr;
+    v.dirdis = (tab_->base.iwind != 0) ? static_cast<const real*>(arena_.ptr(r_dirdis_)) : nullptr;
+    v.fz_halfp = tab_->forcing.frozen_p_ok ? static_cast<const real*>(arena_.ptr(r_fzh_)) : nullptr;
+    v.fz_f2pow = tab_->forcing.frozen_p_ok ? static_cast<const real*>(arena_.ptr(r_fzp_)) : nullptr;
+    v.fz_fac2 = tab_->forcing.frozen_p_ok ? static_cast<const real*>(arena_.ptr(r_fzf_)) : nullptr;
+    v.af11 = tab_->af11.empty() ? nullptr : static_cast<const real*>(arena_.ptr(r_af11_));
+    v.qtl1 = tab_->qtl1.empty() ? nullptr : static_cast<const real*>(arena_.ptr(r_qtl1_));
+    v.pair_is1 = tab_->pair_is1.empty() ? nullptr : static_cast<const int16_t*>(arena_.ptr(r_pis1_));
+    v.pair_is2 = tab_->pair_is2.empty() ? nullptr : static_cast<const int16_t*>(arena_.ptr(r_pis2_));
+    v.lta_qtl2 = tab_->lta_qtl2.empty() ? nullptr : static_cast<const real*>(arena_.ptr(r_lta_));
+    v.dcta_qtl2 = (r_dcta_qtl2_ >= 0) ? static_cast<const real*>(arena_.ptr(r_dcta_qtl2_)) : nullptr;
+    v.geom = static_cast<const TTaskGeom*>(arena_.ptr(r_geom_[s]));
+    v.tstate = static_cast<const TTaskState*>(arena_.ptr(r_tstate_[s]));
+    v.slots = exec_.slots_ptr();
+    v.npoint = np_;
+    v.mdc = mdc_;
+    v.msc = msc_;
+    v.nbins = nb_;
+    v.ntasks = static_cast<int32_t>(tab_->t.level_geom[s].size());
+    v.sweep = s;
+    v.ncols_dev = ncols_;
+    v.slot_stride = exec_.slot_stride();
+    v.slot_guard = kTSlotGuard;
+    return v;
+  }
+
+  TExecSpec s_{};
+  const M1PosTables* tab_ = nullptr;
+  M1PosExecOptions opt_{};
+  int32_t np_ = 0, mdc_ = 0, msc_ = 0, nb_ = 0, cap_ = 0, ncols_ = kNumCols, nforcing_ = 1;
+  bool created_ = false, synced_ = false, stored_qtl2_ = false;
+  int32_t last_iter_ = 0;
+  TParams last_tp_{};
+  M1PosParams last_mp_{};
+  Arena arena_;
+  CpuExecutor<PointFn, L, ActiveFpProfile> exec_;
+  int r_ac2_ = -1, r_cols_ = -1, r_cases_ = -1, r_convhist_ = -1, r_convmask_ = -1;
+  int r_dep_ = -1, r_kwave_ = -1, r_cgo_ = -1, r_sinh2_ = -1, r_spec_ = -1;
+  int r_sbot_ = -1, r_frcoef_ = -1, r_coslat_ = -1, r_tanlat_ = -1, r_wpt_ = -1, r_dirdis_ = -1, r_fzh_ = -1, r_fzp_ = -1, r_fzf_ = -1;
+  int r_af11_ = -1, r_qtl1_ = -1, r_pis1_ = -1, r_pis2_ = -1, r_lta_ = -1, r_dcta_qtl2_ = -1;
+  int r_geom_[4] = {-1, -1, -1, -1}, r_tstate_[4] = {-1, -1, -1, -1};
+  TExecReport rep_{};
+};
+
+}  // namespace
+
+#if SWG_M1POS_MUTANTS
+std::unique_ptr<M1PosExec> make_m1pos_exec_cpu_mut(M1PosMode mode) {
+  switch (mode) {
+    case kM1ModeAdddis: return std::make_unique<CpuM1PosExec<true, kM1ModeAdddis>>();
+    case kM1ModeWcapProd: return std::make_unique<CpuM1PosExec<true, kM1ModeWcapProd>>();
+    case kM1ModeFast:
+    default: return std::make_unique<CpuM1PosExec<true, kM1ModeFast>>();
+  }
+}
+#else
+std::unique_ptr<M1PosExec> make_m1pos_exec_cpu(M1PosMode mode) {
+  switch (mode) {
+    case kM1ModeAdddis: return std::make_unique<CpuM1PosExec<false, kM1ModeAdddis>>();
+    case kM1ModeWcapProd: return std::make_unique<CpuM1PosExec<false, kM1ModeWcapProd>>();
+    case kM1ModeFast:
+    default: return std::make_unique<CpuM1PosExec<false, kM1ModeFast>>();
+  }
+}
+#endif
+
+}  // namespace swg
