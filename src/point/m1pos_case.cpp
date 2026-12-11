@@ -4,9 +4,12 @@
 #include "point/m1pos_case.h"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 
+#include "abi/hooks.h"
 #include "abi/swg.h"
 #include "math/frozen_tables.h"
 #include "math/strict.h"
@@ -167,6 +170,7 @@ bool load_m1pos_input(const EntrySource& src, M1PosInput* out, std::string* err)
   in.have_nbspec = r.geti("NBSPEC", &in.nbspec, false);
   in.have_jfrc2 = r.geti("JFRC2", &in.jfrc2, false);
   in.have_jfrc3 = r.geti("JFRC3", &in.jfrc3, false);
+  in.have_wavage = r.getf("WAVAGE", &in.wavage, false);
   if (!r.ok) return false;
   for (int32_t i = 0; i < kM1NumTargets; ++i)
     if (in.jtgt[i] < 1 || in.jtgt[i] > in.t.mcmvar) return r.fail(std::string(kM1TargetNames[i]) + " outside 1..MCMVAR");
@@ -182,10 +186,14 @@ bool m1pos_supported(const M1PosInput& in, std::string* why) {
   const TInput& t = in.t;
   auto P = [&](int n) { return t.pnums[static_cast<size_t>(n - 1)]; };
 
-  // Transport base checks with every M1b option masked (fail closed on anything else!)
+  // Transport base checks with every M1b + SP-B option masked (fail closed on anything else!)
   {
     TInput tt = t;
     if (tt.itest == 0 || tt.itest == 1) tt.itest = 1;  // Canairy decks have ITEST=0; Haringvliet has ITEST=1
+    tt.nstatc = 0;
+    tt.icond = 0;
+    tt.dyndep = 0;
+    if (tt.propsc == 3) tt.propsc = 1;
     tt.kspher = 0;
     tt.ibot = 0;
     tt.isurf = 0;
@@ -201,7 +209,32 @@ bool m1pos_supported(const M1PosInput& in, std::string* why) {
     if (!transport_admissible(tt, &tw)) return no(tw);
   }
 
-  if (t.nstatc != 0) return no("nonstationary run (M1-POS is stationary)");
+  // Nonstationary (NSTATC=1), hotstart (ICOND=4), dynamic depth (DYNDEP=1 + ITFRE=1), S&L (PROPSC=3) checks
+  if (t.nstatc != 0 && t.nstatc != 1) return no("NSTATC not in {0, 1}");
+  if (t.icond < 0 || t.icond > 4) return no("ICOND not in {0, 1, 2, 3, 4}");
+  if (t.dyndep != 0 && t.dyndep != 1) return no("DYNDEP not in {0, 1}");
+  if (t.propsc < 1 || t.propsc > 3) return no("PROPSC not in {1, 2, 3}");
+  if (t.propsc == 2 && t.nstatc != 0) return no("SORDUP (PROPSC=2) is stationary only (NSTATC /= 0)");
+  if (t.propsc == 3 && t.nstatc == 0) return no("S&L (PROPSC=3) is nonstationary only (NSTATC == 0)");
+  if (t.nstatc == 1) {
+    if (!t.have_rdtim || !std::isfinite(t.rdtim) || !(t.rdtim > 0.0)) return no("nonstationary run without positive finite RDTIM");
+    if ((t.itermx > 1 || t.propsc == 3) && t.ac1 == nullptr) return no("nonstationary run with ITERMX > 1 or PROPSC=3 requires AC1");
+    if (t.propsc == 3 && (!t.have_dt || !std::isfinite(t.dt) || !(t.dt > 0.0))) return no("PROPSC=3 (S&L) requires positive finite DT");
+  }
+  if (t.dyndep != 0) {
+    if (t.itfre != 1) return no("DYNDEP=1 requires ITFRE=1");
+    if (!(P(8) >= 1.f && P(8) < 2.f)) return no("DYNDEP=1 requires implicit frequency scheme INT(PNUMS(8)) == 1 (SWSIP)");
+    if (t.msc < 2) return no("DYNDEP=1 SWSIP requires MSC >= 2");
+    if (!(P(12) > 0.f)) return no("DYNDEP=1 SWSIP requires PNUMS(12) > 0");
+    if (!(P(13) > -0.5f && P(13) < 0.5f)) return no("DYNDEP=1 SWSIP with PNUMS(13) /= 0 (solver diagnostic output) not covered");
+    if (!(P(14) >= 0.5f && P(14) <= 1000000.f) || std::lround(P(14)) < 1)
+      return no("DYNDEP=1 SWSIP requires NINT(PNUMS(14)) in 1..1000000");
+  }
+  if (t.propsc == 3) {
+    if (!in.have_wavage) return no("PROPSC=3 (S&L) requires WAVAGE exported by the host (anti-GSE guard)");
+    if (!std::isfinite(in.wavage) || !(in.wavage >= 0.f)) return no("non-finite or negative WAVAGE");
+    if (in.wavage > 0.f) return no("PROPSC=3 anti-GSE (WAVAGE > 0) has no oracle fixture (fail-closed)");
+  }
   if (t.sigpow == nullptr) return no("SIGPOW not exported by the host");
   if (!(P(30) >= 0.f)) return no("negative PNUMS(30) under-relaxation");
 
@@ -215,9 +248,14 @@ bool m1pos_supported(const M1PosInput& in, std::string* why) {
   if ((t.iwind == 5) != (t.iwcap == 7)) return no("IWIND=5 requires IWCAP=7 and vice versa");
   if (t.kspher != 0 && t.kspher != 1) return no("KSPHER not in {0, 1}");
 
-  // Must actually have at least one M1b physics or spherical or ITEST=0 feature (pure transport stays on TransportSession)
-  if (t.ibot == 0 && t.isurf == 0 && t.iquad == 0 && t.itriad == 0 && t.iwind == 0 && t.iwcap == 0 && t.kspher == 0 && !t.ladds)
-    return no("no M1b physics or spherical option active (use transport slice)");
+  // Must actually have at least one M1b/SP-B feature (pure transport stays on TransportSession; note SWAN sets
+  // ICOND=4 after step 1 of every nonstationary run in swanmain.ftn:775, which has no solver effect for NSTATC=1)
+  const bool has_m1_feat = t.ibot != 0 || t.isurf != 0 || t.iquad != 0 || t.itriad != 0 || t.iwind != 0 || t.iwcap != 0 ||
+                           t.kspher != 0 || t.ladds != 0 || (t.icond == 4 && t.nstatc == 0) || t.dyndep != 0 ||
+                           t.propsc == 3;
+  if (!has_m1_feat)
+    return no(t.nstatc != 0 ? "no M1b physics or spherical option active (nonstationary pure transport: use transport slice)"
+                            : "no M1b physics or spherical option active (use transport slice)");
 
   // Coastal / breaking / Q1 rules
   if (t.ibot == 1 && in.varfr != 0) return no("VARFR /= 0 (variable bottom friction) or not exported");
@@ -342,30 +380,52 @@ bool m1pos_supported(const M1PosInput& in, std::string* why) {
 namespace {
 
 // LADDS=1 (an output quantity needs ADDDIS) source-term compositions that a pinned oracle fixture with a serial
-// ADDDIS comparison covers, per grid kind (kspher: 0 Cartesian, 1 spherical; spherical x IQUAD=2 and spherical x
-// SORDUP stay refused above). Bits: the active terms of the deck; a composition is admitted only on an exact match.
+// ADDDIS comparison covers, constrained explicitly by (terms, kspher, PROPSC, IBOT, VARFR). A composition is admitted
+// only on an exact match to a proven fixture tuple (review stage1-seal-and-compare27-2026-12-08 Lane A #1).
 // Lane m1b-admit-promote (Sol #4, review m2-inverse-fullphys-2026-12-07): the full-physics compositions of the
-// m2-inverse-fullphys DISSURF fixtures (gate_r2b ds_{har,fix,mart}_cuda Cartesian, ds_nest_cuda spherical BSBT:
-// AC2 + Ssurf bitwise vs pinned serial SWAN 41.51) and m1b_nl_triad (SURF+QUAD+DCTA), each also run live through
-// the release host by scripts/gate_m1b_admit_promote.sh (every output incl. the binary MAT ADDDIS quantities and the
-// unformatted hotfile byte-identical to serial).
+// m2-inverse-fullphys DISSURF fixtures (gate_r2b ds_{har,fix,mart}_cuda Cartesian SORDUP IBOT=1 VARFR=0, ds_nest_cuda
+// spherical BSBT IBOT=1 VARFR=0) and m1b_nl_triad (Cartesian SORDUP IBOT=0 VARFR=0), plus m3-varcf SBOT-only VARFR=1
+// fixtures and m3-stage1-seal Cartesian BSBT m3_ladds_dissurf (IBOT=1 VARFR=0 and IBOT=2/3 VARFR=1).
 enum : uint32_t { kTermSbot = 1u, kTermSurf = 2u, kTermWind = 4u, kTermQuad = 8u, kTermLta = 16u, kTermDcta = 32u };
+enum : uint32_t {
+  kPropBsbt = 1u << 1,
+  kPropSordup = 1u << 2,
+  kPropSl = 1u << 3,
+  kIbot0 = 1u << 0,
+  kIbot1 = 1u << 1,
+  kIbot2 = 1u << 2,
+  kIbot3 = 1u << 3,
+  kVarfr0 = 1u << 0,
+  kVarfr1 = 1u << 1,
+};
 struct LaddsFixture {
   uint32_t terms;
   int32_t kspher;
+  uint32_t propsc_mask;
+  uint32_t ibot_mask;
+  uint32_t varfr_mask;
   const char* deck;
-  int32_t ibot_lo = 0;  // > 0: the fixture covers only IBOT >= ibot_lo (its SBOT arm)
 };
 const LaddsFixture kLaddsFixtures[] = {
-    {kTermSbot, 0, "m1b_sbot"},
-    {kTermSbot | kTermSurf | kTermQuad, 0, "m1b_surf"},
-    {kTermWind, 0, "m1b_wind_cap"},
-    {kTermSurf | kTermQuad | kTermLta, 0, "m1b_nl_triad_lta"},
-    {kTermSbot | kTermSurf | kTermWind | kTermQuad | kTermDcta, 0, "ds_har, ds_fix, ds_mart, m1b_roi_surfspot_a/b"},
-    {kTermSbot | kTermSurf | kTermWind | kTermDcta, 1, "ds_nest (canairy_nest + DISSURF)"},
-    {kTermSurf | kTermQuad | kTermDcta, 0, "m1b_nl_triad"},
-    // lanes m3-varcf-b1/b2: spherical BSBT SBOT-only ADDDIS with Collins / Madsen + VARFR (DISBOT in the BLOCK output)
-    {kTermSbot, 1, "m3_ibot2_sph_varfr, m3_ibot3_sph_varfr", 2},
+    // M1b / M2-FP Cartesian SORDUP fixtures (IBOT=0 or IBOT=1 JONSWAP, VARFR=0)
+    {kTermSbot, 0, kPropSordup, kIbot1, kVarfr0, "m1b_sbot"},
+    {kTermSbot | kTermSurf | kTermQuad, 0, kPropSordup, kIbot1, kVarfr0, "m1b_surf"},
+    {kTermWind, 0, kPropSordup, kIbot0, kVarfr0, "m1b_wind_cap"},
+    {kTermSurf | kTermQuad | kTermLta, 0, kPropSordup, kIbot0, kVarfr0, "m1b_nl_triad_lta"},
+    {kTermSurf | kTermQuad | kTermDcta, 0, kPropSordup, kIbot0, kVarfr0, "m1b_nl_triad"},
+    {kTermSbot | kTermSurf | kTermWind | kTermQuad | kTermDcta, 0, kPropSordup, kIbot1, kVarfr0,
+     "ds_har, ds_fix, ds_mart, m1b_roi_surfspot_a/b"},
+    // M2-FP spherical BSBT fixture (IBOT=1 JONSWAP, VARFR=0)
+    {kTermSbot | kTermSurf | kTermWind | kTermDcta, 1, kPropBsbt, kIbot1, kVarfr0, "ds_nest (canairy_nest + DISSURF)"},
+    // lanes m3-varcf-b1/b2: SBOT-only ADDDIS (DISBOT) with Collins/Madsen + VARFR=1
+    {kTermSbot, 0, kPropSordup, kIbot2 | kIbot3, kVarfr1, "m3_ibot2_collins_varfr, m3_ibot3_madsen_varfr"},
+    {kTermSbot, 1, kPropBsbt, kIbot2 | kIbot3, kVarfr1, "m3_ibot2_sph_varfr, m3_ibot3_sph_varfr"},
+    // lane m3-stage1-seal (D-CANAIRY-DISSURF): Cartesian BSBT SBOT+SURF+WIND+DCTA (IQUAD=0) — exact 3 proven tuples:
+    //   (IBOT=1, VARFR=0) and (IBOT in {2,3}, VARFR=1) (real Tenerife children + 6h NONSTAT under validation opt-in)
+    {kTermSbot | kTermSurf | kTermWind | kTermDcta, 0, kPropBsbt, kIbot1, kVarfr0,
+     "m3_ladds_dissurf (BSBT IBOT=1 VARFR=0; real Tenerife JONSWAP children)"},
+    {kTermSbot | kTermSurf | kTermWind | kTermDcta, 0, kPropBsbt, kIbot2 | kIbot3, kVarfr1,
+     "m3_ladds_dissurf (BSBT IBOT=2/3 VARFR=1; real Tenerife Collins/Madsen children)"},
 };
 
 uint32_t m1pos_terms(const TInput& t) {
@@ -389,34 +449,42 @@ std::string terms_text(uint32_t m) {
 
 }  // namespace
 
-bool m1pos_admissible(const M1PosInput& in, std::string* why) {
+bool m1pos_admissible_for_status(const M1PosInput& in, FeatureStatus admit_from, std::string* why) {
   if (!m1pos_supported(in, why)) return false;
   auto no = [&](const std::string& m) {
     if (why) *why = "m1pos: " + m;
     return false;
   };
   const TInput& t = in.t;
-  // 0. SBOT IBOT = 2 Collins / IBOT = 3 Madsen (+ VARFR): oracle fixtures m3_ibot{2,3}_*_varfr, exact single-source port
-  //    (lane m3-varcf-b1 CPU, lane m3-varcf-b2 device, phys/m1pos_sbot.h). m1pos_supported holds the arm checks (PBOT
-  //    size, ICUR = 0 for Collins, JFRC2). Release admission is decided by the feature rows friction.ibot = 2/3 and
-  //    friction.varfr = 1, which are gpu-implemented only (src/abi/gate.cpp): SWG_ADMIT=implemented on validation targets.
+  // 0. SBOT IBOT = 2 Collins / IBOT = 3 Madsen (+ VARFR): oracle fixtures m3_ibot{2,3}_*_varfr & m3_ladds_dissurf,
+  //    exact single-source port (lane m3-varcf-b1 CPU, lane m3-varcf-b2 device, phys/m1pos_sbot.h). m1pos_supported
+  //    holds the arm checks (PBOT size, ICUR = 0 for Collins, JFRC2). Release admission is governed by the feature rows
+  //    friction.ibot = 2/3 and friction.varfr = 1 (promoted strict sm_61 L0302; prod/unval-arch capped by kValidatedCap)
+  //    and the exact (terms, kspher, PROPSC, IBOT, VARFR) LADDS=1 fixture allowlist below.
   // 1. PNUMS(30) under-relaxation (swancom1.ftn:6182-6192): no oracle fixture; transport refuses it too.
   if (t.pnums[29] != 0.f) return no("PNUMS(30) /= 0 under-relaxation has no oracle fixture (unfixtured arm, review §3.4)");
   // 2. spherical x IQUAD=2: Canairy (spherical) runs IQUAD=0, Haringvliet (IQUAD=2) is Cartesian.
   if (t.kspher > 0 && t.iquad == 2)
     return no("spherical grid (KSPHER>0) with IQUAD=2 DIA has no oracle fixture (unfixtured arm, review §3.4)");
-  // 3. spherical x SORDUP: the spherical fixtures (Canairy parent/nest) run BSBT.
+  // 3. spherical x SORDUP / S&L: the spherical fixtures (Canairy parent/nest) run BSBT.
   if (t.kspher > 0 && t.propsc == 2)
     return no("spherical grid (KSPHER>0) with SORDUP (PROPSC=2) has no oracle fixture (unfixtured arm, review §3.4)");
-  // 4. composed LADDS=1 ADDDIS: only the term sets of a fixture deck.
+  if (t.kspher > 0 && t.propsc == 3)
+    return no("spherical grid (KSPHER>0) with S&L (PROPSC=3) has no oracle fixture (unfixtured arm, review §3.4)");
+  // 4. composed LADDS=1 ADDDIS: only exact (terms, kspher, PROPSC, IBOT, VARFR) tuples of a pinned fixture deck.
   if (t.ladds) {
     const uint32_t m = m1pos_terms(t);
+    const uint32_t pb = (t.propsc >= 1 && t.propsc <= 3) ? (1u << t.propsc) : 0u;
+    const uint32_t ib = (t.ibot >= 0 && t.ibot <= 3) ? (1u << t.ibot) : 0u;
+    const uint32_t vb = (in.varfr == 1) ? kVarfr1 : ((in.varfr == 0 || (t.ibot == 0 && in.varfr == -1)) ? kVarfr0 : 0u);
     bool covered = false;
     for (const LaddsFixture& f : kLaddsFixtures)
-      covered = covered || (f.terms == m && f.kspher == t.kspher && (f.ibot_lo == 0 || t.ibot >= f.ibot_lo));
+      covered = covered || (f.terms == m && f.kspher == t.kspher && (f.propsc_mask & pb) != 0u &&
+                            (f.ibot_mask & ib) != 0u && (f.varfr_mask & vb) != 0u);
     if (!covered)
       return no("LADDS=1 (ADDDIS output) composed with " + terms_text(m) + (t.kspher > 0 ? " on a spherical grid" : "") +
-                " has no oracle fixture (unfixtured arm, review §3.4)");
+                " (PROPSC=" + std::to_string(t.propsc) + ", IBOT=" + std::to_string(t.ibot) +
+                ", VARFR=" + std::to_string(in.varfr == 1 ? 1 : 0) + ") has no oracle fixture (unfixtured arm, review §3.4)");
   }
   // 5. DCTA pair count: never skip the MSC4D check (an unexported MSC4D is refused, not assumed).
   if (t.itriad == 5 && !in.have_msc4d) return no("ITRIAD=5 without an exported MSC4D (host export missing, review §3.4)");
@@ -426,7 +494,27 @@ bool m1pos_admissible(const M1PosInput& in, std::string* why) {
   if (in.nbspec < 0) return no("NBSPEC < 0");
   // BNAUT (absent in older capsules): when present it must be a canonical logical.
   if (in.have_bnaut && in.bnaut != 0 && in.bnaut != 1) return no("BNAUT outside {0, 1}");
+  // 7. lane m3-nstat-fullphys (SP-B, critic Pass-1 A1): unpromoted SP-B combinations MUST be refused at the release
+  //    level (FeatureStatus::GpuValidated) across EVERY entry (hosted session, swg-serve, FullPhysEngine, m1pos_bench)
+  //    even when individual rows (mode.nstatc=1, PROPSC=1, physics) are gpu-validated.
+  if (admit_from == FeatureStatus::GpuValidated &&
+      (t.nstatc != 0 || t.icond == 4 || t.dyndep != 0 || t.propsc == 3)) {
+    return no("nonstationary / ICOND=4 / DYNDEP=1 / PROPSC=3 combinations are gpu-implemented only (requires SWG_ADMIT=implemented)");
+  }
   return true;
+}
+
+bool m1pos_admissible(const M1PosInput& in, std::string* why) {
+  ValidationHooks vh;
+  const FeatureStatus admit_from =
+      (validation_hooks(&vh) && vh.admit_implemented) ? FeatureStatus::GpuImplemented : FeatureStatus::GpuValidated;
+  return m1pos_admissible_for_status(in, admit_from, why);
+}
+
+float westhuysen_tanh(float arg) {
+  // TANH(ARG) of swancom2.ftn:2583; every float ARG >= kTanhOneF (0x41102cb4 = 9.01091385f, the least float with
+  // tanhf == 1 such that all larger floats also give 1 on this libm) returns exactly 1.0f. NaN takes std::tanh.
+  return (arg >= kTanhOneF) ? 1.0f : std::tanh(arg);
 }
 
 bool build_m1pos_forcing(const M1PosInput& in, const TTables& T, const float* wx_col, const float* wy_col, float u10, float wdic,
@@ -436,23 +524,52 @@ bool build_m1pos_forcing(const M1PosInput& in, const TTables& T, const float* wx
   const size_t unp = static_cast<size_t>(np), umdc = static_cast<size_t>(mdc), umsc = static_cast<size_t>(msc);
   const float pi2 = 2.f * t.pi;
   const float* dep2 = t.col(t.jdp2);
-  out->wpt.assign(unp, M1PosWPoint{});
-  out->dirdis.clear();
-  out->fz_halfp.clear();
-  out->fz_f2pow.clear();
-  out->fz_fac2.clear();
+  // D-S21-SPEED: every output element below is written for every (ip, id/is) before it is read, so the vectors
+  // keep their capacity and are resized (no zero fill) — wpt points are reset field-complete per point.
+  out->wpt.resize(unp);
+  out->wpt[0] = M1PosWPoint{};
   out->frozen_p_ok = false;
 
   if (t.iwind == 0) {
-    for (int32_t k = 0; k < np; ++k) out->wpt[static_cast<size_t>(k)].dep2 = dep2[k];
+    out->dirdis.clear();
+    out->fz_halfp.clear();
+    out->fz_f2pow.clear();
+    out->fz_fac2.clear();
+    for (int32_t k = 0; k < np; ++k) {
+      out->wpt[static_cast<size_t>(k)] = M1PosWPoint{};
+      out->wpt[static_cast<size_t>(k)].dep2 = dep2[k];
+    }
     return true;
   }
 
   std::vector<float> thetaw(unp, 0.f), uf1(unp, 0.f);
   const float awx_uni = varwi ? 0.f : (u10 * std::cos(wdic));
   const float awy_uni = varwi ? 0.f : (u10 * std::sin(wdic));
+  // D-S21-SPEED: every value below is a deterministic function of its input bits, so a result is reused ONLY when
+  // the inputs are bitwise identical (uniform wind: WINDP1 inputs are the same at every point k >= 1).
+  phys::WindP1Out o_uni[2];
+  float ctw_uni = 0.f, stw_uni = 0.f;
+  bool have_uni = false;
   for (int32_t k = 1; k < np; ++k) {
     M1PosWPoint& w = out->wpt[static_cast<size_t>(k)];
+    w = M1PosWPoint{};
+    if (!varwi && have_uni) {
+      for (int v = 0; v < 2; ++v) {
+        w.ufric[v] = o_uni[v].ufric;
+        w.fpm[v] = o_uni[v].fpm;
+        w.wind10[v] = o_uni[v].wind10;
+      }
+      w.thetaw = o_uni[1].thetaw;
+      w.ctw = ctw_uni;  // COS/SIN of the same THETAW bits (computed once below)
+      w.stw = stw_uni;
+      w.idwmin = o_uni[1].idwmin;
+      w.idwmax = o_uni[1].idwmax;
+      w.dep2 = dep2[k];
+      if (dep2[k] > t.depmin) phys::wndpar_frozen_host(t.grav, t.pi, dep2[k], o_uni[0].wind10, &w.sigpkd, &w.alpmd);
+      thetaw[static_cast<size_t>(k)] = w.thetaw;
+      uf1[static_cast<size_t>(k)] = o_uni[1].ufric;
+      continue;
+    }
     phys::WindP1In a{};
     a.idrag = in.idrag;
     a.mdc = mdc;
@@ -486,33 +603,114 @@ bool build_m1pos_forcing(const M1PosInput& in, const TTables& T, const float* wx
     if (dep2[k] > t.depmin) phys::wndpar_frozen_host(t.grav, t.pi, dep2[k], o[0].wind10, &w.sigpkd, &w.alpmd);
     thetaw[static_cast<size_t>(k)] = w.thetaw;
     uf1[static_cast<size_t>(k)] = o[1].ufric;
+    if (!varwi) {
+      o_uni[0] = o[0];
+      o_uni[1] = o[1];
+      ctw_uni = w.ctw;
+      stw_uni = w.stw;
+      have_uni = true;
+    }
   }
-  out->dirdis.assign(unp * umdc, 0.f);
-  math::frozen::build_wndpar_dirdis_table(unp, umdc, T.ecos.data(), T.esin.data(), thetaw.data(), out->dirdis.data());
+  out->dirdis.resize(unp * umdc);
+  // DIRDIS row of point ip depends only on THETAW(ip) (and SPCDIR): same THETAW bits -> copy the previous row.
+  // Rows ip >= 1 (lane stage21-fast-rebind) evaluate math::frozen::build_wndpar_dirdis_table element for element with
+  // COS/SIN(THETAW) taken from w.ctw / w.stw (the same libm calls on the same THETAW, computed above) and the exact
+  // shortcut COSDIF <= 0 -> +0 (MAX(0., COSDIF) = +-0 and (+-0)**0.6 = +0, 0.434917 * +0 = +0; NaN keeps the POW).
+  const float* ecs = T.ecos.data();
+  const float* esn = T.esin.data();
+  for (size_t ip = 0; ip < unp; ++ip) {
+    float* row = out->dirdis.data() + ip * umdc;
+    if (ip > 0 && std::memcmp(&thetaw[ip], &thetaw[ip - 1], sizeof(float)) == 0) {
+      std::memcpy(row, row - umdc, umdc * sizeof(float));
+    } else if (ip == 0) {
+      math::frozen::build_wndpar_dirdis_table(1, umdc, ecs, esn, &thetaw[ip], row);
+    } else {
+      const float ctw = out->wpt[ip].ctw, stw = out->wpt[ip].stw;
+      for (size_t id = 0; id < umdc; ++id) {
+        const float cosdif = ecs[id] * ctw + esn[id] * stw;
+        row[id] = (cosdif <= 0.0f) ? 0.0f : 0.434917f * std::pow(cosdif, 0.6f);
+      }
+    }
+  }
 
   out->frozen_p_ok = t.iwcap == 7 && math::frozen::can_freeze_westhuysen_p(t.iwind, in.idrag);
   if (out->frozen_p_ok) {
-    out->fz_halfp.assign(unp * umsc, 0.f);
-    out->fz_f2pow.assign(unp * umsc, 0.f);
-    out->fz_fac2.assign(unp * umsc, 0.f);
-    if (!math::frozen::build_westhuysen_p_tables(t.iwind, in.idrag, unp, umsc, t.grav, uf1.data(), T.kwave.data(), t.spcsig,
-                                                 out->fz_halfp.data(), out->fz_f2pow.data(), out->fz_fac2.data())) {
+    out->fz_halfp.resize(unp * umsc);
+    out->fz_f2pow.resize(unp * umsc);
+    out->fz_fac2.resize(unp * umsc);
+    // math::frozen::build_westhuysen_p_tables (swancom2.ftn:2583,2588,2590-2592) element for element, inlined:
+    // Element (ip, is) depends only on (UFRIC(ip), KWAVE(ip, is), SPCSIG(is), GRAV): per IS the last evaluated input
+    // pair is kept and reused when both inputs are bitwise equal (deep water: KWAVE = SPCSIG**2/GRAV at every point);
+    // FAC2 = SQRT(GRAV*KWAVE) alone is reused per IS on equal KWAVE bits, and TANH(ARG) = 1 for ARG >= kTanhOneF
+    // (westhuysen_tanh: exhaustively proven against this libm by test_stage21_fast_rebind).
+    if (!math::frozen::can_freeze_westhuysen_p(t.iwind, in.idrag)) {
       if (err) *err = "m1pos tables: frozen Westhuysen P table refused";
       return false;
     }
+    const float grav = t.grav;
+    const float* sigv = t.spcsig;
+    const float* kwv = T.kwave.data();
+    float* const hp = out->fz_halfp.data();
+    float* const fp = out->fz_f2pow.data();
+    float* const f2 = out->fz_fac2.data();
+    std::vector<uint32_t> last_uf(umsc, 0u), last_k(umsc, 0u), last_k2(umsc, 0u);
+    std::vector<size_t> last_idx(umsc, SIZE_MAX);
+    std::vector<float> last_fac2(umsc, 0.f);
+    std::vector<uint8_t> have_fac2(umsc, 0);
+    for (size_t ip = 0; ip < unp; ++ip) {
+      const float uf = uf1[ip];
+      uint32_t ub = 0u;
+      std::memcpy(&ub, &uf, 4);
+      for (size_t is = 0; is < umsc; ++is) {
+        const size_t idx = ip * umsc + is;
+        const float k = kwv[idx];
+        uint32_t kb = 0u;
+        std::memcpy(&kb, &k, 4);
+        const size_t li = last_idx[is];
+        if (li != SIZE_MAX && last_uf[is] == ub && last_k[is] == kb) {
+          hp[idx] = hp[li];
+          fp[idx] = fp[li];
+          f2[idx] = f2[li];
+          continue;
+        }
+        const float sig = sigv[is];
+        const float arg = 25.76f * (uf * k / sig - 0.1f);
+        const float p = 3.0f + westhuysen_tanh(arg);
+        const float half_p = p * 0.5f;
+        float fac2;
+        if (have_fac2[is] && last_k2[is] == kb) {
+          fac2 = last_fac2[is];
+        } else {
+          fac2 = std::sqrt(grav * k);
+          last_fac2[is] = fac2;
+          last_k2[is] = kb;
+          have_fac2[is] = 1;
+        }
+        hp[idx] = half_p;
+        fp[idx] = std::pow(fac2 / sig, half_p - 1.0f);
+        f2[idx] = fac2;
+        last_uf[is] = ub;
+        last_k[is] = kb;
+        last_idx[is] = idx;
+      }
+    }
+  } else {
+    out->fz_halfp.clear();
+    out->fz_f2pow.clear();
+    out->fz_fac2.clear();
   }
   return true;
 }
 
-bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1PosTables* out, std::string* err) {
-  auto bad = [&](const std::string& m) {
-    if (err) *err = "m1pos tables: " + m;
-    return false;
-  };
-  M1PosTables tab;
-  const TInput& t = in.t;
+namespace {
+// The transport-slice view build_m1pos_tables hands to build_tables (M1-POS physics off, PROPSC 3 -> 1, KSPHER 0).
+TInput m1pos_transport_view(const TInput& t) {
   TInput tt = t;
   if (tt.itest == 0 || tt.itest == 1) tt.itest = 1;
+  tt.nstatc = 0;
+  tt.icond = 0;
+  tt.dyndep = 0;
+  if (tt.propsc == 3) tt.propsc = 1;
   tt.kspher = 0;
   tt.ibot = 0;
   tt.isurf = 0;
@@ -524,9 +722,23 @@ bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1Po
   tt.out_qb = 0;
   tt.pnums[19] = 1000.f;
   tt.pnums[29] = 0.f;
+  return tt;
+}
+}  // namespace
+
+bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1PosTables* out, std::string* err) {
+  auto bad = [&](const std::string& m) {
+    if (err) *err = "m1pos tables: " + m;
+    return false;
+  };
+  M1PosTables tab;
+  const TInput& t = in.t;
+  const TInput tt = m1pos_transport_view(t);
   if (!build_tables(tt, opt.tb, &tab.t, err)) return false;
 
   TTables& T = tab.t;
+  T.params.nstatc = t.nstatc;
+  T.params.rdtim = (t.nstatc == 1) ? t.rdtim : 0.0;
   const int32_t np = T.npoint, mdc = T.mdc, msc = T.msc;
   const size_t unp = static_cast<size_t>(np), umsc = static_cast<size_t>(msc);
   tab.sigpow6.assign(t.sigpow, t.sigpow + 6 * umsc);
@@ -542,10 +754,18 @@ bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1Po
     for (float x : cl) tab.dspher_points += (x != 0.f);
     const float lendeg = phys::sph_lendeg(in.rearth, t.pi);
     for (int s = 0; s < 4; ++s) {
-      auto patch = [&](int32_t k0, real* rdx, real* rdy) -> bool {
+      // check == false (D-S21-SPEED): level_tasks[s] and tasks[s] hold the SAME task records (k, RDX, RDY) as
+      // level_geom[s] (tcase.cpp build_tables: task_geom_of of the same TTask), whose sector check just passed for
+      // every task, so their discarded re-check cannot differ: only the scaling is applied and the counter advances
+      // by exactly what the re-check would have counted (MDC per task with K(1) > 1).
+      auto patch = [&](int32_t k0, real* rdx, real* rdy, bool check) -> bool {
         const real ox[2] = {rdx[0], rdx[1]}, oy[2] = {rdy[0], rdy[1]};
         if (k0 <= 1) return true;
         phys::sph_scale_metrics(tab.coslat[static_cast<size_t>(k0 - 1)], lendeg, rdx, rdy);
+        if (!check) {
+          tab.sph_checked += mdc;
+          return true;
+        }
         const real cgo11 = T.cgo[static_cast<size_t>(k0 - 1) * umsc];
         for (int32_t id = 0; id < mdc; ++id) {
           ++tab.sph_checked;
@@ -556,9 +776,185 @@ bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1Po
         return true;
       };
       for (TTaskGeom& g : T.level_geom[s])
-        if (!patch(g.k[0], g.rdx, g.rdy)) return bad("spherical metric scaling changes SWPSEL sector");
-      for (TTask& k : T.level_tasks[s]) patch(k.k[0], k.rdx, k.rdy);
-      for (TTask& k : T.tasks[s]) patch(k.k[0], k.rdx, k.rdy);
+        if (!patch(g.k[0], g.rdx, g.rdy, true)) return bad("spherical metric scaling changes SWPSEL sector");
+      for (TTask& k : T.level_tasks[s]) patch(k.k[0], k.rdx, k.rdy, false);
+      for (TTask& k : T.tasks[s]) patch(k.k[0], k.rdx, k.rdy, false);
+    }
+  }
+
+  // ---- DYNDEP=1 + ITFRE=1 SPROSD CAS table (SWAN 41.51 swancom5.ftn:1543-1603, ICUR = 0) -----------------
+  tab.has_dyndep_itfre = (t.dyndep != 0 && t.itfre != 0);
+  if (tab.has_dyndep_itfre) {
+    if (msc < 2) return bad("DYNDEP=1 SWSIP requires MSC >= 2");
+    for (int s = 0; s < 4; ++s) {
+      for (const TTaskState& lst : T.level_state[s]) {
+        if (lst.flags & (kTDry | kTNoUpwind | kTNoBins)) continue;
+        if (lst.idcmax - lst.idcmin + 1 < 2) return bad("DYNDEP=1 SWSIP requires >= 2 active directions per sweep sector");
+      }
+    }
+    const float* dep1 = t.col(t.jdp1);
+    tab.cas.assign(unp * umsc, 0.f);
+    if (t.nstatc == 1) {
+      for (int32_t kp = 0; kp < np; ++kp) {
+        const float dloc1 = dep2[kp];
+        if (!(dloc1 > t.depmin) || !(dloc1 > 0.f)) continue;
+        // SWAN 41.51 swancom5.ftn:1548: RDTIM is REAL*8 -> promote (DLOC1 - DEP1) to DOUBLE, narrow CAST2 to REAL*4
+        const float cast2 = static_cast<float>(static_cast<double>(dloc1 - dep1[kp]) * t.rdtim);
+        for (int32_t is = 0; is < msc; ++is) {
+          const float kw = T.kwave[static_cast<size_t>(kp) * umsc + static_cast<size_t>(is)];
+          float kd1 = kw * dloc1;
+          if (kd1 > 30.f) kd1 = 30.f;
+          const float vlsinh = std::sinh(2.f * kd1);
+          const float coef = t.spcsig[is] / vlsinh;
+          const float cast1 = kw * coef;
+          const float cval = cast1 * cast2;
+          if (!std::isfinite(cval)) return bad("non-finite SPROSD CAS");
+          tab.cas[static_cast<size_t>(kp) * umsc + static_cast<size_t>(is)] = cval;
+        }
+      }
+    }
+  }
+
+  // ---- PROPSC=3 (S&L third-order nonstationary scheme: 13-pt stencil, SWAPAR(DEP1), upwind_depth=3 DAG) --
+  tab.has_sl = (t.propsc == 3);
+  if (tab.has_sl) {
+    const float* dep1 = t.col(t.jdp1);
+    bool dep1_diff = false;
+    for (int32_t kp = 0; kp < np; ++kp) {
+      uint32_t b1 = 0u, b2 = 0u;
+      std::memcpy(&b1, &dep1[kp], 4);
+      std::memcpy(&b2, &dep2[kp], 4);
+      if (b1 != b2) {
+        dep1_diff = true;
+        break;
+      }
+    }
+    if (dep1_diff) {
+      // SWAN 41.51 swancom1.ftn:3302-3335 SWOMPU: SWAPAR(COMPDA(:,JDP1)) for CAX1/CAY1
+      tab.cgo_dep1.assign(unp * umsc, 0.f);
+      std::vector<float> kw1_tmp(umsc), cg1_tmp(umsc);
+      for (int32_t kp = 0; kp < np; ++kp) {
+        if (dep1[kp] > t.depmin && dep1[kp] > 0.f) {
+          kscip1(msc, t.spcsig, dep1[kp], t.grav, kw1_tmp.data(), cg1_tmp.data());
+          for (int32_t is = 0; is < msc; ++is) {
+            if (!std::isfinite(cg1_tmp[static_cast<size_t>(is)])) return bad("non-finite SWAPAR(DEP1) CGO");
+            tab.cgo_dep1[static_cast<size_t>(kp) * umsc + static_cast<size_t>(is)] = cg1_tmp[static_cast<size_t>(is)];
+          }
+        }
+      }
+    }
+    T.n_raw = T.n_war = T.n_waw = 0;
+    T.proof_edges = T.proof_violations = 0;
+    T.proof_first.clear();
+    for (int s = 0; s < 4; ++s) {
+      const sched::SweepBounds& b = t.sweep[s];
+      const sched::Visitation vis = sched::serial_visitation(t.grid, b);
+      const size_t ntask_u = T.level_tasks[s].size();
+      const int32_t ntask = static_cast<int32_t>(ntask_u);
+      tab.sl_tasks[s].assign(ntask_u, M1PosSlTask{});
+      for (size_t ti = 0; ti < ntask_u; ++ti) {
+        const TTask& ltk = T.level_tasks[s][ti];
+        const TTaskGeom& lg = T.level_geom[s][ti];
+        const TTaskState& lst = T.level_state[s][ti];
+        if (lst.flags & (kTDry | kTNoUpwind | kTNoBins)) continue;
+        // SWAN 41.51 swancom1.ftn:3040-3142 SWOMPU 13-point stencil & exact PROPSL downgrade
+        int32_t ixc[14], iyc[14], kc[14];
+        for (int ic = 0; ic < 14; ++ic) ixc[ic] = iyc[ic] = kc[ic] = 1;
+        ixc[1] = ltk.ix;              iyc[1] = ltk.iy;              kc[1] = lg.k[0];
+        ixc[2] = ltk.ix + b.ksx;      iyc[2] = ltk.iy;
+        ixc[3] = ltk.ix;              iyc[3] = ltk.iy + b.ksy;
+        ixc[4] = ltk.ix;              iyc[4] = ltk.iy - b.ksy;
+        ixc[5] = ltk.ix - b.ksx;      iyc[5] = ltk.iy;
+        ixc[6] = ltk.ix + 2 * b.ksx;  iyc[6] = ltk.iy;
+        ixc[7] = ltk.ix;              iyc[7] = ltk.iy + 2 * b.ksy;
+        ixc[8] = ltk.ix + 3 * b.ksx;  iyc[8] = ltk.iy;
+        ixc[9] = ltk.ix;              iyc[9] = ltk.iy + 3 * b.ksy;
+        ixc[10] = ltk.ix + b.ksx;     iyc[10] = ltk.iy + b.ksy;
+        ixc[11] = ltk.ix + b.ksx;     iyc[11] = ltk.iy - b.ksy;
+        ixc[12] = ltk.ix - b.ksx;     iyc[12] = ltk.iy - b.ksy;
+        ixc[13] = ltk.ix - b.ksx;     iyc[13] = ltk.iy + b.ksy;
+        int32_t propsl = 3;
+        for (int ic = 2; ic <= 13; ++ic) {
+          bool inside = true;
+          if (ixc[ic] < 1 || ixc[ic] > t.mxc || iyc[ic] < 1 || iyc[ic] > t.myc) {
+            propsl = (ic <= 3) ? 0 : 1;
+            inside = false;
+          }
+          kc[ic] = inside ? t.grid.kg(ixc[ic], iyc[ic]) : 1;
+          if (dep2[kc[ic] - 1] <= t.depmin) propsl = 1;
+          if (t.nstatc > 0 && dep1[kc[ic] - 1] <= t.depmin) propsl = 1;
+        }
+        M1PosSlTask& sl = tab.sl_tasks[s][ti];
+        for (int j = 0; j < 6; ++j) sl.k[j] = kc[8 + j];
+        sl.active = (propsl == 3) ? 1 : 0;
+        if (sl.active) {
+          ++tab.sl_active_tasks;
+          // SWAN 41.51 swancom5.ftn:2862-2893 SANDL CFL check (MYU > 10 emits MSGERR(2) warning in PRINT)
+          const float dx1d = (lg.rdx[0] == 0.f) ? 0.f : (1.f / lg.rdx[0]);
+          const float dy1d = (lg.rdy[0] == 0.f) ? 0.f : (1.f / lg.rdy[0]);
+          const float dx2d = (lg.rdx[1] == 0.f) ? 0.f : (1.f / lg.rdx[1]);
+          const float dy2d = (lg.rdy[1] == 0.f) ? 0.f : (1.f / lg.rdy[1]);
+          const float dxmyu = std::sqrt(dy1d * dy1d + dx1d * dx1d);
+          const float dymyu = std::sqrt(dy2d * dy2d + dx2d * dx2d);
+          const float mn = dxmyu < dymyu ? dxmyu : dymyu;
+          const float cgo11 = T.cgo[static_cast<size_t>(lg.k[0] - 1) * umsc];
+          const float myu = static_cast<float>(std::fabs(t.dt * static_cast<double>(cgo11) / static_cast<double>(mn)));
+          if (myu > tab.sl_max_myu) tab.sl_max_myu = myu;
+          if (!std::isfinite(myu) || myu > 10.0f)
+            return bad("PROPSC=3 (S&L) CFL MYU > 10.0 (SWAN emits MSGERR(2) warning; use PROP BSBT)");
+        } else {
+          ++tab.sl_downgraded_tasks;
+        }
+      }
+      // Rebuild conflict DAG for upwind_depth = 3 (S&L reads AC2 at IND2, IND3, IND6, IND7, IND8, IND9)
+      sched::StencilModel sm;
+      sm.upwind_depth = 3;
+      const std::vector<sched::Conflict> conf3 = sched::derive_conflicts(sched::structural_accesses(t.grid, b, vis, sm));
+      for (const sched::Conflict& cf : conf3) {
+        if (cf.kind == sched::kRAW) ++T.n_raw;
+        else if (cf.kind == sched::kWAR) ++T.n_war;
+        else ++T.n_waw;
+      }
+      const sched::CheckResult chk3 = sched::check_schedule(T.sched[s], ntask, conf3);
+      T.proof_edges += chk3.edges_checked;
+      T.proof_violations += chk3.violations;
+      if (!chk3.ok && T.proof_first.empty()) T.proof_first = "sweep " + std::to_string(s + 1) + ": " + chk3.first_violation;
+      if (!chk3.ok && !opt.tb.allow_unproven) return bad("PROPSC=3 schedule proof failed: " + chk3.first_violation);
+      sched::Dag d3;
+      if (!sched::dag_from_conflicts(ntask, conf3, &d3, err)) return false;
+      const sched::DagCheck dc3 = sched::check_dag(d3, ntask, conf3);
+      if (!dc3.ok && !opt.tb.allow_unproven) return bad("PROPSC=3 DAG proof failed: " + dc3.first_violation);
+      SweepSchedule& es = T.exec_sched[s];
+      es.ntasks = ntask;
+      es.level_ptr = T.sched[s].level_ptr;
+      es.max_width = T.sched[s].max_width();
+      es.dag_proven = dc3.ok;
+      es.dag_violation = dc3.first_violation;
+      es.succ2.clear();  // depth-3 S&L must use CSR conflict DAG, never 2-successor BSBT shortcut
+      std::vector<int32_t> pos(ntask_u, 0);
+      for (size_t i = 0; i < ntask_u; ++i) pos[static_cast<size_t>(T.sched[s].order[i])] = static_cast<int32_t>(i);
+      es.rank_order = pos;
+      es.succ_ptr.assign(ntask_u + 1, 0);
+      es.succ.resize(d3.succ.size());
+      es.indeg.assign(ntask_u, 0);
+      for (size_t i = 0; i < ntask_u; ++i) {
+        const size_t orig = static_cast<size_t>(T.sched[s].order[i]);
+        const int64_t next_off = static_cast<int64_t>(es.succ_ptr[i]) + (static_cast<int64_t>(d3.succ_ptr[orig + 1]) - d3.succ_ptr[orig]);
+        if (next_off > static_cast<int64_t>(INT32_MAX)) return bad("PROPSC=3 CSR successor offset exceeds 32-bit limit");
+        es.succ_ptr[i + 1] = static_cast<int32_t>(next_off);
+        es.indeg[i] = d3.indeg[orig];
+      }
+      for (size_t i = 0; i < ntask_u; ++i) {
+        const size_t orig = static_cast<size_t>(T.sched[s].order[i]);
+        const int32_t sb = es.succ_ptr[i];
+        int32_t out_i = sb;
+        for (int32_t e = d3.succ_ptr[orig]; e < d3.succ_ptr[orig + 1]; ++e)
+          es.succ[static_cast<size_t>(out_i++)] = pos[static_cast<size_t>(d3.succ[static_cast<size_t>(e)])];
+        std::sort(es.succ.begin() + sb, es.succ.begin() + out_i);
+      }
+      es.roots.clear();
+      for (size_t i = 0; i < ntask_u; ++i)
+        if (es.indeg[i] == 0) es.roots.push_back(static_cast<int32_t>(i));
     }
   }
 
@@ -611,7 +1007,14 @@ bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1Po
   // ---- Forcing epoch (WINDP1 / WNDPAR / frozen Westhuysen P) ----------------------------------------------
   const float* wx_col = (t.iwind != 0 && in.varwi != 0) ? t.col(in.jwx2) : nullptr;
   const float* wy_col = (t.iwind != 0 && in.varwi != 0) ? t.col(in.jwy2) : nullptr;
-  if (!build_m1pos_forcing(in, T, wx_col, wy_col, in.u10, in.wdic, in.varwi != 0, &tab.forcing, err)) return false;
+  if (opt.skip_forcing && t.iwind != 0) {
+    // Caller uploads its own per-case forcing for EVERY solved case (Stage-21 rebind path): only the shape flag the
+    // executors key on is set; wpt/dirdis/P tables stay empty (an executor create() would refuse them).
+    tab.forcing = M1PosForcing{};
+    tab.forcing.frozen_p_ok = t.iwcap == 7 && math::frozen::can_freeze_westhuysen_p(t.iwind, in.idrag);
+  } else if (!build_m1pos_forcing(in, T, wx_col, wy_col, in.u10, in.wdic, in.varwi != 0, &tab.forcing, err)) {
+    return false;
+  }
 
   // ---- Nonlinear tables: FAC4WW (IQUAD = 2) + FAC3WW (ITRIAD = 1 or 5; NO stored QTRI2 for DCTA!) --------
   M1PosParams& mp = tab.base;
@@ -881,6 +1284,13 @@ bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1Po
   mp.fulcir = t.fulcir;
   mp.icur = t.icur;
   mp.varfr = (t.ibot == 2 || t.ibot == 3) && in.varfr != 0 ? 1 : 0;
+  mp.itermx = t.itermx;
+  mp.propsc = t.propsc;
+  mp.dyndep_itfre = tab.has_dyndep_itfre ? 1 : 0;
+  mp.sip_maxit = tab.has_dyndep_itfre ? static_cast<int32_t>(std::lround(t.pnums[13])) : 20;
+  mp.pn7 = t.pnums[6];
+  mp.sip_reps = tab.has_dyndep_itfre ? t.pnums[11] : 1.e-4f;
+  mp.wavage = (t.propsc == 3 && in.have_wavage) ? in.wavage : 0.f;
   mp.pbot4 = (t.ibot == 3) ? in.pbot[3] : 0.f;
   mp.frc_const = (t.ibot == 2) ? in.pbot[1] : ((t.ibot == 3) ? in.pbot[4] : 0.f);
   mp.grav = t.grav;
@@ -917,10 +1327,11 @@ bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1Po
   tab.precor_saved.pn20 = t.pnums[19];
   tab.precor_saved.pn30 = t.pnums[29];
 
-  // Select minimal compile-time kernel mode
+  // Select minimal compile-time kernel mode (kM1ModeWcapProd stays strictly zero-FP64 in prod -> stationary NSTATC=0 only)
   if (t.ladds == 0) {
     tab.mode = kM1ModeFast;
-  } else if (t.ibot == 0 && t.isurf == 0 && t.iquad == 0 && t.itriad == 0 && mp.limiter == 0) {
+  } else if (t.ibot == 0 && t.isurf == 0 && t.iquad == 0 && t.itriad == 0 && mp.limiter == 0 && t.nstatc == 0 && !tab.has_sl &&
+             !tab.has_dyndep_itfre) {
     tab.mode = kM1ModeWcapProd;
   } else {
     tab.mode = kM1ModeAdddis;
@@ -928,11 +1339,574 @@ bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1Po
 
   // Workspace layout
   const bool need_groww = (t.iwind != 0);
-  const bool need_aold = (mp.limiter != 0);
-  mp.ws = m1pos_ws_layout(mdc, msc, need_groww, need_aold, opt.q3_canary, t.itriad, mp.triad, t.iquad == 2, mp.snl2, t.ladds != 0);
+  const bool need_aold = (mp.limiter != 0 || tab.has_dyndep_itfre);  // SWSIP restores AC2OLD on ICONV==0
+  mp.ws = m1pos_ws_layout(mdc, msc, need_groww, need_aold, opt.q3_canary, t.itriad, mp.triad, t.iquad == 2, mp.snl2, t.ladds != 0,
+                          tab.has_dyndep_itfre);
   tab.ws_reals = mp.ws.total;
 
   *out = std::move(tab);
+  return true;
+}
+
+// =====================================================================================================================
+// D-S21-SPEED (lane stage21-fast-rebind): Stage-21 base-topology fast rebind (m1pos_case.h). Every per-hour value is
+// produced by the same expression, in the same order, as build_tables / build_m1pos_tables; only depth-independent
+// values are taken from the base build.
+namespace {
+
+std::atomic<uint64_t> g_rebind_token{0};
+
+// SWAN 41.51 swancom5.ftn:170-192 SWGEOM (KREPTX = 0, 2D, KSPHER = 0) exactly as build_tables evaluates it.
+void swgeom_task(const TInput& in, int32_t ix, int32_t iy, int32_t ksx, int32_t ksy, real rdx[2], real rdy[2]) {
+  auto X = [&](int32_t i, int32_t j) { return in.xcgrid[static_cast<int64_t>(j - 1) * in.mxc + (i - 1)]; };
+  auto Y = [&](int32_t i, int32_t j) { return in.ycgrid[static_cast<int64_t>(j - 1) * in.mxc + (i - 1)]; };
+  const float dx1 = X(ix, iy) - X(ix + ksx, iy);
+  const float dy1 = Y(ix, iy) - Y(ix + ksx, iy);
+  const float dx2 = X(ix, iy) - X(ix, iy + ksy);
+  const float dy2 = Y(ix, iy) - Y(ix, iy + ksy);
+  const float det = dy2 * dx1 - dy1 * dx2;
+  rdx[0] = dy2 / det;
+  rdy[0] = -dx2 / det;
+  rdx[1] = -dy1 / det;
+  rdy[1] = dx1 / det;
+}
+
+// Interval of CGO(1) on which every product of the SWPSEL chain CAX = CGO*ECOS, CAY = CGO*ESIN, CAX*RDX(i),
+// CAY*RDY(i) is either an exact signed zero (a zero factor) or a NORMAL float of the factors' sign, for axis-aligned
+// metrics ((RDX1 == 0 || RDY1 == 0) && (RDX2 == 0 || RDY2 == 0): CAXMID / CAYMID are one such product plus a signed
+// zero). Then CAXMID >= 0, CAYMID >= 0 and == 0 depend on the factor signs only, i.e. not on CGO(1). Bounds are
+// computed in double from exact float products (2^-100 / 2^100 keep >= 2^24 margin to the normal range).
+bool sector_invariance(const real rdx[2], const real rdy[2], const float* ecos, const float* esin, int32_t mdc, double* lo, double* hi) {
+  if (!((rdx[0] == 0.f || rdy[0] == 0.f) && (rdx[1] == 0.f || rdy[1] == 0.f))) return false;
+  for (int i = 0; i < 2; ++i)
+    if (!std::isfinite(rdx[i]) || !std::isfinite(rdy[i])) return false;
+  const double kLo = std::ldexp(1.0, -100), kHi = std::ldexp(1.0, 100);
+  double l = std::ldexp(1.0, -120), h = kHi;
+  auto need = [&](double m) {
+    if (m == 0.0) return;
+    l = std::max(l, kLo / m);
+    h = std::min(h, kHi / m);
+  };
+  for (int32_t id = 0; id < mdc; ++id) {
+    const double e = std::fabs(static_cast<double>(ecos[id])), f = std::fabs(static_cast<double>(esin[id]));
+    if (!std::isfinite(e) || !std::isfinite(f)) return false;
+    need(e);
+    need(f);
+    for (int i = 0; i < 2; ++i) {
+      need(e * std::fabs(static_cast<double>(rdx[i])));
+      need(f * std::fabs(static_cast<double>(rdy[i])));
+    }
+  }
+  if (!(l < h)) return false;
+  *lo = l;
+  *hi = h;
+  return true;
+}
+
+}  // namespace
+
+bool m1pos_rebind_template_build(const M1PosInput& in, M1PosTables* base_tab, M1PosRebindTemplate* tpl, std::string* why) {
+  auto no = [&](const std::string& m) {
+    if (why) *why = "fast rebind template: " + m;
+    return false;
+  };
+  const TInput& t = in.t;
+  const M1PosTables& B = *base_tab;
+  const TTables& T = B.t;
+  if (t.oned != 0 || t.kreptx != 0) return no("ONED / KREPTX deck");
+  if (B.has_sl || B.has_dyndep_itfre || B.base.itriad == 1) return no("PROPSC 3 / DYNDEP+ITFRE / ITRIAD 1 tables are depth-coupled");
+  if (B.base.mutant != kM1MutNone || T.params.mutant != 0 || !T.mutant_note.empty()) return no("mutant base build");
+  if (T.proof_violations != 0 || T.swpsel_errors != 0) return no("base schedule not proven");
+  const TInput tv = m1pos_transport_view(t);
+  if (tv.propsc != 1 && tv.propsc != 2) return no("PROPSC outside {1, 2}");
+  if (T.npoint != t.mcgrd || T.msc != t.msc || T.mdc != t.mdc || t.mxc <= 0 || t.myc <= 0) return no("dimension mismatch");
+  for (int s = 0; s < 4; ++s)
+    if (!T.exec_sched[s].dag_proven || T.sched[s].order.size() != T.tasks[s].size() || T.level_geom[s].size() != T.tasks[s].size())
+      return no("base sweep " + std::to_string(s + 1) + " schedule not proven");
+  const int32_t mdc = t.mdc, msc = t.msc;
+  const size_t umsc = static_cast<size_t>(msc);
+  M1PosRebindTemplate& P = *tpl;
+  P = M1PosRebindTemplate{};
+  P.tview = tv;
+  P.mxc = t.mxc;
+  P.myc = t.myc;
+  P.mcgrd = t.mcgrd;
+  P.mdc = mdc;
+  P.msc = msc;
+  P.propsc = tv.propsc;
+  P.xcgrid = t.xcgrid;
+  P.ycgrid = t.ycgrid;
+  P.spcsig = t.spcsig;
+  P.spcdir = t.spcdir;
+  depth_const_init(tv, &P.dc);
+  const size_t ngrid = static_cast<size_t>(t.mxc) * static_cast<size_t>(t.myc);
+  P.kgrpnt_base.assign(t.kgrpnt, t.kgrpnt + ngrid);
+  P.coslat_base = B.coslat;
+  P.tanlat_base = B.tanlat;
+  P.base_param_ep = T.epoch_key[0].param_epoch;
+  const bool sph = t.kspher > 0;
+  const float lendeg = sph ? phys::sph_lendeg(in.rearth, t.pi) : 0.f;
+  if (sph && B.coslat.size() != static_cast<size_t>(t.mcgrd)) return no("spherical tables missing");
+  std::vector<uint8_t> anybin(static_cast<size_t>(mdc));
+  for (int s = 0; s < 4; ++s) {
+    const sched::SweepBounds& b = tv.sweep[s];
+    const std::vector<TTask>& tk = T.tasks[s];
+    const size_t n = tk.size();
+    std::vector<M1PosRebindTask>& R = P.task[s];
+    R.assign(n, M1PosRebindTask{});
+    for (size_t j = 0; j < n; ++j) R[static_cast<size_t>(T.sched[s].order[j])].pos = static_cast<int32_t>(j);
+    for (size_t i = 0; i < n; ++i) {
+      const TTask& k = tk[i];
+      M1PosRebindTask& r = R[i];
+      for (int c = 0; c < 7; ++c) r.kc[c] = k.k[c];
+      r.rank = k.rank;
+      r.ix = k.ix;
+      r.iy = k.iy;
+      // stencil points 2..7 of build_tables (swancom1.ftn:3040-3147 SWOMPU)
+      const int32_t ixc[8] = {0, k.ix, k.ix + b.ksx, k.ix, k.ix, k.ix - b.ksx, k.ix + 2 * b.ksx, k.ix};
+      const int32_t iyc[8] = {0, k.iy, k.iy, k.iy + b.ksy, k.iy - b.ksy, k.iy, k.iy, k.iy + 2 * b.ksy};
+      for (int ic = 2; ic <= 7; ++ic)
+        if (ixc[ic] < 1 || ixc[ic] > t.mxc || iyc[ic] < 1 || iyc[ic] > t.myc) r.outside |= static_cast<uint8_t>(1u << ic);
+      const real z2[2] = {0, 0};
+      for (int c = 0; c < 2; ++c) {
+        r.rdx0_f[c] = z2[c];
+        r.rdy0_f[c] = z2[c];
+      }
+      if (sph) phys::sph_scale_metrics(B.coslat[static_cast<size_t>(k.k[0] - 1)], lendeg, r.rdx0_f, r.rdy0_f);
+      r.has_geom = (k.k[1] > 1 && k.k[2] > 1) ? 1 : 0;
+      if (r.has_geom) {
+        swgeom_task(tv, k.ix, k.iy, b.ksx, b.ksy, r.rdx, r.rdy);
+        r.geom_finite = (std::isfinite(r.rdx[0]) && std::isfinite(r.rdx[1]) && std::isfinite(r.rdy[0]) && std::isfinite(r.rdy[1])) ? 1 : 0;
+        for (int c = 0; c < 2; ++c) {
+          r.rdx_f[c] = r.rdx[c];
+          r.rdy_f[c] = r.rdy[c];
+        }
+        if (sph) phys::sph_scale_metrics(B.coslat[static_cast<size_t>(k.k[0] - 1)], lendeg, r.rdx_f, r.rdy_f);
+        ++P.ntasks_geom;
+        double lo = 0.0, hi = -1.0, lo2 = 0.0, hi2 = -1.0;
+        bool inv = r.geom_finite && sector_invariance(r.rdx, r.rdy, T.ecos.data(), T.esin.data(), mdc, &lo, &hi);
+        if (inv && sph) {
+          inv = sector_invariance(r.rdx_f, r.rdy_f, T.ecos.data(), T.esin.data(), mdc, &lo2, &hi2);
+          lo = std::max(lo, lo2);
+          hi = std::min(hi, hi2);
+          inv = inv && lo < hi;
+        }
+        const float cref = 1.f;
+        if (inv && lo <= static_cast<double>(cref) && static_cast<double>(cref) <= hi) {
+          int64_t e = 0, z = 0;
+          r.idtot = swpsel_sector_exact(tv, T.ecos.data(), T.esin.data(), cref, r.rdx, r.rdy, anybin, &r.idcmin, &r.idcmax, &e, &z);
+          r.sec_errors = static_cast<int32_t>(e);
+          r.sec_zeros = static_cast<int32_t>(z);
+          if (r.idtot > 0)
+            for (int32_t id = 0; id < mdc; ++id) {
+              if (!anybin[static_cast<size_t>(id)]) continue;
+              if (id < 64) r.mask_lo |= (UINT64_C(1) << id);
+              else if (id < 128) r.mask_hi |= (UINT64_C(1) << (id - 64));
+            }
+          bool sph_ok = true;
+          if (sph)
+            for (int32_t id = 0; id < mdc && sph_ok; ++id)
+              sph_ok = phys::t_anybin(cref, T.ecos[static_cast<size_t>(id)], T.esin[static_cast<size_t>(id)], r.rdx, r.rdy) ==
+                       phys::t_anybin(cref, T.ecos[static_cast<size_t>(id)], T.esin[static_cast<size_t>(id)], r.rdx_f, r.rdy_f);
+          if (sph_ok) {
+            r.sec_cached = 1;
+            r.cg_lo = lo;
+            r.cg_hi = hi;
+            ++P.ntasks_cached;
+          }
+        }
+      }
+      // self-check against the base build (same expressions): the base's active tasks carry exactly these metrics
+      const bool active = !(k.flags & (kTDry | kTNoUpwind));
+      const real* ex = active ? r.rdx_f : r.rdx0_f;
+      const real* ey = active ? r.rdy_f : r.rdy0_f;
+      if (std::memcmp(ex, k.rdx, sizeof(k.rdx)) != 0 || std::memcmp(ey, k.rdy, sizeof(k.rdy)) != 0)
+        return no("sweep " + std::to_string(s + 1) + " task " + std::to_string(i) + " metrics differ from the base build");
+      if (active && !(k.flags & kTNoBins) && r.sec_cached) {
+        const float cgo11 = T.cgo[static_cast<size_t>(k.k[0] - 1) * umsc];
+        if (static_cast<double>(cgo11) >= r.cg_lo && static_cast<double>(cgo11) <= r.cg_hi &&
+            (r.idcmin != k.idcmin || r.idcmax != k.idcmax))
+          return no("sweep " + std::to_string(s + 1) + " task " + std::to_string(i) + " cached sector differs from the base build");
+      }
+    }
+  }
+  P.base = B;
+  // per-hour arrays are rewritten by every m1pos_fast_rebind: keep only the depth-independent structure
+  for (std::vector<real>* v : {&P.base.t.kwave, &P.base.t.cgo, &P.base.t.sinh2, &P.base.t.cloc, &P.base.t.cgo_div_cloc, &P.base.dep2})
+    std::vector<real>().swap(*v);
+  std::vector<uint8_t>().swap(P.base.t.conv_mask);
+  std::vector<SbotEntry>().swap(P.base.sbot);
+  for (int s = 0; s < 4; ++s) {
+    std::vector<TTask>().swap(P.base.t.tasks[s]);
+    std::vector<TTask>().swap(P.base.t.level_tasks[s]);
+    std::vector<TTaskGeom>().swap(P.base.t.level_geom[s]);
+    std::vector<TTaskState>().swap(P.base.t.level_state[s]);
+  }
+  P.base.forcing = M1PosForcing{};
+  P.token = ++g_rebind_token;
+  P.base.sched_token = P.token;
+  base_tab->sched_token = P.token;
+  return true;
+}
+
+bool m1pos_fast_rebind(const M1PosRebindTemplate& P, const M1PosInput& in, const M1PosBuildOptions& opt, M1PosTables* out,
+                       M1PosRebindScratch* scr, std::string* why) {
+  auto no = [&](const std::string& m) {
+    out->sched_token = 0;
+    out->rebind_stamp = 0;
+    if (why) *why = m;
+    if (scr) {
+      ++scr->fallback;
+      scr->prev_valid = false;
+    }
+    return false;
+  };
+  if (P.token == 0) return no("no template");
+  const TInput& t = in.t;
+  if (opt.mutant != kM1MutNone || opt.q3_canary || opt.tb.mutant_sprosd_dep2 || opt.tb.mutant_early_task || opt.tb.mutant_drop_edge ||
+      opt.tb.allow_unproven)
+    return no("mutant / canary build options");
+  if (t.mxc != P.mxc || t.myc != P.myc || t.mcgrd != P.mcgrd || t.mdc != P.mdc || t.msc != P.msc || t.xcgrid != P.xcgrid ||
+      t.ycgrid != P.ycgrid || t.spcsig != P.spcsig || t.spcdir != P.spcdir || t.grid.kgrpnt != t.kgrpnt || t.compda == nullptr)
+    return no("hour input does not borrow the template's base arrays");
+  const int32_t np = t.mcgrd, mdc = t.mdc, msc = t.msc;
+  const size_t unp = static_cast<size_t>(np), umsc = static_cast<size_t>(msc), ntab = unp * umsc;
+  const size_t ngrid = static_cast<size_t>(t.mxc) * static_cast<size_t>(t.myc);
+  const bool same_kg = (t.kgrpnt == P.kgrpnt_base.data()) ||
+                       std::memcmp(t.kgrpnt, P.kgrpnt_base.data(), ngrid * sizeof(int32_t)) == 0;
+  // KGRPNT_h subset proof + active-slot table: every cell keeps its base slot or is 1 (stage21_bind_wet_mask)
+  const uint8_t* on = nullptr;
+  if (!same_kg) {
+    scr->slot_on.assign(unp, uint8_t(0));
+    for (size_t g = 0; g < ngrid; ++g) {
+      const int32_t kh = t.kgrpnt[g], kb = P.kgrpnt_base[g];
+      if (kh != kb && kh != 1) return no("KGRPNT_h is not a subset of KGRPNT_base");
+      if (kh > 1 && kh <= np) scr->slot_on[static_cast<size_t>(kh - 1)] = 1;
+    }
+    on = scr->slot_on.data();
+  }
+  auto ph_t = std::chrono::steady_clock::now();
+  auto ph = [&](int i) {
+    const auto n = std::chrono::steady_clock::now();
+    scr->phase_ms[i] += std::chrono::duration<double, std::milli>(n - ph_t).count();
+    ph_t = n;
+  };
+  const uint64_t in_stamp = out->rebind_stamp;
+  out->rebind_stamp = 0;  // the per-hour fields are rewritten from here on: no delta reference until success
+  if (out->sched_token != P.token) {
+    *out = P.base;  // structure (schedules, constants) of the template; per-hour arrays are refilled below
+    out->sched_token = 0;
+  }
+  M1PosTables& tab = *out;
+  TTables& T = tab.t;
+  const TInput& tv = P.tview;
+  const float depmin = t.depmin;
+  const float* dep1 = t.col(t.jdp1);
+  const float* dep2 = t.col(t.jdp2);
+  if (depmin != P.dc.depmin || t.grav != P.dc.grav) return no("DEPMIN / GRAV differ from the template");
+
+  ph(0);
+  // ---- SWAPAR / SINTGRL / SPROSD depth tables (build_tables) + SBOT depth factor (build_m1pos_tables) --------------
+  for (int a = 0; a < 4; ++a) T.kscip_arms[a] = 0;
+  T.kwave.resize(ntab);
+  T.cgo.resize(ntab);
+  T.sinh2.resize(ntab);
+  T.cloc.resize(ntab);
+  T.cgo_div_cloc.resize(ntab);
+  tab.dep2.assign(dep2, dep2 + np);
+  const int32_t ibot = t.ibot;
+  const bool sbot12 = (ibot == 1 || ibot == 2 || ibot == 3);
+  if ((ibot == 2 || ibot == 3) && in.pbot.size() < 5) return no("PBOT with fewer than 5 elements for IBOT 2/3");
+  const float cfbot = (ibot == 1) ? in.pbot[2] / (t.grav * t.grav) : 0.f;
+  if (sbot12) tab.sbot.resize(ntab);
+  else tab.sbot.clear();
+  tab.sbot_on = 0;
+  scr->sinh_kd.resize(umsc);
+  float* const sk = scr->sinh_kd.data();
+  for (int32_t k = 0; k < np; ++k) {
+    const size_t o = static_cast<size_t>(k) * umsc;
+    const float d = dep2[k];
+    depth_row_exact(P.dc, d, &T.kwave[o], &T.cgo[o], &T.sinh2[o], &T.cloc[o], &T.cgo_div_cloc[o], sk, T.kscip_arms);
+    if (!sbot12) continue;
+    SbotEntry* sb = &tab.sbot[o];
+    if (!(d > depmin) || !(d > 0.f)) {
+      for (int32_t is = 0; is < msc; ++is) sb[is] = SbotEntry{0.f, 0};
+      continue;
+    }
+    for (int32_t is = 0; is < msc; ++is) {
+      // swancom2.ftn:517-523: KD = KWAVE*DEP2 (the product depth_row_exact clamps); KD < 10 => MIN(30, KD) == KD and
+      // sk[is] == SINH(KD) of the same libm call
+      const float kd = T.kwave[o + static_cast<size_t>(is)] * d;
+      if (kd < 10.f) {
+        const float q = t.spcsig[is] / sk[is];
+        SbotEntry& e = sb[is];
+        e.facb = (ibot == 1) ? cfbot * (q * q) : q * q;
+        e.on = 1;
+        if (!std::isfinite(e.facb)) return no("non-finite SBOT factor");
+        ++tab.sbot_on;
+      } else {
+        sb[is] = SbotEntry{0.f, 0};
+      }
+    }
+  }
+  if ((ibot == 2 || ibot == 3) && in.varfr != 0) {
+    if (!in.have_jfrc2 || in.jfrc2 < 2 || in.jfrc2 > t.mcmvar) return no("VARFR without a valid JFRC2");
+    const float* fr = t.col(in.jfrc2);
+    tab.frcoef.assign(fr, fr + np);
+  }
+  ph(1);
+  // conv mask: bit 1 = wet (DEP2 > DEPMIN), bit 0 = referenced by KGRPNT (build_tables, same loops)
+  T.conv_mask.assign(unp, uint8_t(0));
+  for (int32_t k = 0; k < np; ++k)
+    if (dep2[k] > depmin) T.conv_mask[static_cast<size_t>(k)] |= uint8_t(2);
+  for (size_t g = 0; g < ngrid; ++g) {
+    const int32_t k1 = t.kgrpnt[g];
+    if (k1 >= 1 && k1 <= np) T.conv_mask[static_cast<size_t>(k1 - 1)] |= uint8_t(1);
+  }
+  // ---- epoch keys (ADR-0006 §3) ----------------------------------------------------------------------------------
+  const uint64_t depth_ep = tables_depth_epoch(t, false);  // DEPMIN, DEP1, DEP2 of the hour (= the transport view's)
+  const uint64_t param_ep = same_kg ? P.base_param_ep : [&]() {
+    TInput pv = tv;
+    pv.kgrpnt = t.kgrpnt;
+    pv.compda = t.compda;
+    return tables_param_epoch(pv);
+  }();
+  ph(2);
+  // ---- tasks (build_tables task loop; SWGEOM from the template, SWPSEL reused only when CGO(1)-invariant) ---------
+  // A task record is a function of the template (static) and, per hour, of: the state of its seven stencil slots
+  // (DEP2 <= DEPMIN, DEP1 <= DEPMIN, slot masked) and, for an active task, of whether its CGO(1) lies in the cached
+  // sector's invariance interval (else of CGO(1) itself: exact SWPSEL). Delta pass: when *out holds this scratch's
+  // previous successful result (same object, same stamp), a task whose seven slot states are unchanged and whose
+  // sector is cached-and-in-interval (now and at its last evaluation) keeps its records; every other task is rebuilt.
+  T.swpsel_errors = 0;
+  T.swpsel_zero = 0;
+  T.sectors = 0;
+  T.sector_single = 0;
+  T.max_sector_dirs = 0;
+  const bool sph = t.kspher > 0;
+  int64_t live_tasks = 0;
+  scr->anybin.resize(static_cast<size_t>(mdc));
+  const float* ecos = T.ecos.data();
+  const float* esin = T.esin.data();
+  const int32_t propsc = P.propsc;
+  const int32_t icmax = (propsc != 1) ? 7 : 5;
+  scr->cur_state.resize(unp);
+  for (size_t k = 0; k < unp; ++k)
+    scr->cur_state[k] = static_cast<uint8_t>((dep2[k] <= depmin ? 1u : 0u) | (dep1[k] <= depmin ? 2u : 0u) |
+                                             ((on && k > 0 && !on[k]) ? 4u : 0u));
+  bool delta = scr->prev_valid && scr->prev_out == out && in_stamp != 0 && scr->prev_stamp == in_stamp &&
+               scr->prev_token == P.token && scr->prev_state.size() == unp;
+  for (int s = 0; s < 4 && delta; ++s) delta = scr->task_exact[s].size() == P.task[s].size() && T.tasks[s].size() == P.task[s].size();
+  scr->prev_valid = false;
+  // chg[k] = slot k changed state since the previous hour (all 1 without a valid previous result)
+  scr->prev_state.resize(unp);
+  uint8_t* const chg = scr->prev_state.data();
+  for (size_t k = 0; k < unp; ++k) chg[k] = delta ? static_cast<uint8_t>(chg[k] != scr->cur_state[k]) : uint8_t(1);
+  int64_t rebuilt = 0;
+  for (int s = 0; s < 4; ++s) {
+    T.epoch_key[s] = TTaskEpochKey{depth_ep, UINT64_C(0), param_ep, s};
+    T.max_sector_dirs_sweep[s] = 0;
+    const std::vector<M1PosRebindTask>& R = P.task[s];
+    const size_t n = R.size();
+    T.tasks[s].resize(n);
+    T.level_tasks[s].resize(n);
+    T.level_geom[s].resize(n);
+    T.level_state[s].resize(n);
+    scr->task_exact[s].resize(n);
+    uint8_t* const texact = scr->task_exact[s].data();
+    // sector counters of an active record (build_tables: sectors, max_sector_dirs(_sweep), sector_single)
+    auto count = [&](int32_t idtot) {
+      if (idtot > 0) {
+        ++T.sectors;
+        if (idtot > T.max_sector_dirs_sweep[s]) T.max_sector_dirs_sweep[s] = idtot;
+        if (idtot > T.max_sector_dirs) T.max_sector_dirs = idtot;
+      }
+      if (idtot == 1) ++T.sector_single;
+    };
+    for (size_t i = 0; i < n; ++i) {
+      const M1PosRebindTask& r = R[i];
+      if (delta && !texact[i]) {
+        uint8_t c = 0;
+        for (int cc = 0; cc < 7; ++cc) c |= chg[static_cast<size_t>(r.kc[cc] - 1)];
+        if (!c) {
+          const TTask& old = T.tasks[s][i];
+          if (old.flags & (kTDry | kTNoUpwind)) {  // inactive record: no sector, no CGO dependence
+            live_tasks += (r.kc[0] <= 1 || (scr->cur_state[static_cast<size_t>(r.kc[0] - 1)] & 4u)) ? 0 : 1;
+            continue;
+          }
+          const float cgo11 = T.cgo[static_cast<size_t>(old.k[0] - 1) * umsc];
+          if (r.sec_cached && static_cast<double>(cgo11) >= r.cg_lo && static_cast<double>(cgo11) <= r.cg_hi) {
+            ++live_tasks;
+            T.swpsel_errors += r.sec_errors;
+            T.swpsel_zero += r.sec_zeros;
+            count((old.flags & kTNoBins) ? 0 : r.idtot);
+            continue;
+          }
+        }
+      }
+      ++rebuilt;
+      TTask tk{};
+      tk.ix = r.ix;
+      tk.iy = r.iy;
+      tk.idcmin = 9;
+      tk.idcmax = -9;
+      uint64_t mask_lo = 0, mask_hi = 0;
+      texact[i] = 0;
+      int32_t kc[8];
+      kc[0] = 1;
+      for (int c = 0; c < 7; ++c) {
+        const int32_t kb = r.kc[c];
+        kc[c + 1] = (on && kb > 1 && !on[static_cast<size_t>(kb - 1)]) ? 1 : kb;
+      }
+      const bool orphan = (kc[1] <= 1);  // own cell masked: the hour's visitation has no such task
+      if (orphan) {
+        // no-op task (kTNoUpwind early return): reads and writes nothing, exactly like an unvisited cell
+        for (int c = 0; c < 7; ++c) tk.k[c] = r.kc[c];
+        tk.rank = r.rank;
+        tk.flags = kTNoUpwind;
+        for (int c = 0; c < 2; ++c) {
+          tk.rdx[c] = r.rdx0_f[c];
+          tk.rdy[c] = r.rdy0_f[c];
+        }
+      } else {
+        ++live_tasks;
+        tk.rank = r.rank;  // serial visit rank of the grid loop (sched::serial_visitation counts every cell): mask-independent
+        int32_t propsl = propsc;
+        for (int ic = 2; ic <= 7; ++ic) {
+          if (r.outside & (1u << ic)) {
+            if (ic <= icmax) {
+              if (ic <= 3) propsl = 0;
+              else if (propsc > 1) propsl = 1;
+            }
+          }
+          if (ic <= icmax && propsc > 1) {
+            if (dep2[kc[ic] - 1] <= depmin) propsl = 1;
+          }
+        }
+        for (int ic = 1; ic <= 7; ++ic) tk.k[ic - 1] = kc[ic];
+        bool active = false;
+        if (dep2[kc[1] - 1] <= depmin) {
+          tk.flags = kTDry;  // swancom1.ftn:3289
+        } else if (kc[2] <= 1 || kc[3] <= 1) {
+          tk.flags = kTNoUpwind;  // swancom1.ftn:3299-3300
+        } else {
+          active = true;
+          if (!r.has_geom || !r.geom_finite) return no("task metrics unavailable or non-finite");
+          const float cgo11 = T.cgo[static_cast<size_t>(kc[1] - 1) * umsc];
+          int32_t idtot;
+          if (r.sec_cached && static_cast<double>(cgo11) >= r.cg_lo && static_cast<double>(cgo11) <= r.cg_hi) {
+            idtot = r.idtot;
+            tk.idcmin = r.idcmin;
+            tk.idcmax = r.idcmax;
+            T.swpsel_errors += r.sec_errors;
+            T.swpsel_zero += r.sec_zeros;
+            if (idtot > 0) {
+              mask_lo = r.mask_lo;
+              mask_hi = r.mask_hi;
+            }
+          } else {
+            ++scr->exact_swpsel;
+            texact[i] = 1;
+            idtot = swpsel_sector_exact(tv, ecos, esin, cgo11, r.rdx, r.rdy, scr->anybin, &tk.idcmin, &tk.idcmax, &T.swpsel_errors,
+                                        &T.swpsel_zero);
+            if (idtot > 0)
+              for (int32_t id = 0; id < mdc; ++id) {
+                if (!scr->anybin[static_cast<size_t>(id)]) continue;
+                if (id < 64) mask_lo |= (UINT64_C(1) << id);
+                else if (id < 128) mask_hi |= (UINT64_C(1) << (id - 64));
+              }
+            if (sph)  // build_m1pos_tables spherical sector invariance check (swancom5.ftn:197-206 scaling)
+              for (int32_t id = 0; id < mdc; ++id)
+                if (phys::t_anybin(cgo11, ecos[id], esin[id], r.rdx, r.rdy) != phys::t_anybin(cgo11, ecos[id], esin[id], r.rdx_f, r.rdy_f))
+                  return no("spherical metric scaling changes SWPSEL sector");
+          }
+          if (idtot <= 0) tk.flags |= kTNoBins;
+          count(idtot);
+          // swancom5.ftn:1422-1426 SPROSD guard on DEP1 of the five-point stencil
+          bool cadzero = false;
+          for (int ic = 1; ic <= 5; ++ic) cadzero = cadzero || kc[ic] == 1 || dep1[kc[ic] - 1] <= depmin;
+          if (cadzero) tk.flags |= kTCadZero;
+          if (propsl == 2) tk.flags |= kTSordup;
+        }
+        const real* fx = active ? r.rdx_f : r.rdx0_f;
+        const real* fy = active ? r.rdy_f : r.rdy0_f;
+        for (int c = 0; c < 2; ++c) {
+          tk.rdx[c] = fx[c];
+          tk.rdy[c] = fy[c];
+        }
+      }
+      const size_t p = static_cast<size_t>(r.pos);
+      T.tasks[s][i] = tk;
+      T.level_tasks[s][p] = tk;
+      T.level_geom[s][p] = task_geom_of(tk);
+      T.level_state[s][p] = task_state_of(tk, mask_lo, mask_hi);
+    }
+  }
+  scr->tasks_rebuilt += rebuilt;
+  ph(3);
+  if (T.swpsel_errors != 0 || T.swpsel_zero != 0 || T.sector_single != 0) return no("SWPSEL arm refused by build_tables");
+  if (tables_first_nonfinite_f32(T.kwave.data(), static_cast<int64_t>(ntab)) >= 0 ||
+      tables_first_nonfinite_f32(T.cgo.data(), static_cast<int64_t>(ntab)) >= 0 ||
+      tables_first_nonfinite_f32(T.sinh2.data(), static_cast<int64_t>(ntab)) >= 0)
+    return no("non-finite depth table");
+  // ---- spherical tables of the hour's KGRPNT (phys::sph_point_tables: slots not referenced keep 0) ----------------
+  if (sph) {
+    tab.coslat.resize(unp);
+    tab.tanlat.resize(unp);
+    tab.dspher_points = 0;
+    for (size_t k = 0; k < unp; ++k) {
+      const bool keep = (on == nullptr) || on[k];
+      tab.coslat[k] = keep ? P.coslat_base[k] : 0.f;
+      tab.tanlat[k] = keep ? P.tanlat_base[k] : 0.f;
+      tab.dspher_points += (tab.coslat[k] != 0.f);
+    }
+    // build_m1pos_tables counts MDC per patched record of level_geom, level_tasks and tasks (K(1) > 1)
+    tab.sph_checked = 3 * static_cast<int64_t>(mdc) * live_tasks;
+  }
+  ph(4);
+  // ---- forcing epoch ----------------------------------------------------------------------------------------------
+  if (opt.skip_forcing && t.iwind != 0) {
+    tab.forcing.wpt.clear();
+    tab.forcing.dirdis.clear();
+    tab.forcing.fz_halfp.clear();
+    tab.forcing.fz_f2pow.clear();
+    tab.forcing.fz_fac2.clear();
+    tab.forcing.frozen_p_ok = t.iwcap == 7 && math::frozen::can_freeze_westhuysen_p(t.iwind, in.idrag);
+  } else {
+    const float* wx_col = (t.iwind != 0 && in.varwi != 0) ? t.col(in.jwx2) : nullptr;
+    const float* wy_col = (t.iwind != 0 && in.varwi != 0) ? t.col(in.jwy2) : nullptr;
+    std::string ferr;
+    if (!build_m1pos_forcing(in, T, wx_col, wy_col, in.u10, in.wdic, in.varwi != 0, &tab.forcing, &ferr)) return no(ferr);
+  }
+  // ---- SWSNL2 sector proof of the hour's tasks (build_m1pos_tables IQUAD = 2) ---------------------------------------
+  tab.snl2_sector_tasks = 0;
+  if (t.iquad == 2) {
+    const Snl2Const& q = tab.base.snl2;
+    const Snl2CompactGeom cg = snl2_compact_geom(q, mdc);
+    for (int s = 0; s < 4; ++s) {
+      for (const TTaskState& st : T.level_state[s]) {
+        if (st.flags & (kTDry | kTNoUpwind | kTNoBins)) continue;
+        ++tab.snl2_sector_tasks;
+        const int32_t lo = st.idcmin, hi = st.idcmax;
+        if (lo < 1 - mdc || hi > mdc || hi < lo || hi - lo + 1 > mdc) return no("SWSNL2 sector outside -MDC+1..MDC");
+        if (lo == 1 && hi == mdc) return no("SWSNL2 full-circle PERCIR sector");
+        const int32_t idlow = lo - cg.maxd, idhgh = hi + cg.maxd;
+        if (idlow < q.mdc4mi || idhgh > q.mdc4ma) return no("SWSNL2 RANGE4 bounds exceeded");
+        if (idlow - cg.maxd - 1 + mdc < 0) return no("SWSNL2 negative MOD argument");
+        if ((idhgh + cg.maxd) - (idlow - cg.maxd) + 1 > cg.ue_w) return no("SWSNL2 compact UE width exceeded");
+        if (idhgh - idlow + 1 > cg.sa_w) return no("SWSNL2 compact SA width exceeded");
+      }
+    }
+  }
+  ph(5);
+  tab.sched_token = P.token;
+  tab.rebind_stamp = ++g_rebind_token;
+  scr->prev_state.swap(scr->cur_state);  // this hour's slot states become the delta reference of the next call
+  scr->prev_stamp = tab.rebind_stamp;
+  scr->prev_out = out;
+  scr->prev_token = P.token;
+  scr->prev_valid = true;
+  ++scr->fast;
   return true;
 }
 
@@ -1015,7 +1989,7 @@ std::string m1pos_uncovered_events(const unsigned long long cnt[kM1NumCounters])
 
 uint64_t m1pos_budget_bytes(int32_t ncase, int32_t nforcing, int32_t npoint, int32_t mdc, int32_t msc, int32_t ncols_dev,
                             int32_t ws_reals, int32_t max_width, bool has_sbot, bool has_sph, bool has_wind, bool has_wcap,
-                            int32_t itriad, int32_t msc4d, int32_t af11_len) {
+                            int32_t itriad, int32_t msc4d, int32_t af11_len, bool has_ac1, bool has_dyndep_itfre, bool has_sl) {
   const uint64_t b = static_cast<uint64_t>(ncase > 0 ? ncase : 1);
   const uint64_t bf = static_cast<uint64_t>(nforcing > 0 ? nforcing : 1);
   const uint64_t np = static_cast<uint64_t>(npoint > 0 ? npoint : 0);
@@ -1025,8 +1999,9 @@ uint64_t m1pos_budget_bytes(int32_t ncase, int32_t nforcing, int32_t npoint, int
   // one arena region: rounded up to the arena's 256-byte alignment (core/arena.h reserve)
   auto al = [](uint64_t n) { return (n + 255ull) & ~255ull; };
   uint64_t bytes = 0;
-  // per-case state: AC2, columns, case states, convergence history + summary, convergence record (moments)
+  // per-case state: AC2 (+ optional AC1 for nonstationary), columns, case states, convergence history + summary, conv record
   bytes += al(b * np * nb * rs);
+  if (has_ac1) bytes += al(b * np * nb * rs);
   bytes += al(b * static_cast<uint64_t>(ncols_dev > 0 ? ncols_dev : 0) * np * rs);
   bytes += al(b * sizeof(M1PosCaseState));
   bytes += al(b * static_cast<uint64_t>(phys::kConvNumArrays) * np * rs);
@@ -1043,6 +2018,8 @@ uint64_t m1pos_budget_bytes(int32_t ncase, int32_t nforcing, int32_t npoint, int
   bytes += 4 * (al(np * sizeof(TTaskGeom)) + al(np * sizeof(TTaskState)));
   if (has_sbot) bytes += al(np * umsc * sizeof(SbotEntry)) + al(np * rs);  // + IBOT 2/3 VARFR FRCOEF [k]
   if (has_sph) bytes += 2 * al(np * rs);
+  if (has_dyndep_itfre) bytes += al(np * umsc * rs);  // SPROSD CAS [k][msc]
+  if (has_sl) bytes += al(np * umsc * rs) + 4 * al(np * sizeof(M1PosSlTask));  // optional CGO_DEP1 [k][msc] + 4x M1PosSlTask
   // forcing-epoch tables (bf = 1 shared or bf = B distinct)
   if (has_wind) {
     bytes += al(bf * np * sizeof(M1PosWPoint));
@@ -1064,9 +2041,10 @@ uint64_t m1pos_budget_bytes(int32_t ncase, int32_t nforcing, int32_t npoint, int
   // (n + 1), "queue roots" (<= n + 1) and the successors: fixed form 2n + 2 (BSBT succ2, <= 2 per task) or CSR index
   // n + 1 + entries; SORDUP (upwind depth 2) reaches <= 4 successors per task ([M] 3.75 / task on m3_ibot2_collins_varfr,
   // review m3-varcf-b1 B1 = D-34-B1): the term is 4n + 2 words, <= 28 B per task + 3 regions of slack
+  const uint64_t csr_deg = has_sl ? 6ull : 4ull;  // upwind_depth=3 S&L reaches <= 6 successors/task vs <= 4 for SORDUP
   bytes += 2 * al(b * np * sizeof(int32_t));
   bytes += 4 * (al((np + 1) * sizeof(int32_t)) + al((np + 1) * sizeof(int32_t)) + al((np + 1) * sizeof(int32_t)) +
-                al((4 * np + 2) * sizeof(int32_t)));
+                al((csr_deg * np + 2) * sizeof(int32_t)));
   // worker scratch slots (capped at min(max_width * b, 2048) workers on device) + 64 MiB alignment/schedule slack
   const uint64_t slots = std::min<uint64_t>(static_cast<uint64_t>(max_width > 0 ? max_width : 1) * b, 2048ull);
   bytes += slots * static_cast<uint64_t>(ws_reals + 2 * kSlotGuard) * rs;

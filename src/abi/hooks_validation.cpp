@@ -26,6 +26,8 @@ void read_hooks(swg::ValidationHooks* h) {
   h->m1pos_executor = env("SWG_M1POS_EXECUTOR");
   h->m1pos_mapping = env("SWG_M1POS_MAPPING");
   h->m1pos_counters_fault = env("SWG_M1POS_COUNTERS_FAULT", "0") == "1";
+  h->stage21_dump_dir = env("SWG_STAGE21_DUMP_DIR");
+  h->stage21_dump_label = env("SWG_STAGE21_DUMP_LABEL");
   if (!h->seam.empty() && h->seam != "scribble" && !h->seam_norestore) {
     h->error = "SWG_TEST_SEAM must be scribble or scribble-norestore";
     h->seam.clear();

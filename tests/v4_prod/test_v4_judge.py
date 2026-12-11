@@ -1508,7 +1508,7 @@ def _xhost_fixture(d, mode):
     Attestation sources (oracle/SHA256SUMS, oracle/patches, cmake/oracle_pin.txt, committed v4_bands.json) are copied from the
     checkout; the three swan.exe are synthetic bytes with fingerprints written exactly as scripts/build_oracle.sh /
     oracle/tools/build_variant.sh write them.  exact: the manifest + pin + committed bands name the synthetic serial ELF;
-    cross: they keep the real qa-host pin, the synthetic ELFs are another host's.  Every anchor case gets a case.json with
+    cross: they keep the real dev-host pin, the synthetic ELFs are another host's.  Every anchor case gets a case.json with
     pinned reference outputs reproduced by W/runs/<case>-serial."""
     import glob as _glob
     R, W = os.path.join(d, "root"), os.path.join(d, "W")
@@ -1595,12 +1595,12 @@ _HOST_DETAIL_TAMPER = (   # (key, value) of a cross_host_bitexact_hotfiles detai
     ("max_band_rel_diff", 1e-12), ("max_band_rel_diff", False),
     ("max_band_tol_ratio", 1.5), ("max_band_tol_ratio", True), ("max_band_tol_ratio", 0.5))
 
-# E40c: the REAL sm120-host (Ubuntu glibc) vs qa-host (Fedora glibc) ref64 differences, verbatim from the live CP2 run
+# E40c: the REAL sm120-host (Ubuntu glibc) vs dev-host (Fedora glibc) ref64 differences, verbatim from the live CP2 run
 # $SWG_DATA/cp2_sm120/run-82e536b704e2/v4_xhost/cache_check.json host_attestation_detail.errors ("rebuilt != committed"; the
 # scorer lists the first 8 paths).  The rebuilt ref64 hot_sha256 is printed truncated to 40 hex there; the probe pads it to 64.
 _SM120HOST_A1 = "A1_long_fetch_wind"
 _SM120HOST_REF64_HOT40 = "1cd49bd1388d3847cc03ecb31c0a892e82c1fa30"
-_SM120HOST_DIFFS = (   # (path below anchors/A1_long_fetch_wind/bands, rebuilt on sm120-host, committed on qa-host)
+_SM120HOST_DIFFS = (   # (path below anchors/A1_long_fetch_wind/bands, rebuilt on sm120-host, committed on dev-host)
     (("all_energetic", "action", "rms"), 1.3770980168241783e-08, 1.3770980168235806e-08),
     (("all_energetic", "action", "signed_bias_mean"), -4.649265930616227e-11, -4.649265938331159e-11),
     (("all_energetic", "dir", "rms"), 1.877498453953732e-05, 1.8774984539658367e-05),
@@ -1817,7 +1817,7 @@ def xhost_unit():
         ("rebuilt anchor removed", fbands(lambda b: b["anchors"].pop("A1_long_fetch_wind"), None)),
         *[(f"A2 type probe: {nm_}", fbands(lambda b, p_=pt_, v_=val_: _set_path(b, p_, v_), None)) for nm_, pt_, val_ in _A2_BAND_PROBES],
         ("rebuilt top-level verdict FAIL", fbands(lambda b: b.update(verdict="FAIL"), None)),
-        ("rebuilt serial_exe_sha256 = qa-host pin (not the local fingerprint)",
+        ("rebuilt serial_exe_sha256 = dev-host pin (not the local fingerprint)",
          fbands(lambda a: a["attestation"].update(serial_exe_sha256="bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f"))),
         ("rebuilt ref64_exe_sha256 not 64-hex", fbands(lambda a: a["attestation"].update(ref64_exe_sha256="XYZ"))),
         ("rebuilt ref64_exe_sha256 missing", fbands(lambda a: a["attestation"].pop("ref64_exe_sha256"))),

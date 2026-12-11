@@ -378,10 +378,18 @@ def gate_info(root):
             raise CensusError("gate.cpp: unparsed kRows line " + ln.strip()[:80])
         rows.append((m.group(1), m.group(2), _GATE_STATUS[m.group(3)]))
     emitted = sorted(set(re.findall(r'\brow\("([a-z0-9_.]+)"', src)))
-    off_only = sorted(set(m.group(2) for m in re.finditer(
-        r'if \(I\("(\w+)", 0\) != 0\) row\("([a-z0-9_.]+)", num\(I\("\1", 0\)\)\);', src)))
-    off_vars = dict((m.group(2), m.group(1)) for m in re.finditer(
-        r'if \(I\("(\w+)", 0\) != 0\) row\("([a-z0-9_.]+)", num\(I\("\1", 0\)\)\);', src))
+    # `if (I("VAR", 0) != 0) row("id", num(I("VAR", 0)));` (int / logical) or, for a count switch of kind "presence",
+    # `if (I("VAR", 0) != 0) row("id", ">0");` (lane stage2-s2-session-glue: obstacles.numobs carries its presence value)
+    off_rx = (r'if \(I\("(\w+)", 0\) != 0\) row\("([a-z0-9_.]+)", num\(I\("\1", 0\)\)\);',
+              r'if \(I\("(\w+)", 0\) != 0\) row\("([a-z0-9_.]+)", ">0"\);')
+    presence = {o["row"] for o in REGISTRY if o["kind"] == "presence"}
+    off_vars = {}
+    for k, rx in enumerate(off_rx):
+        for m in re.finditer(rx, src):
+            if k == 1 and m.group(2) not in presence:
+                raise CensusError(f"gate.cpp: row {m.group(2)!r} emits \">0\" but is not a presence option")
+            off_vars[m.group(2)] = m.group(1)
+    off_only = sorted(off_vars)
     return rows, emitted, off_only, off_vars
 
 
@@ -642,7 +650,7 @@ APPENDIX_B = """## Appendix B — read-only audit (lane contract item 2; grep-le
   (`tests/m1b_windcap/gate_windcap.py`), `scripts/gate_m1b_coastal.sh` (`tests/m1b_coastal/gate_m1b_coastal.py`) and
   `scripts/gate_m1a_exec.sh` (`tests/exec/gate_m1a_exec.py`) — GPU jobs, not runnable in this lane (0-GPU contract).
 - `m0-roof` / `m0-floor` (STATE `D-P2/P3/P4/ROOF`): roofline `L` for full physics unscored while `m0-roof` is parked;
-  `m0-floor` merged (`905fdf6`), its quiet-host gate still awaits an idle qa-host. No item closable without GPU/quiet host.
+  `m0-floor` merged (`905fdf6`), its quiet-host gate still awaits an idle dev-host. No item closable without GPU/quiet host.
 """
 
 

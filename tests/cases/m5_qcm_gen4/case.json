@@ -1,0 +1,122 @@
+{
+ "case": "m5_qcm_gen4",
+ "title": "GEN4 fourth-generation QC surf breaking + QC scattering (IGEN=4, IQCM=1, ICUR=0, ISURF=1)",
+ "kind": "structured",
+ "source": "lane stage2-qcm-gen4 synthetic validation deck (tests/qcm/mkdecks.py)",
+ "deck": "INPUT.swn",
+ "deck_sha256": "c151ae0079274c4c6b5b354f2ab1302836640f3e95dd0a26244a9df82438a2e2",
+ "inputs": [
+  {
+   "name": "m5_qcm_gen4.bot",
+   "src": "tests/cases/m5_qcm_gen4/m5_qcm_gen4.bot",
+   "sha256": "9f7cff83c5105f754e6c90f392f9e4c854ee15d74ba72feae960532a1d561c28"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 120,
+ "grid": {
+  "mxc": 41,
+  "myc": 25,
+  "mcgrd": 1026,
+  "msc": 25,
+  "mdc": 37,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 41,
+  "MYC": 25,
+  "MCGRD": 1026,
+  "MSC": 25,
+  "MDC": 37,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 6,
+  "ITFRE": 0,
+  "IREFR": 0,
+  "IBOT": 0,
+  "ISURF": 1,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 1,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 25.0,
+  "DY": 25.0,
+  "df/f": 0.06936,
+  "DDIR": 2.5,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 100000000.0,
+  "E(k)": 0.0,
+  "A(f)": 0.0,
+  "A(k)": 0.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.00569,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "QMAX": 1.0,
+  "ALPHA": 1.0,
+  "GAMMA": 0.73
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering due to medium variations",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 6,
+ "accuracy_log_last": [
+  83.03,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 1.802,
+  "label": "[M] single run, nice 19, taskset 4,10, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T15:21:34Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m5_qcm_gen4.mat": "edafcc100c63e4d9b5a3e3dc1aa2cb459a2ee2adc33caf3fc85686d541adfee1",
+   "m5_qcm_gen4.tab": "05d35e4d37f9c6a2e26994c507c9251589f8e970a1ee4e91bd4f296a04e3410e",
+   "swg_final.hot": "26736282e326974737dc6735f58a56f9ebe174947839c1c71685cbea9d67fda9"
+  }
+ }
+}

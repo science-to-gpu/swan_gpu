@@ -30,7 +30,7 @@
 #if __has_include(<cuda_profiler_api.h>)
 #include <cuda_profiler_api.h>
 #else
-// The conda CUDA 12.9 toolkit of qa-host ships libcudart (which exports cudaProfilerStart / cudaProfilerStop,
+// The conda CUDA 12.9 toolkit of dev-host ships libcudart (which exports cudaProfilerStart / cudaProfilerStop,
 // libcudart.so.12) but not the cuda-profiler-api header package: same declarations as that header (CUDARTAPI is empty on Linux).
 extern "C" cudaError_t cudaProfilerStart(void);
 extern "C" cudaError_t cudaProfilerStop(void);

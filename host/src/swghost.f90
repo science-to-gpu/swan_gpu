@@ -14,7 +14,7 @@ MODULE SWGHOST
   USE, INTRINSIC :: ISO_C_BINDING
   IMPLICIT NONE
   PRIVATE
-  PUBLIC :: SWGPRE, SWGPST
+  PUBLIC :: SWGPRE, SWGPST, SWGSRFB
 
   ! mirror of src/abi/swg.h (checked at run time through swg_abi_version)
   INTEGER(C_INT32_T), PARAMETER :: HOST_ABI_VERSION = 3
@@ -29,8 +29,9 @@ MODULE SWGHOST
   INTEGER(C_INT32_T), SAVE :: NERR = 0       ! first error status of the current spec build
   ! what failed first while no handle could carry the reason: field, shape, swg_last_error()
   CHARACTER(LEN=200), SAVE :: ERRTXT = ' '
-  ! canonical empty entry for an optional host array that SWAN did not allocate (extent 0, no data)
+  ! canonical empty entries for optional host arrays that SWAN did not allocate (extent 0, no data)
   INTEGER(C_INT32_T), SAVE, TARGET :: NOI32(1) = 0
+  REAL, SAVE, TARGET               :: NOF32(1) = 0.0
   ! Explicit predecessor (ABI 3): name of the end state the core handed over in the last dispatch, and
   ! the time step of that dispatch. 0 = the last dispatch left no such state.
   INTEGER(C_INT64_T), SAVE :: PRED_TOKEN = 0
@@ -50,6 +51,13 @@ MODULE SWGHOST
   INTEGER(C_INT32_T), SAVE, ALLOCATABLE, TARGET :: UNS_MASK1(:)        ! (nnz) cell in sweep, n = 1
   ! copies of SwanCompdata's vlist, flist, fptr, nfront (SWAN declares them without TARGET)
   INTEGER(C_INT32_T), SAVE, ALLOCATABLE, TARGET :: UNS_VLIST(:,:), UNS_FLIST(:,:), UNS_FPTR(:,:), UNS_NFRONT(:)
+  ! unstructured face topology (FACEV1..2, FMARKER) for SwanFindObstacles / unstructured extensions
+  INTEGER(C_INT32_T), SAVE, ALLOCATABLE, TARGET :: UNS_FACEV(:,:), UNS_FMARKER(:)
+  ! flattened M_OBSTA obstacle tables (borrowed by the spec, hence module storage; reallocated per dispatch)
+  INTEGER(C_INT32_T), SAVE, ALLOCATABLE, TARGET :: OBST_INT(:,:), OBST_CRPTR(:)
+  INTEGER(C_INT32_T), SAVE, ALLOCATABLE, TARGET :: OBST_TR1DPTR(:), OBST_TR2DPTR(:), OBST_IGPTR(:)
+  REAL, SAVE, ALLOCATABLE, TARGET               :: OBST_REAL(:,:), OBST_XCRP(:), OBST_YCRP(:)
+  REAL, SAVE, ALLOCATABLE, TARGET               :: OBST_TR1D(:), OBST_TR2D(:), OBST_IGFRQ(:)
 
   INTERFACE
     FUNCTION swg_abi_version() BIND(C, NAME='swg_abi_version') RESULT(V)
@@ -189,6 +197,15 @@ MODULE SWGHOST
       REAL(C_FLOAT), INTENT(OUT) :: ACCUR
       INTEGER(C_INT32_T) :: ST
     END FUNCTION
+    FUNCTION swg_solve_setup(H, ITER, RAN, NIT, ICONV, IAMOUT, RESM0, RESM, REPS) &
+        BIND(C, NAME='swg_solve_setup') RESULT(ST)
+      IMPORT :: C_PTR, C_INT32_T, C_FLOAT
+      TYPE(C_PTR), VALUE :: H
+      INTEGER(C_INT32_T), VALUE :: ITER
+      INTEGER(C_INT32_T), INTENT(OUT) :: RAN, NIT, ICONV, IAMOUT
+      REAL(C_FLOAT), INTENT(OUT) :: RESM0, RESM, REPS
+      INTEGER(C_INT32_T) :: ST
+    END FUNCTION
     FUNCTION swg_reason(H, BUF, LENBUF) BIND(C, NAME='swg_reason') RESULT(ST)
       IMPORT :: C_PTR, C_INT32_T, C_CHAR
       TYPE(C_PTR), VALUE :: H
@@ -227,10 +244,11 @@ CONTAINS
     IF (ST < 0) THEN
       CALL LASTERR(TXT)
       CALL SETERR(ST, 'cannot create the dispatch spec: '//TRIM(TXT))
-      CALL FATAL(ST)
+      CALL FATAL_H(C_NULL_PTR, ST)
       RETURN
     END IF
     CALL PUT_CASE(SPEC, CROSS, BGRIDP)
+    CALL CHK(swg_spec_put_text(SPEC, CSTR('SWG.STAGE'), SWG_CASE, CSTR('SOLVE')), 'SWG.STAGE')
     CALL PUT_STEP(SPEC, IT)
     CALL PUT_STATE(SPEC, AC1, COMPDA)
     ! Explicit predecessor. The host attests the chain only where SWAN's own time loop guarantees it:
@@ -276,21 +294,94 @@ CONTAINS
             PRED_TOKEN = 0
           END IF
           PRED_IT = IT
-          ! ... and write the lines SWCOMP writes for this solve
-          CALL SOLVE_PRINT(IT)
+          ! ... and write the lines SWCOMP / SwanCompUnstruc writes for this solve
+          CALL SOLVE_PRINT(IT, COMPDA)
         END IF
       END IF
     END IF
-    IF (C_ASSOCIATED(HANDLE)) CALL NOTE(ST, BACKEND)
-    IF (ST < 0) CALL FATAL(ST)
+    IF (C_ASSOCIATED(HANDLE)) CALL NOTE_H(HANDLE, ST, BACKEND)
+    IF (ST < 0) CALL FATAL_H(HANDLE, ST)
     ST2 = swg_spec_free(SPEC)
   END FUNCTION SWGPRE
 
   ! ---------------------------------------------------------------------------------------------
-  ! PRINT/SCREEN lines of a solve the core ran — the statements of SWAN 41.51 SWCOMP with their
-  ! formats and conditions: swancom1.ftn:1008 (SWPRSET), 1892-1908 (formats 313-315, per sweep),
-  ! 2327-2337 (formats 112/113, per iteration). The iteration log comes from the core.
-  SUBROUTINE SOLVE_PRINT(IT)
+  ! SwanIEMsrfbeat dispatch seam (swanmain.ftn:793, active ONLY when LSRFB .AND. ntf < 0 at entry
+  ! to the surfbeat post-solve step; never called on non-Surfbeat runs).
+  ! .TRUE.  -> caller runs SWAN's own SwanIEMsrfbeat
+  ! .FALSE. -> the core computed Ebig and synced it back (or raised a fatal error via MSGERR)
+  LOGICAL FUNCTION SWGSRFB(AC1, COMPDA, CROSS, BGRIDP, IT)
+    USE SWCOMM3, ONLY: MDC, MCGRD
+    USE SwanIEM, ONLY: ntf, Ebig
+    REAL, INTENT(INOUT), TARGET, CONTIGUOUS    :: AC1(:,:,:), COMPDA(:,:)
+    INTEGER, INTENT(INOUT), TARGET, CONTIGUOUS :: CROSS(:), BGRIDP(:)
+    INTEGER, INTENT(IN) :: IT
+    TYPE(C_PTR) :: SPEC, SYNC_SPEC, H_SRFB
+    INTEGER(C_INT32_T) :: ST, ST2, BACKEND
+    INTEGER(C_INT64_T) :: EPOCH
+    LOGICAL :: TOOK
+    CHARACTER(LEN=160) :: TXT
+
+    SWGSRFB = .FALSE.
+    H_SRFB  = C_NULL_PTR
+    IF (swg_abi_version() /= HOST_ABI_VERSION) THEN
+      CALL MSGERR(4, 'SWAN_GPU: libswg ABI version does not match the host glue')
+      RETURN
+    END IF
+    NERR = 0
+    ERRTXT = ' '
+    ST = swg_spec_new(SPEC)
+    IF (ST < 0) THEN
+      CALL LASTERR(TXT)
+      CALL SETERR(ST, 'cannot create the surfbeat dispatch spec: '//TRIM(TXT))
+      CALL FATAL_H(C_NULL_PTR, ST)
+      RETURN
+    END IF
+    CALL PUT_CASE(SPEC, CROSS, BGRIDP)
+    CALL CHK(swg_spec_put_text(SPEC, CSTR('SWG.STAGE'), SWG_CASE, CSTR('SRFBEAT')), 'SWG.STAGE')
+    CALL PUT_STEP(SPEC, IT)
+    CALL PUT_STATE(SPEC, AC1, COMPDA)
+    ST = NERR
+    IF (ST >= 0) ST = swg_create(SPEC, H_SRFB)
+    IF (ST >= 0) THEN
+      TOOK = .FALSE.
+      IF (swg_admitted(H_SRFB) == 1) THEN
+        ST = swg_snapshot(H_SRFB)
+        TOOK = ST == SWG_OK
+      END IF
+      IF (ST >= 0) ST = swg_advance(H_SRFB, SWG_UNTIL_SOLVE, BACKEND)
+      IF (ST == SWG_CPU_PATH) THEN
+        IF (TOOK) THEN
+          ST2 = swg_restore(H_SRFB)
+          IF (ST2 < 0) ST = ST2
+        END IF
+        IF (ST == SWG_CPU_PATH) SWGSRFB = .TRUE.
+      ELSE IF (ST == SWG_OK) THEN
+        IF (.NOT. ALLOCATED(Ebig)) ALLOCATE(Ebig(MDC, ntf, MCGRD))
+        Ebig = 0.0
+        NERR = 0
+        ERRTXT = ' '
+        ST = swg_spec_new(SYNC_SPEC)
+        IF (ST >= 0) THEN
+          CALL PUTRA(SYNC_SPEC, 'SRFB.EBIG', SWG_STATE, ' ', Ebig, 3, SHAPE(Ebig))
+          ST = NERR
+          IF (ST >= 0) ST = swg_sync(H_SRFB, SYNC_SPEC, CSTR('SRFB.EBIG'), SWG_TO_HOST, EPOCH)
+          ST2 = swg_spec_free(SYNC_SPEC)
+        END IF
+      END IF
+    END IF
+    IF (C_ASSOCIATED(H_SRFB)) CALL NOTE_H(H_SRFB, ST, BACKEND)
+    IF (ST < 0) CALL FATAL_H(H_SRFB, ST)
+    IF (C_ASSOCIATED(H_SRFB)) ST2 = swg_destroy(H_SRFB)
+    ST2 = swg_spec_free(SPEC)
+  END FUNCTION SWGSRFB
+
+  ! ---------------------------------------------------------------------------------------------
+  ! PRINT/SCREEN lines of a solve the core ran — the statements of SWAN 41.51 SWCOMP (OPTG /= 5)
+  ! and SwanCompUnstruc (OPTG == 5) with their exact formats, conditions, and host state updates:
+  !   SWCOMP: swancom1.ftn:1008 (SWPRSET), 1892-1908 (313-315), 2327-2347 (112/113, MODGAM)
+  !   SwanCompUnstruc: SwanCompUnstruc.ftn90:330-340, 651-669 (vert%active, fguess), 731-777 (101-106),
+  !     815-822 (110/120), 1502-1510 (140/142), 1671-1687.
+  SUBROUTINE SOLVE_PRINT(IT, COMPDA)
     USE OCPCOMM4
     USE SWCOMM1
     USE SWCOMM2
@@ -298,12 +389,95 @@ CONTAINS
     USE SWCOMM4
     USE M_PARALL, ONLY: IAMMASTER
     USE M_GENARR, ONLY: SPCSIG, SPCDIR
+    USE SwanGriddata, ONLY: nverts
+    USE SwanGridobjects, ONLY: verttype, gridobject
     INTEGER, INTENT(IN) :: IT
-    INTEGER :: ITER, SWPDIR, NITER, KWIND, KWCAP, KQUAD
+    REAL, INTENT(IN) :: COMPDA(:,:)
+    INTEGER :: ITER, SWPDIR, NITER, KWIND, KWCAP, KQUAD, KVERT
     INTEGER(C_INT32_T) :: ST
     REAL(C_FLOAT) :: ACCUR
-    REAL :: GRWOLD, ALFAT
+    INTEGER(C_INT32_T) :: SRAN, SNIT, SICONV, SIAMOUT
+    REAL(C_FLOAT) :: SRESM0, SRESM, SREPS
+    REAL :: GRWOLD, ALFAT, NWETP
     LOGICAL :: PRECOR
+    TYPE(verttype), DIMENSION(:), POINTER :: VERT
+
+    IF (OPTG .EQ. 5) THEN
+      ! Mirror SwanCompUnstruc.ftn90:330-331, 651-660 (vert(:)%active is read by SwanInterpolateOutput!)
+      ICMAX  = 3
+      PROPSL = PROPSC
+      IF (IT .EQ. 1 .AND. ITEST .GT. 0) CALL SWPRSET(SPCSIG, SPCDIR)
+      VERT => gridobject%vert_grid
+      NWETP = 0.
+      DO KVERT = 1, nverts
+        IF (COMPDA(KVERT, JDP2) .GT. DEPMIN) THEN
+          VERT(KVERT)%active = .TRUE.
+          NWETP = NWETP + 1.
+        ELSE
+          VERT(KVERT)%active = .FALSE.
+        END IF
+      END DO
+      IF (IT .EQ. 1 .AND. ITEST .GT. 0) WRITE(PRINTF, 108) NINT(NWETP), NWETP*100./REAL(nverts)
+      PRECOR = (IWIND .GT. 2 .AND. NSTATC .EQ. 0 .AND. ICOND .NE. 4)
+      KWIND = IWIND
+      KWCAP = IWCAP
+      KQUAD = IQUAD
+      GRWOLD = PNUMS(20)
+      ALFAT = PNUMS(30)
+      NITER = swg_solve_iterations(HANDLE)
+      DO ITER = 1, NITER
+        IF (PRECOR) THEN
+          IF (ITER .EQ. 1) THEN
+            KWIND = IWIND
+            KWCAP = IWCAP
+            KQUAD = IQUAD
+            GRWOLD = PNUMS(20)
+            ALFAT = PNUMS(30)
+            IWIND = 2
+            IWCAP = 0
+            IQUAD = 0
+            PNUMS(20) = 1.E22
+            PNUMS(30) = 0.
+            WRITE(PRINTF, 101)
+          ELSE IF (ITER .EQ. 2) THEN
+            IWIND = KWIND
+            IWCAP = KWCAP
+            IQUAD = KQUAD
+            PNUMS(20) = GRWOLD
+            PNUMS(30) = ALFAT
+            WRITE(PRINTF, 102)
+          END IF
+          IF (ITER .LT. 3) THEN
+            WRITE(PRINTF, 103) ITER, PNUMS(20), PNUMS(30)
+            WRITE(PRINTF, 104) IWIND, IWCAP, IQUAD
+            WRITE(PRINTF, 105) ISURF, IBOT , ITRIAD
+            WRITE(PRINTF, 106) IVEG , ITURBV, IMUD, IICE, IBRAG
+          END IF
+        END IF
+        IF (SCREEN .NE. PRINTF) THEN
+          IF (NSTATC .EQ. 1) THEN
+            IF (IAMMASTER) WRITE(SCREEN, 110) CHTIME, IT, ITER
+          ELSE
+            WRITE(PRINTF, 120) ITER
+            IF (IAMMASTER) WRITE(SCREEN, 120) ITER
+          END IF
+        END IF
+        ST = swg_solve_iteration(HANDLE, INT(ITER, C_INT32_T), ACCUR)
+        IF (ST /= SWG_OK) THEN
+          CALL MSGERR(4, 'SWAN_GPU: iteration log of the core is not readable')
+          RETURN
+        END IF
+        IF (ITER .EQ. 1) THEN
+          WRITE(PRINTF, 142)
+          IF (NSTATC .EQ. 0 .AND. IAMMASTER) WRITE(SCREEN, 142)
+        ELSE
+          WRITE(PRINTF, 140) ACCUR, PNUMS(4)
+          IF (NSTATC .EQ. 0 .AND. IAMMASTER) WRITE(SCREEN, 140) ACCUR, PNUMS(4)
+        END IF
+      END DO
+      RETURN
+    END IF
+
     IF (IT .EQ. 1 .AND. ITEST.GE.1) CALL SWPRSET (SPCSIG,SPCDIR)
     PRECOR = (IWIND.GE.3 .AND. NSTATC.EQ.0 .AND. ICOND.NE.4)
     KWIND = IWIND
@@ -372,6 +546,28 @@ CONTAINS
         CALL MSGERR(4, 'SWAN_GPU: iteration log of the core is not readable')
         RETURN
       END IF
+      ! SWAN 41.51 swancom1.ftn:2255 SETUPP -> SETUP2D (swancom1.ftn:12104-12121): the PRINT lines of the
+      ! SOR solve of this iteration, written between the sweeps and the accuracy line as SWCOMP does
+      ST = swg_solve_setup(HANDLE, INT(ITER, C_INT32_T), SRAN, SNIT, SICONV, SIAMOUT, SRESM0, SRESM, SREPS)
+      IF (ST /= SWG_OK) THEN
+        CALL MSGERR(4, 'SWAN_GPU: set-up log of the core is not readable')
+        RETURN
+      END IF
+      IF (SRAN == 1) THEN
+        ! SETUP2D sets CSETUP = .TRUE. on entry and .FALSE. when its SOR loop stops with ICONV = 0
+        ! (swancom1.ftn:11818, 12100-12101); SWCOMP reports it after the iteration loop (FORMAT 124 below)
+        CSETUP = (SICONV /= 0)
+        IF (SICONV.EQ.0 .AND. SIAMOUT.GE.1) THEN
+          WRITE (PRINTF,'(A)') ' ++ SETUP2D: no convergence for 2D Poisson equation'
+          WRITE (PRINTF,'(A,I4)') '             total number of iterations       = ',SNIT
+          WRITE (PRINTF,'(A,E12.6)') '             inf-norm of the residual         = ',SRESM
+          WRITE (PRINTF,'(A,E12.6)') '             required accuracy                = ',SREPS
+        ELSE IF (SIAMOUT.EQ.3) THEN
+          WRITE (PRINTF,'(A,E12.6)') ' ++ SETUP2D: inf-norm of the initial residual = ',SRESM0
+          WRITE (PRINTF,'(A,I4)') '             total number of iterations       = ',SNIT
+          WRITE (PRINTF,'(A,E12.6)') '             inf-norm of the residual         = ',SRESM
+        END IF
+      END IF
       ! SWAN 41.51 swancom1.ftn:2347 SWCOMP: saved module state of the iteration loop that a later
       ! Fortran solve reads (BKD breaker index, swancom1.ftn:5953). Never reset on fallback: the
       ! Fortran loop then applies the same statement itself.
@@ -384,6 +580,24 @@ CONTAINS
         IF (NSTATC.EQ.0.AND.IAMMASTER) WRITE(SCREEN,112) ACCUR,PNUMS(4)
       END IF
     END DO
+    ! SWAN 41.51 swancom1.ftn:2419-2425 SWCOMP: set-up non-convergence message after the iteration loop
+    IF (.NOT.CSETUP) THEN
+      WRITE(PRINTF,124)
+      IF (SCREEN.NE.PRINTF.AND.NSTATC.EQ.0.AND.IAMMASTER) WRITE(SCREEN,124)
+    END IF
+ 124 FORMAT(1X,'no convergence in set-up calculation')
+ 101 FORMAT (// ' Settings of 2nd generation mode as first guess are used:')
+ 102 FORMAT (// ' User-defined settings of 3rd generation mode is re-used:')
+ 103 FORMAT (' ITER  ',I4,'    GRWMX ',E12.4,'    ALFA   ',E12.4)
+ 104 FORMAT (' IWIND ',I4,'    IWCAP ',I4   ,'            IQUAD  ',I4)
+ 105 FORMAT (' ISURF ',I4,'    IBOT  ',I4   ,'            ITRIAD ',I4)
+ 106 FORMAT (' IVEG  ',I4,'    ITURBV',I4   ,'            IMUD   ',I4/ &
+             ' IICE  ',I4,'    IBRAG ',I4   )
+ 108 FORMAT (' Number of active points = ',I6,' (fillings-degree: ',F6.2,' %)')
+ 110 FORMAT ('+time ', A18, ', step ',I6, '; iteration ',I4)
+ 120 FORMAT (' iteration ', I4)
+ 140 FORMAT (' accuracy OK in ',F6.2,' % of wet grid points (',F6.2,' % required)',/ )
+ 142 FORMAT ('       not possible to compute accuracy, first iteration',/)
  313 FORMAT ('+time ', A18, ', step ',I6, '; iteration ',I4, '; sweep ',I1)
  314 FORMAT (' iteration ', I4, '; sweep ', I1)
  315 FORMAT ('+iteration ', I4, '; sweep ', I1)
@@ -400,8 +614,9 @@ CONTAINS
   ! One line per solve in PRINT with the exact prefix ' SWG: ' (backend, reason). The run record
   ! (swg_run.jsonl) stays authoritative; output comparisons against serial SWAN drop these lines and
   ! assert that their number equals the number of solves.
-  SUBROUTINE NOTE(ST, BACKEND)
+  SUBROUTINE NOTE_H(H, ST, BACKEND)
     USE OCPCOMM4, ONLY: PRINTF
+    TYPE(C_PTR), INTENT(IN) :: H
     INTEGER(C_INT32_T), INTENT(IN) :: ST, BACKEND
     CHARACTER(LEN=240) :: MSG
     CHARACTER(LEN=8) :: NAME
@@ -414,27 +629,28 @@ CONTAINS
     ELSE
       NAME = 'cuda'
     END IF
-    CALL REASON(MSG)
+    CALL REASON_H(H, MSG)
     WRITE (PRINTF, '(A)') ' SWG: solve backend='//TRIM(NAME)//' reason='//TRIM(MSG)
-  END SUBROUTINE NOTE
+  END SUBROUTINE NOTE_H
 
   ! reason text of the current dispatch: a failure of the spec build recorded by CHK (it stopped
   ! the dispatch before the core saw the spec, so no handle carries it), else the handle's gate
   ! verdict or error; blank only when neither exists
-  SUBROUTINE REASON(MSG)
+  SUBROUTINE REASON_H(H, MSG)
+    TYPE(C_PTR), INTENT(IN) :: H
     CHARACTER(LEN=*), INTENT(OUT) :: MSG
     CHARACTER(KIND=C_CHAR) :: BUF(240)
     INTEGER :: I
     INTEGER(C_INT32_T) :: ST2
     MSG = ERRTXT
-    IF (LEN_TRIM(MSG) > 0 .OR. .NOT. C_ASSOCIATED(HANDLE)) RETURN
-    ST2 = swg_reason(HANDLE, BUF, INT(SIZE(BUF), C_INT32_T))
+    IF (LEN_TRIM(MSG) > 0 .OR. .NOT. C_ASSOCIATED(H)) RETURN
+    ST2 = swg_reason(H, BUF, INT(SIZE(BUF), C_INT32_T))
     IF (ST2 /= SWG_OK) RETURN
     DO I = 1, MIN(SIZE(BUF), LEN(MSG))
       IF (BUF(I) == C_NULL_CHAR) EXIT
       MSG(I:I) = BUF(I)
     END DO
-  END SUBROUTINE REASON
+  END SUBROUTINE REASON_H
 
   ! text of swg_last_error(): the core's error of the calling thread for calls without a handle.
   ! The core guarantees only the NUL-terminated extent of that string (src/abi/abi.cpp, c_str()), so
@@ -476,7 +692,7 @@ CONTAINS
         CALL PUT_STATE(SPEC, AC1, COMPDA)
         ST = NERR
         IF (ST >= 0) ST = swg_sync(HANDLE, SPEC, CSTR('*'), SWG_FROM_HOST, EPOCH)
-        IF (ST < 0) CALL FATAL(ST)
+        IF (ST < 0) CALL FATAL_H(HANDLE, ST)
         ST2 = swg_spec_free(SPEC)
       END IF
     END IF
@@ -488,16 +704,17 @@ CONTAINS
   ! ---------------------------------------------------------------------------------------------
   ! the reason is never blank: the recorded spec failure, else the handle's text, else
   ! swg_last_error() (a failure of swg_create itself, before a handle exists)
-  SUBROUTINE FATAL(ST)
+  SUBROUTINE FATAL_H(H, ST)
+    TYPE(C_PTR), INTENT(IN) :: H
     INTEGER(C_INT32_T), INTENT(IN) :: ST
     CHARACTER(LEN=240) :: MSG
     CHARACTER(LEN=12) :: CODE
-    CALL REASON(MSG)
+    CALL REASON_H(H, MSG)
     IF (LEN_TRIM(MSG) == 0) CALL LASTERR(MSG)
     IF (LEN_TRIM(MSG) == 0) MSG = 'no error text from libswg'
     WRITE (CODE, '(I0)') ST
     CALL MSGERR(4, 'SWAN_GPU dispatch failed (status '//TRIM(CODE)//'): '//TRIM(MSG))
-  END SUBROUTINE FATAL
+  END SUBROUTINE FATAL_H
 
   FUNCTION CSTR(S) RESULT(C)
     CHARACTER(LEN=*), INTENT(IN) :: S
@@ -637,6 +854,79 @@ CONTAINS
                                 INT(MAX(SENTINEL, 0), C_INT64_T), P), NAME, S8(1:RANK))
   END SUBROUTINE PUTIA
 
+  ! Optional ALLOCATABLE array helpers: Fortran .AND. does not short-circuit, so always check
+  ! ALLOCATED(A) in an outer IF before querying SIZE(A) or SHAPE(A) (safe under -O0 -fcheck=all).
+  SUBROUTINE PUT_OPT_R1(SPEC, NAME, KLASS, UNIT, A)
+    TYPE(C_PTR), INTENT(IN) :: SPEC
+    CHARACTER(LEN=*), INTENT(IN) :: NAME, UNIT
+    INTEGER(C_INT32_T), INTENT(IN) :: KLASS
+    REAL, ALLOCATABLE, INTENT(IN), TARGET :: A(:)
+    IF (ALLOCATED(A)) THEN
+      IF (SIZE(A) > 0) THEN
+        CALL PUTRA(SPEC, NAME, KLASS, UNIT, A, 1, (/ SIZE(A) /))
+        RETURN
+      END IF
+    END IF
+    CALL PUTRA(SPEC, NAME, KLASS, UNIT, NOF32, 1, (/ 0 /))
+  END SUBROUTINE PUT_OPT_R1
+
+  SUBROUTINE PUT_OPT_R2(SPEC, NAME, KLASS, UNIT, A)
+    TYPE(C_PTR), INTENT(IN) :: SPEC
+    CHARACTER(LEN=*), INTENT(IN) :: NAME, UNIT
+    INTEGER(C_INT32_T), INTENT(IN) :: KLASS
+    REAL, ALLOCATABLE, INTENT(IN), TARGET :: A(:,:)
+    IF (ALLOCATED(A)) THEN
+      IF (SIZE(A) > 0) THEN
+        CALL PUTRA(SPEC, NAME, KLASS, UNIT, A, 2, SHAPE(A))
+        RETURN
+      END IF
+    END IF
+    CALL PUTRA(SPEC, NAME, KLASS, UNIT, NOF32, 2, (/ 0, 0 /))
+  END SUBROUTINE PUT_OPT_R2
+
+  SUBROUTINE PUT_OPT_R3(SPEC, NAME, KLASS, UNIT, A)
+    TYPE(C_PTR), INTENT(IN) :: SPEC
+    CHARACTER(LEN=*), INTENT(IN) :: NAME, UNIT
+    INTEGER(C_INT32_T), INTENT(IN) :: KLASS
+    REAL, ALLOCATABLE, INTENT(IN), TARGET :: A(:,:,:)
+    IF (ALLOCATED(A)) THEN
+      IF (SIZE(A) > 0) THEN
+        CALL PUTRA(SPEC, NAME, KLASS, UNIT, A, 3, SHAPE(A))
+        RETURN
+      END IF
+    END IF
+    CALL PUTRA(SPEC, NAME, KLASS, UNIT, NOF32, 3, (/ 0, 0, 0 /))
+  END SUBROUTINE PUT_OPT_R3
+
+  SUBROUTINE PUT_OPT_R4(SPEC, NAME, KLASS, UNIT, A)
+    TYPE(C_PTR), INTENT(IN) :: SPEC
+    CHARACTER(LEN=*), INTENT(IN) :: NAME, UNIT
+    INTEGER(C_INT32_T), INTENT(IN) :: KLASS
+    REAL, ALLOCATABLE, INTENT(IN), TARGET :: A(:,:,:,:)
+    IF (ALLOCATED(A)) THEN
+      IF (SIZE(A) > 0) THEN
+        CALL PUTRA(SPEC, NAME, KLASS, UNIT, A, 4, SHAPE(A))
+        RETURN
+      END IF
+    END IF
+    CALL PUTRA(SPEC, NAME, KLASS, UNIT, NOF32, 4, (/ 0, 0, 0, 0 /))
+  END SUBROUTINE PUT_OPT_R4
+
+  SUBROUTINE PUT_OPT_I1(SPEC, NAME, KLASS, A, SENTINEL)
+    TYPE(C_PTR), INTENT(IN) :: SPEC
+    CHARACTER(LEN=*), INTENT(IN) :: NAME
+    INTEGER(C_INT32_T), INTENT(IN) :: KLASS
+    INTEGER(C_INT32_T), ALLOCATABLE, INTENT(IN), TARGET :: A(:)
+    INTEGER, INTENT(IN) :: SENTINEL
+    IF (ALLOCATED(A)) THEN
+      IF (SIZE(A) > 0) THEN
+        CALL PUTIA(SPEC, NAME, KLASS, A, 1, (/ SIZE(A) /), SENTINEL)
+        RETURN
+      END IF
+    END IF
+    CALL PUTIA(SPEC, NAME, KLASS, NOI32, 1, (/ 0 /), SENTINEL)
+  END SUBROUTINE PUT_OPT_I1
+
   ! ---------------------------------------------------------------------------------------------
   ! immutable case data: effective options after ERRCHK, grids, visitation metadata
   SUBROUTINE PUT_CASE(SPEC, CROSS, BGRIDP)
@@ -772,6 +1062,8 @@ CONTAINS
     CALL PUTR(SPEC, 'YOFFS', SWG_CASE, ' ', YOFFS)
     CALL PUTR(SPEC, 'CDCAP', SWG_CASE, ' ', CDCAP)
     CALL PUTR(SPEC, 'ICEWIND', SWG_CASE, ' ', ICEWIND)
+    ! Anti-GSE wave age parameter (SWAN 41.51 swmod1.ftn:2884 SWCOMM4 WAVAGE, swanpre1.ftn:801; fail-closed for PROPSC=3)
+    CALL PUTR(SPEC, 'WAVAGE', SWG_CASE, 's', WAVAGE)
     IF (ITRIAD > 0) THEN
       CALL PUTL(SPEC, 'TCOLL', SWG_CASE, TCOLL)
       CALL PUTI(SPEC, 'MSC4D', SWG_CASE, MSC4D)
@@ -953,7 +1245,562 @@ CONTAINS
       ! (src/sched/unstruct_dag.h); SWEEP.COUNT stays 0, so the gate keeps OPTG = 5 on the Fortran path
       CALL PUT_UNSTRUCT(SPEC)
     END IF
+    ! --- Stage-2 host scalars & optional arrays (SP-C/D/F/G/H + VARAICE + XNL/QCM/BRAGG/OBST/DIFFR/SRFB)
+    CALL PUT_STAGE2(SPEC)
   END SUBROUTINE PUT_CASE
+
+  ! ---------------------------------------------------------------------------------------------
+  ! Complete Stage-2 host scalar & optional array exports (lane stage2-host-abi-wire, M-S2W2).
+  ! Every unallocated or zero-sized optional SWAN array uses the canonical empty entry (NOF32/NOI32,
+  ! extent 0, C_NULL_PTR), never reading unallocated memory or mutating any SWAN module variable.
+  SUBROUTINE PUT_STAGE2(SPEC)
+    USE SWCOMM2
+    USE SWCOMM3
+    USE SWCOMM4
+    USE M_GENARR, ONLY: KGRBND, LAYH, VEGDIL, VEGDRL, VEGNSL
+    USE M_SNL4, ONLY: MDIA, LAMBDA, CNL4_1, CNL4_2
+    USE M_DIFFR, ONLY: DIFPARAM, DIFPARDX, DIFPARDY
+    USE SwanBraggScat, ONLY: mkbx, mkby, dkbx, dkby, botspc, dpmean, fb, fbdxy
+    USE SwanQCM, ONLY: mkxc, mkyc, mxd, myd, ncoz, lensav, lensvd, lenwfd, lenwft, &
+                       disbk0, disbk1, kx, ky, xpsc, xpd, ypd, kxd, kyd
+    USE SwanIEM, ONLY: nf, nff, nif, nmax, ntf, dfiem, e_trsh, sflog, iss, iwt, itt, freq, E0, Ebig
+    TYPE(C_PTR), INTENT(IN) :: SPEC
+    INTEGER :: I_VAL
+
+    ! --- SWCOMM2 missing logical & orientation scalars (curvilinear, currents, spatially variable fields)
+    CALL PUTL(SPEC, 'CVLEFT', SWG_CASE, CVLEFT)
+    CALL PUTL(SPEC, 'LXOFFS', SWG_CASE, LXOFFS)
+    CALL PUTL(SPEC, 'VARAST', SWG_CASE, VARAST)
+    CALL PUTL(SPEC, 'VARNPL', SWG_CASE, VARNPL)
+    CALL PUTL(SPEC, 'VARTUR', SWG_CASE, VARTUR)
+    CALL PUTL(SPEC, 'VARMUD', SWG_CASE, VARMUD)
+    CALL PUTL(SPEC, 'VARAICE', SWG_CASE, VARAICE)
+    CALL PUTL(SPEC, 'VARHICE', SWG_CASE, VARHICE)
+    CALL PUTL(SPEC, 'VARHSS', SWG_CASE, VARHSS)
+    CALL PUTL(SPEC, 'VARTSS', SWG_CASE, VARTSS)
+    CALL PUTL(SPEC, 'VARDSS', SWG_CASE, VARDSS)
+    CALL PUTR(SPEC, 'COSVC', SWG_CASE, '', COSVC)
+    CALL PUTR(SPEC, 'SINVC', SWG_CASE, '', SINVC)
+    CALL PUTR(SPEC, 'COSWC', SWG_CASE, '', COSWC)
+    CALL PUTR(SPEC, 'SINWC', SWG_CASE, '', SINWC)
+
+    ! --- SWCOMM3 / SWCOMM4 missing physics/grid scalars & flags
+    CALL PUTR(SPEC, 'USCAP', SWG_CASE, 'm/s', USCAP)
+    CALL PUTR(SPEC, 'CASTD', SWG_CASE, 'K', CASTD)
+    CALL PUTR(SPEC, 'WLEV', SWG_CASE, 'm', WLEV)
+    CALL PUTR(SPEC, 'WBICETH', SWG_CASE, '', WBICETH)
+    CALL PUTR(SPEC, 'SIGMAG', SWG_CASE, '', SIGMAG)
+    CALL PUTR(SPEC, 'SY0', SWG_CASE, '', SY0)
+    CALL PUTR(SPEC, 'WDIP', SWG_CASE, 'deg', WDIP)
+    CALL PUTR(SPEC, 'HSRERR', SWG_CASE, '', HSRERR)
+    CALL PUTR(SPEC, 'DEGRAD', SWG_CASE, 'rad/deg', DEGRAD)
+    CALL PUTR(SPEC, 'PI2', SWG_CASE, '', PI2)
+    CALL PUTR(SPEC, 'LENDEG', SWG_CASE, 'm/deg', LENDEG)
+    CALL PUTR(SPEC, 'COSPC', SWG_CASE, '', COSPC)
+    CALL PUTR(SPEC, 'SINPC', SWG_CASE, '', SINPC)
+    CALL PUTR(SPEC, 'ALCP', SWG_CASE, 'rad', ALCP)
+    CALL PUTR(SPEC, 'DXRP', SWG_CASE, 'm', DXRP)
+    CALL PUTR(SPEC, 'DYRP', SWG_CASE, 'm', DYRP)
+    CALL PUTR(SPEC, 'XCP', SWG_CASE, 'm', XCP)
+    CALL PUTR(SPEC, 'YCP', SWG_CASE, 'm', YCP)
+    CALL PUTR(SPEC, 'SPDIR1', SWG_CASE, 'rad', SPDIR1)
+    CALL PUTR(SPEC, 'SPDIR2', SWG_CASE, 'rad', SPDIR2)
+    CALL PUTR(SPEC, 'XCGMIN', SWG_CASE, '', XCGMIN)
+    CALL PUTR(SPEC, 'XCGMAX', SWG_CASE, '', XCGMAX)
+    CALL PUTR(SPEC, 'YCGMIN', SWG_CASE, '', YCGMIN)
+    CALL PUTR(SPEC, 'YCGMAX', SWG_CASE, '', YCGMAX)
+    CALL PUTL(SPEC, 'LSPNAR', SWG_CASE, LSPNAR)
+    CALL PUTL(SPEC, 'MODGAM', SWG_CASE, MODGAM)
+    ! output requests that read M_DIFFR::DIFPARAM (IVTYPE 49 'DIFPAR', swanout1.ftn:2730-2741): SWAN fills it in
+    ! SWCOMP only; the S2 session does not return it and refuses such runs (fail-closed)
+    CALL PUTI(SPEC, 'OUTREQ.DIFPARAM', SWG_CASE, MIN(1, OUTREQ_COUNT(49)))
+    CALL PUTL(SPEC, 'ALOCMP', SWG_CASE, ALOCMP)
+    CALL PUTI(SPEC, 'PROJ_METHOD', SWG_CASE, PROJ_METHOD)
+    I_VAL = 0
+    IF (IVEG > 0) I_VAL = ILMAX
+    CALL PUTI(SPEC, 'ILMAX', SWG_CASE, I_VAL)
+    CALL PUTI(SPEC, 'NGRBND', SWG_CASE, NGRBND)
+
+    ! --- ST6 (IWIND=8 / IWCAP=8 / IDRAG=2..6) scalars & RDFSIN(100)
+    CALL PUTR(SPEC, 'A1SDS', SWG_CASE, '', A1SDS)
+    CALL PUTR(SPEC, 'A2SDS', SWG_CASE, '', A2SDS)
+    CALL PUTR(SPEC, 'P1SDS', SWG_CASE, '', P1SDS)
+    CALL PUTR(SPEC, 'P2SDS', SWG_CASE, '', P2SDS)
+    CALL PUTR(SPEC, 'CDSV', SWG_CASE, '', CDSV)
+    CALL PUTR(SPEC, 'FESWELL', SWG_CASE, '', FESWELL)
+    CALL PUTR(SPEC, 'RDCOEF', SWG_CASE, '', RDCOEF)
+    CALL PUTR(SPEC, 'B1Z', SWG_CASE, '', B1Z)
+    CALL PUTR(SPEC, 'WNDSCL', SWG_CASE, '', WNDSCL)
+    CALL PUTR(SPEC, 'CDFAC', SWG_CASE, '', CDFAC)
+    CALL PUTR(SPEC, 'FPI', SWG_CASE, '', FPI)
+    CALL PUTL(SPEC, 'UPWARDS', SWG_CASE, UPWARDS)
+    CALL PUTL(SPEC, 'VECTOR_TAU', SWG_CASE, VECTOR_TAU)
+    CALL PUTL(SPEC, 'TRUE_U10', SWG_CASE, TRUE_U10)
+    CALL PUTL(SPEC, 'ROGERS', SWG_CASE, ROGERS)
+    CALL PUTL(SPEC, 'ZIEGER', SWG_CASE, ZIEGER)
+    CALL PUTL(SPEC, 'ARDHUIN', SWG_CASE, ARDHUIN)
+    CALL PUTR1(SPEC, 'RDFSIN', SWG_CASE, '', RDFSIN, SIZE(RDFSIN))
+
+    ! --- Stage-2 fixed-size SWCOMM3 parameter arrays (mud, turbulence, Bragg, sea ice, QCM, shape)
+    CALL PUTR1(SPEC, 'PMUD', SWG_CASE, '', PMUD, SIZE(PMUD))
+    CALL PUTR1(SPEC, 'PTURBV', SWG_CASE, '', PTURBV, SIZE(PTURBV))
+    CALL PUTR1(SPEC, 'PBRAG', SWG_CASE, '', PBRAG, SIZE(PBRAG))
+    CALL PUTR1(SPEC, 'PSICE', SWG_CASE, '', PSICE, SIZE(PSICE))
+    CALL PUTR1(SPEC, 'PICE', SWG_CASE, '', PICE, SIZE(PICE))
+    CALL PUTR1(SPEC, 'PSCAT', SWG_CASE, '', PSCAT, SIZE(PSCAT))
+    CALL PUTR1(SPEC, 'PSHAPE', SWG_CASE, '', PSHAPE, SIZE(PSHAPE))
+    CALL PUTR1(SPEC, 'SPPARM', SWG_CASE, '', SPPARM, SIZE(SPPARM))
+
+    ! --- M_SNL4 (IQUAD=4 MDIA) scalars & optional arrays
+    CALL PUTI(SPEC, 'MDIA', SWG_CASE, MDIA)
+    CALL PUT_OPT_R1(SPEC, 'SNL4.LAMBDA', SWG_CASE, '', LAMBDA)
+    CALL PUT_OPT_R1(SPEC, 'SNL4.CNL4_1', SWG_CASE, '', CNL4_1)
+    CALL PUT_OPT_R1(SPEC, 'SNL4.CNL4_2', SWG_CASE, '', CNL4_2)
+
+    ! --- XNL (IQUAD=51,52,53) read-only xnl4v5.cfg metadata (never mutates m_xnldata)
+    CALL PUT_XNL_CFG(SPEC)
+
+    ! --- M_GENARR optional vegetation layers & KGRBND
+    CALL PUT_OPT_R1(SPEC, 'VEG.LAYH', SWG_CASE, 'm', LAYH)
+    CALL PUT_OPT_R1(SPEC, 'VEG.VEGDIL', SWG_CASE, 'm', VEGDIL)
+    CALL PUT_OPT_R1(SPEC, 'VEG.VEGDRL', SWG_CASE, '', VEGDRL)
+    CALL PUT_OPT_R1(SPEC, 'VEG.VEGNSL', SWG_CASE, '1/m2', VEGNSL)
+    CALL PUT_OPT_I1(SPEC, 'KGRBND', SWG_CASE, KGRBND, -1)
+
+    ! --- SwanBraggScat (IBRAG /= 0; SWBRBOT already ran in swanmain.ftn:523)
+    IF (IBRAG /= 0) THEN
+      CALL PUTI(SPEC, 'BRAG.MKBX', SWG_CASE, mkbx)
+      CALL PUTI(SPEC, 'BRAG.MKBY', SWG_CASE, mkby)
+      CALL PUTR(SPEC, 'BRAG.DKBX', SWG_CASE, '1/m', dkbx)
+      CALL PUTR(SPEC, 'BRAG.DKBY', SWG_CASE, '1/m', dkby)
+    ELSE
+      CALL PUTI(SPEC, 'BRAG.MKBX', SWG_CASE, 0)
+      CALL PUTI(SPEC, 'BRAG.MKBY', SWG_CASE, 0)
+      CALL PUTR(SPEC, 'BRAG.DKBX', SWG_CASE, '1/m', 0.0)
+      CALL PUTR(SPEC, 'BRAG.DKBY', SWG_CASE, '1/m', 0.0)
+    END IF
+    CALL PUT_OPT_R2(SPEC, 'BRAG.BOTSPC', SWG_CASE, '', botspc)
+    CALL PUT_OPT_R1(SPEC, 'BRAG.DPMEAN', SWG_CASE, 'm', dpmean)
+    CALL PUT_OPT_R3(SPEC, 'BRAG.FB', SWG_CASE, '', fb)
+    CALL PUT_OPT_R4(SPEC, 'BRAG.FBDXY', SWG_CASE, '', fbdxy)
+
+    ! --- SwanQCM (IQCM > 0 or IGEN == 4; SWQCINIT already ran in swanmain.ftn:743)
+    IF (IQCM > 0 .OR. IGEN == 4) THEN
+      CALL PUTI(SPEC, 'QCM.MKXC', SWG_CASE, mkxc)
+      CALL PUTI(SPEC, 'QCM.MKYC', SWG_CASE, mkyc)
+      CALL PUTI(SPEC, 'QCM.NCOZ', SWG_CASE, ncoz)
+      CALL PUTI(SPEC, 'QCM.LENSAV', SWG_CASE, lensav)
+      CALL PUTI(SPEC, 'QCM.LENWFT', SWG_CASE, lenwft)
+      IF (ISURF > 0 .AND. IGEN == 4) THEN
+        CALL PUTI(SPEC, 'QCM.MXD', SWG_CASE, mxd)
+        CALL PUTI(SPEC, 'QCM.MYD', SWG_CASE, myd)
+        CALL PUTI(SPEC, 'QCM.LENSVD', SWG_CASE, lensvd)
+        CALL PUTI(SPEC, 'QCM.LENWFD', SWG_CASE, lenwfd)
+      ELSE
+        CALL PUTI(SPEC, 'QCM.MXD', SWG_CASE, 0)
+        CALL PUTI(SPEC, 'QCM.MYD', SWG_CASE, 0)
+        CALL PUTI(SPEC, 'QCM.LENSVD', SWG_CASE, 0)
+        CALL PUTI(SPEC, 'QCM.LENWFD', SWG_CASE, 0)
+      END IF
+    ELSE
+      CALL PUTI(SPEC, 'QCM.MKXC', SWG_CASE, -1)
+      CALL PUTI(SPEC, 'QCM.MKYC', SWG_CASE, -1)
+      CALL PUTI(SPEC, 'QCM.NCOZ', SWG_CASE, 0)
+      CALL PUTI(SPEC, 'QCM.LENSAV', SWG_CASE, 0)
+      CALL PUTI(SPEC, 'QCM.LENWFT', SWG_CASE, 0)
+      CALL PUTI(SPEC, 'QCM.MXD', SWG_CASE, 0)
+      CALL PUTI(SPEC, 'QCM.MYD', SWG_CASE, 0)
+      CALL PUTI(SPEC, 'QCM.LENSVD', SWG_CASE, 0)
+      CALL PUTI(SPEC, 'QCM.LENWFD', SWG_CASE, 0)
+    END IF
+    ! SVALQI input grids the QC routines read (SwanQCM.ftn90:845/850 DEPTH/WLEVL, :1081-1082 UXB/UYB)
+    IF (IQCM > 0 .OR. IGEN == 4) CALL PUT_QCM_INGRIDS(SPEC)
+    ! INPGRID WIND geometry (SWRBC swanmain.ftn:5224-5231 SVALQI grids 5/6), scalars only (D-S21-H115)
+    IF (VARWI) CALL PUT_WIND_INGRIDS(SPEC)
+    CALL PUT_OPT_R1(SPEC, 'QCM.DISBK0', SWG_STEP, '', disbk0)
+    CALL PUT_OPT_R1(SPEC, 'QCM.DISBK1', SWG_STEP, '', disbk1)
+    CALL PUT_OPT_R1(SPEC, 'QCM.KX', SWG_CASE, '1/m', kx)
+    CALL PUT_OPT_R1(SPEC, 'QCM.KY', SWG_CASE, '1/m', ky)
+    CALL PUT_OPT_R1(SPEC, 'QCM.XPSC', SWG_CASE, 'm', xpsc)
+    CALL PUT_OPT_R1(SPEC, 'QCM.XPD', SWG_CASE, 'm', xpd)
+    CALL PUT_OPT_R1(SPEC, 'QCM.YPD', SWG_CASE, 'm', ypd)
+    CALL PUT_OPT_R1(SPEC, 'QCM.KXD', SWG_CASE, '1/m', kxd)
+    CALL PUT_OPT_R1(SPEC, 'QCM.KYD', SWG_CASE, '1/m', kyd)
+
+    ! --- M_DIFFR optional diffraction arrays
+    CALL PUT_OPT_R1(SPEC, 'DIFFR.DIFPARAM', SWG_STEP, '', DIFPARAM)
+    CALL PUT_OPT_R1(SPEC, 'DIFFR.DIFPARDX', SWG_STEP, '', DIFPARDX)
+    CALL PUT_OPT_R1(SPEC, 'DIFFR.DIFPARDY', SWG_STEP, '', DIFPARDY)
+
+    ! --- M_OBSTA flattened obstacle descriptors
+    CALL PUT_OBSTACLES(SPEC)
+
+    ! --- SwanIEM (LSRFB) surfbeat scalars & optional arrays
+    IF (LSRFB) THEN
+      CALL PUTI(SPEC, 'SRFB.NMAX', SWG_CASE, nmax)
+      CALL PUTI(SPEC, 'SRFB.NTF', SWG_STEP, ntf)
+      CALL PUTR(SPEC, 'SRFB.DFIEM', SWG_CASE, 'Hz', dfiem)
+      CALL PUTR(SPEC, 'SRFB.E_TRSH', SWG_CASE, '', e_trsh)
+      CALL PUTL(SPEC, 'SRFB.SFLOG', SWG_CASE, sflog)
+      IF (ntf > 0) THEN
+        CALL PUTI(SPEC, 'SRFB.NF', SWG_STEP, nf)
+        CALL PUTI(SPEC, 'SRFB.NFF', SWG_STEP, nff)
+        CALL PUTI(SPEC, 'SRFB.NIF', SWG_STEP, nif)
+      ELSE
+        CALL PUTI(SPEC, 'SRFB.NF', SWG_STEP, 0)
+        CALL PUTI(SPEC, 'SRFB.NFF', SWG_STEP, 0)
+        CALL PUTI(SPEC, 'SRFB.NIF', SWG_STEP, 0)
+      END IF
+    ELSE
+      CALL PUTI(SPEC, 'SRFB.NMAX', SWG_CASE, 0)
+      CALL PUTI(SPEC, 'SRFB.NTF', SWG_STEP, -9)
+      CALL PUTR(SPEC, 'SRFB.DFIEM', SWG_CASE, 'Hz', 0.0)
+      CALL PUTR(SPEC, 'SRFB.E_TRSH', SWG_CASE, '', 0.0)
+      CALL PUTL(SPEC, 'SRFB.SFLOG', SWG_CASE, .FALSE.)
+      CALL PUTI(SPEC, 'SRFB.NF', SWG_STEP, 0)
+      CALL PUTI(SPEC, 'SRFB.NFF', SWG_STEP, 0)
+      CALL PUTI(SPEC, 'SRFB.NIF', SWG_STEP, 0)
+    END IF
+    CALL PUT_OPT_I1(SPEC, 'SRFB.ISS', SWG_STEP, iss, -1)
+    CALL PUT_OPT_I1(SPEC, 'SRFB.IWT', SWG_STEP, iwt, -1)
+    CALL PUT_OPT_I1(SPEC, 'SRFB.ITT', SWG_STEP, itt, -1)
+    CALL PUT_OPT_R1(SPEC, 'SRFB.FREQ', SWG_STEP, 'rad/s', freq)
+    CALL PUT_OPT_R2(SPEC, 'SRFB.E0', SWG_STEP, 'J/m2', E0)
+    CALL PUT_OPT_R3(SPEC, 'SRFB.EBIG', SWG_STEP, ' ', Ebig)
+  END SUBROUTINE PUT_STAGE2
+
+  ! ---------------------------------------------------------------------------------------------
+  ! SwanQCM input grids (lane stage2-s2-session-glue, M-S2G): the raw SVALQI operands
+  ! (swanmain.ftn:5573 SVALQI(XP, YP, IGRID, ARRINP, ...): SWCOMM2 IGTYPE/MXG/MYG/XPG/YPG/COSPG/SINPG/
+  ! DXG/DYG/EXCFLD(IGRID) + M_GENARR ARRINP) of the grids SwanQCM.ftn90 interpolates: 1 = DEPTH (:845),
+  ! 2/3 = UXB/UYB (:1081-1082), 7 = WLEVL (:850). Read-only; a grid whose array is not allocated (never
+  ! read by SWAN for this configuration) is left absent and the core fails closed if it needs it.
+  SUBROUTINE PUT_QCM_INGRIDS(SPEC)
+    USE SWCOMM2, ONLY: IGTYPE, MXG, MYG, XPG, YPG, COSPG, SINPG, DXG, DYG, EXCFLD
+    USE M_GENARR, ONLY: DEPTH, UXB, UYB, WLEVL
+    TYPE(C_PTR), INTENT(IN) :: SPEC
+    IF (ALLOCATED(DEPTH)) CALL PUT_QCM_INGRID(SPEC, 'QCM.G1', 1, DEPTH)
+    IF (ALLOCATED(UXB))   CALL PUT_QCM_INGRID(SPEC, 'QCM.G2', 2, UXB)
+    IF (ALLOCATED(UYB))   CALL PUT_QCM_INGRID(SPEC, 'QCM.G3', 3, UYB)
+    IF (ALLOCATED(WLEVL)) CALL PUT_QCM_INGRID(SPEC, 'QCM.G7', 7, WLEVL)
+  CONTAINS
+    SUBROUTINE PUT_QCM_INGRID(SPEC_, PF, IG, A)
+      TYPE(C_PTR), INTENT(IN) :: SPEC_
+      CHARACTER(LEN=*), INTENT(IN) :: PF
+      INTEGER, INTENT(IN) :: IG
+      REAL, INTENT(IN), TARGET, CONTIGUOUS :: A(:)
+      IF (SIZE(A) < 1) RETURN
+      CALL PUTI(SPEC_, PF//'.IGTYPE', SWG_CASE, IGTYPE(IG))
+      CALL PUTI(SPEC_, PF//'.MXG', SWG_CASE, MXG(IG))
+      CALL PUTI(SPEC_, PF//'.MYG', SWG_CASE, MYG(IG))
+      CALL PUTR(SPEC_, PF//'.XPG', SWG_CASE, 'm', XPG(IG))
+      CALL PUTR(SPEC_, PF//'.YPG', SWG_CASE, 'm', YPG(IG))
+      CALL PUTR(SPEC_, PF//'.COSPG', SWG_CASE, '', COSPG(IG))
+      CALL PUTR(SPEC_, PF//'.SINPG', SWG_CASE, '', SINPG(IG))
+      CALL PUTR(SPEC_, PF//'.DXG', SWG_CASE, 'm', DXG(IG))
+      CALL PUTR(SPEC_, PF//'.DYG', SWG_CASE, 'm', DYG(IG))
+      CALL PUTR(SPEC_, PF//'.EXCFLD', SWG_CASE, '', EXCFLD(IG))
+      ! the field may change between time steps (nonstationary input): STEP class
+      CALL PUTRA(SPEC_, PF//'.ARR', SWG_STEP, '', A, 1, (/ SIZE(A) /))
+    END SUBROUTINE PUT_QCM_INGRID
+  END SUBROUTINE PUT_QCM_INGRIDS
+
+  ! ---------------------------------------------------------------------------------------------
+  ! INPGRID WIND geometry (lane stage21-h115-fix, D-S21-H115): the read-only SWCOMM2 scalars of the two
+  ! SVALQI input grids SWRBC interpolates the wind from (swanmain.ftn:5224-5231
+  ! UU = SVALQI(XP,YP,5,WXI,0,IX,IY), VV = SVALQI(XP,YP,6,WYI,0,IX,IY); SVALQI swanmain.ftn:5573ff reads
+  ! IGTYPE/MXG/MYG/XPG/YPG/COSPG/SINPG/DXG/DYG/EXCFLD(IGRID)). No array payload: swg-serve receives the
+  ! raw WXI/WYI per hour ("format": "inpgrid") and evaluates SWRBC itself. Called only when VARWI.
+  SUBROUTINE PUT_WIND_INGRIDS(SPEC)
+    USE SWCOMM2, ONLY: IGTYPE, MXG, MYG, XPG, YPG, COSPG, SINPG, DXG, DYG, EXCFLD
+    TYPE(C_PTR), INTENT(IN) :: SPEC
+    CALL PUT_WIND_INGRID('WIND.G5', 5)
+    CALL PUT_WIND_INGRID('WIND.G6', 6)
+  CONTAINS
+    SUBROUTINE PUT_WIND_INGRID(PF, IG)
+      CHARACTER(LEN=*), INTENT(IN) :: PF
+      INTEGER, INTENT(IN) :: IG
+      CALL PUTI(SPEC, PF//'.IGTYPE', SWG_CASE, IGTYPE(IG))
+      CALL PUTI(SPEC, PF//'.MXG', SWG_CASE, MXG(IG))
+      CALL PUTI(SPEC, PF//'.MYG', SWG_CASE, MYG(IG))
+      CALL PUTR(SPEC, PF//'.XPG', SWG_CASE, 'm', XPG(IG))
+      CALL PUTR(SPEC, PF//'.YPG', SWG_CASE, 'm', YPG(IG))
+      CALL PUTR(SPEC, PF//'.COSPG', SWG_CASE, '', COSPG(IG))
+      CALL PUTR(SPEC, PF//'.SINPG', SWG_CASE, '', SINPG(IG))
+      CALL PUTR(SPEC, PF//'.DXG', SWG_CASE, 'm', DXG(IG))
+      CALL PUTR(SPEC, PF//'.DYG', SWG_CASE, 'm', DYG(IG))
+      CALL PUTR(SPEC, PF//'.EXCFLD', SWG_CASE, '', EXCFLD(IG))
+    END SUBROUTINE PUT_WIND_INGRID
+  END SUBROUTINE PUT_WIND_INGRIDS
+
+  ! ---------------------------------------------------------------------------------------------
+  ! Read-only mirror of mod_xnl4v5.ftn90:Q_SETCONFIG (lines 5654-5815) into local variables ONLY
+  ! (zero mutation of m_xnldata; uses NEWUNIT so SWAN's I/O unit table is untouched).
+  SUBROUTINE PUT_XNL_CFG(SPEC)
+    USE SWCOMM3, ONLY: IQUAD
+    TYPE(C_PTR), INTENT(IN) :: SPEC
+    LOGICAL :: EX
+    INTEGER :: IXQ, LU, IOS, I, IC, MK_A_L, MK_B_L, MA_A_L, MA_B_L
+    INTEGER :: NLOCUS0_L, IQ_COMPACT_L, ID_FACMAX_L, IQ_FILT_L, IQ_GAULEG_L, IQ_INTERP_L
+    INTEGER :: IQ_LOCUS_L, IQ_LUMP_L, IQ_MOD_L, IQ_NSIMP_L, IQ_QRULE_L, IQ_SEARCH_L
+    INTEGER :: IQ_SYM_L, IQ_TAIL_L, IQ_GEOM_L, IQ_DSCALE_L, IQ_DISP_L, IQ_CPLE_L, IQ_GRID_L
+    REAL :: QF_KRAT_L, QF_DMAX_L, QF_FRAC_L, Q_SECTOR_L, FF_TAIL_L, Q_DSTEP_L, RPAR
+    CHARACTER(LEN=10) :: CPAR
+
+    ! Defaults matching mod_xnl4v5.ftn90:5654-5712 + swancom1.ftn:1478 (IXGRID=3)
+    NLOCUS0_L    = 30
+    IQ_COMPACT_L = 1
+    ID_FACMAX_L  = 2
+    IQ_FILT_L    = 1
+    IQ_GAULEG_L  = 0
+    IQ_INTERP_L  = 1
+    IQ_LOCUS_L   = 2
+    IQ_LUMP_L    = 0
+    IQ_MOD_L     = 1
+    IQ_NSIMP_L   = 0
+    IQ_QRULE_L   = 1
+    IQ_SEARCH_L  = 0
+    IQ_SYM_L     = 1
+    IQ_TAIL_L    = 1
+    IQ_GRID_L    = 3
+    IQ_GEOM_L    = 0
+    IQ_DSCALE_L  = 0
+    IQ_DISP_L    = 1
+    IQ_CPLE_L    = 1
+    QF_KRAT_L    = 2.5
+    QF_DMAX_L    = 75.0
+    QF_FRAC_L    = 0.1
+    Q_SECTOR_L   = 120.0
+    FF_TAIL_L    = 0.75
+    Q_DSTEP_L    = 0.1
+
+    EX = .FALSE.
+    IF (IQUAD == 51 .OR. IQUAD == 52 .OR. IQUAD == 53) THEN
+      IXQ = IQUAD - 50
+      IF (IXQ == 2) THEN
+        IQ_DSCALE_L = 1
+      ELSE IF (IXQ == 3) THEN
+        IQ_DISP_L = 2
+        IQ_CPLE_L = 2
+      END IF
+      INQUIRE(FILE='xnl4v5.cfg', EXIST=EX)
+      IF (EX) THEN
+        OPEN(NEWUNIT=LU, FILE='xnl4v5.cfg', STATUS='OLD', FORM='FORMATTED', ACTION='READ', IOSTAT=IOS)
+        IF (IOS == 0) THEN
+          ! Exact list-directed loop mirror of SWAN 41.51 mod_xnl4v5.ftn90:5747-5813 (Q_SETCONFIG):
+          ! READ(LU, *) spans records when keyword and numeric value are on separate lines, and leaves
+          ! CPAR/RPAR unchanged on list-directed null/slash (e.g. 'SEARCH /').
+          CPAR = ' '
+          RPAR = 0.0
+          DO WHILE (IOS == 0)
+            READ(LU, *, IOSTAT=IOS) CPAR, RPAR
+            IF (IOS /= 0) EXIT
+            DO I = 1, LEN_TRIM(CPAR)
+              IC = ICHAR(CPAR(I:I))
+              IF (IC >= ICHAR('a') .AND. IC <= ICHAR('z')) CPAR(I:I) = CHAR(IC - 32)
+            END DO
+            SELECT CASE (TRIM(CPAR))
+              CASE ('DSTEP');    Q_DSTEP_L    = RPAR
+              CASE ('F_DMAX');   QF_DMAX_L    = RPAR
+              CASE ('F_KRAT');   QF_KRAT_L    = RPAR
+              CASE ('FF_TAIL');  FF_TAIL_L    = RPAR
+              CASE ('F_FRAC');   QF_FRAC_L    = RPAR
+              CASE ('NLOCUS');   NLOCUS0_L    = INT(RPAR)
+              CASE ('SECTOR');   Q_SECTOR_L   = RPAR
+              CASE ('GEOM');     IQ_GEOM_L    = MERGE(0, INT(RPAR), INT(RPAR) == 1)
+              CASE ('COMPACT');  IQ_COMPACT_L = INT(RPAR)
+              CASE ('COUPLING'); IQ_CPLE_L    = INT(RPAR)
+              CASE ('DISPER');   IQ_DISP_L    = INT(RPAR)
+              CASE ('DSCALE');   IQ_DSCALE_L  = INT(RPAR)
+              CASE ('FILT');     IQ_FILT_L    = INT(RPAR)
+              CASE ('GAULEG');   IQ_GAULEG_L  = INT(RPAR); IQ_QRULE_L = 3
+              CASE ('GRID');     IQ_GRID_L    = INT(RPAR)
+              CASE ('INTERP');   IQ_INTERP_L  = INT(RPAR)
+              CASE ('LOCUS');    IQ_LOCUS_L   = INT(RPAR)
+              CASE ('LUMPING');  IQ_LUMP_L    = INT(RPAR)
+              CASE ('MODIFY');   IQ_MOD_L     = INT(RPAR)
+              CASE ('NSIMP');    IQ_NSIMP_L   = INT(RPAR); IQ_QRULE_L = 2
+              CASE ('SEARCH');   IQ_SEARCH_L  = INT(RPAR)
+              CASE ('SYM');      IQ_SYM_L     = INT(RPAR)
+              CASE ('TAIL');     IQ_TAIL_L    = INT(RPAR)
+              CASE ('MTEST')
+                BACKSPACE(LU)
+                READ(LU, *, IOSTAT=IOS) CPAR, MK_A_L, MK_B_L, MA_A_L, MA_B_L
+            END SELECT
+          END DO
+          CLOSE(LU)
+        END IF
+      END IF
+    END IF
+
+    CALL PUTL(SPEC, 'XNL.CFG_EXISTS', SWG_CASE, EX)
+    CALL PUTI(SPEC, 'XNL.IQ_SEARCH', SWG_CASE, IQ_SEARCH_L)
+    CALL PUTI(SPEC, 'XNL.IQ_GRID', SWG_CASE, IQ_GRID_L)
+    CALL PUTI(SPEC, 'XNL.IQ_DISP', SWG_CASE, IQ_DISP_L)
+    CALL PUTI(SPEC, 'XNL.IQ_CPLE', SWG_CASE, IQ_CPLE_L)
+    CALL PUTI(SPEC, 'XNL.IQ_GEOM', SWG_CASE, IQ_GEOM_L)
+    CALL PUTI(SPEC, 'XNL.IQ_DSCALE', SWG_CASE, IQ_DSCALE_L)
+    CALL PUTI(SPEC, 'XNL.IQ_FILT', SWG_CASE, IQ_FILT_L)
+    CALL PUTI(SPEC, 'XNL.IQ_COMPACT', SWG_CASE, IQ_COMPACT_L)
+    CALL PUTI(SPEC, 'XNL.IQ_INTERP', SWG_CASE, IQ_INTERP_L)
+    CALL PUTI(SPEC, 'XNL.IQ_LOCUS', SWG_CASE, IQ_LOCUS_L)
+    CALL PUTI(SPEC, 'XNL.IQ_MOD', SWG_CASE, IQ_MOD_L)
+    CALL PUTI(SPEC, 'XNL.IQ_SYM', SWG_CASE, IQ_SYM_L)
+    CALL PUTI(SPEC, 'XNL.IQ_TAIL', SWG_CASE, IQ_TAIL_L)
+    CALL PUTI(SPEC, 'XNL.IQ_LUMP', SWG_CASE, IQ_LUMP_L)
+    CALL PUTI(SPEC, 'XNL.IQ_GAULEG', SWG_CASE, IQ_GAULEG_L)
+    CALL PUTI(SPEC, 'XNL.IQ_NSIMP', SWG_CASE, IQ_NSIMP_L)
+    CALL PUTI(SPEC, 'XNL.IQ_QRULE', SWG_CASE, IQ_QRULE_L)
+    CALL PUTI(SPEC, 'XNL.ID_FACMAX', SWG_CASE, ID_FACMAX_L)
+    CALL PUTI(SPEC, 'XNL.NLOCUS0', SWG_CASE, NLOCUS0_L)
+    CALL PUTR(SPEC, 'XNL.QF_KRAT', SWG_CASE, '', QF_KRAT_L)
+    CALL PUTR(SPEC, 'XNL.QF_DMAX', SWG_CASE, 'deg', QF_DMAX_L)
+    CALL PUTR(SPEC, 'XNL.QF_FRAC', SWG_CASE, '', QF_FRAC_L)
+    CALL PUTR(SPEC, 'XNL.FF_TAIL', SWG_CASE, '', FF_TAIL_L)
+    CALL PUTR(SPEC, 'XNL.Q_SECTOR', SWG_CASE, 'deg', Q_SECTOR_L)
+    CALL PUTR(SPEC, 'XNL.Q_DSTEP', SWG_CASE, 'm', Q_DSTEP_L)
+  END SUBROUTINE PUT_XNL_CFG
+
+  ! ---------------------------------------------------------------------------------------------
+  ! Flatten M_OBSTA linked list FOBSTAC into contiguous module-owned arrays (borrowed by SPEC).
+  ! Pointer components TRCF1D/TRCF2D/IGFRQD are guarded strictly by SWAN's allocating switches
+  ! (TRTYPE==11, TRTYPE==12, IGTYP==1; swanpre1.ftn:1033,1071, swanmain.ftn:4217), never ASSOCIATED.
+  SUBROUTINE PUT_OBSTACLES(SPEC)
+    USE SWCOMM3, ONLY: NUMOBS, MDC, MSC
+    USE M_OBSTA, ONLY: OBSTDAT, FOBSTAC
+    TYPE(C_PTR), INTENT(IN) :: SPEC
+    TYPE(OBSTDAT), POINTER :: COBST
+    INTEGER :: II, N_CR, N_1D, N_2D, N_IG, P_CR, P_1D, P_2D, P_IG, ID, IS, K
+
+    IF (NUMOBS <= 0) THEN
+      CALL PUTIA(SPEC, 'OBST.INT', SWG_CASE, NOI32, 2, (/ 8, 0 /), -1)
+      CALL PUTRA(SPEC, 'OBST.REAL', SWG_CASE, '', NOF32, 2, (/ 19, 0 /))
+      CALL PUTIA(SPEC, 'OBST.CRPTR', SWG_CASE, NOI32, 1, (/ 0 /), -1)
+      CALL PUTRA(SPEC, 'OBST.XCRP', SWG_CASE, '', NOF32, 1, (/ 0 /))
+      CALL PUTRA(SPEC, 'OBST.YCRP', SWG_CASE, '', NOF32, 1, (/ 0 /))
+      CALL PUTIA(SPEC, 'OBST.TR1D.PTR', SWG_CASE, NOI32, 1, (/ 0 /), -1)
+      CALL PUTRA(SPEC, 'OBST.TR1D', SWG_CASE, '', NOF32, 1, (/ 0 /))
+      CALL PUTIA(SPEC, 'OBST.TR2D.PTR', SWG_CASE, NOI32, 1, (/ 0 /), -1)
+      CALL PUTRA(SPEC, 'OBST.TR2D', SWG_CASE, '', NOF32, 1, (/ 0 /))
+      CALL PUTIA(SPEC, 'OBST.IGFRQ.PTR', SWG_CASE, NOI32, 1, (/ 0 /), -1)
+      CALL PUTRA(SPEC, 'OBST.IGFRQ', SWG_CASE, '', NOF32, 1, (/ 0 /))
+      RETURN
+    END IF
+
+    ! Pass 1: compute total CSR lengths
+    N_CR = 0; N_1D = 0; N_2D = 0; N_IG = 0
+    COBST => FOBSTAC
+    DO II = 1, NUMOBS
+      N_CR = N_CR + MAX(0, COBST%NCRPTS)
+      IF (COBST%TRTYPE == 11) N_1D = N_1D + MSC
+      IF (COBST%TRTYPE == 12) N_2D = N_2D + MDC * MSC
+      IF (COBST%IGTYP  ==  1) N_IG = N_IG + MSC
+      IF (II < NUMOBS) THEN
+        IF (.NOT. ASSOCIATED(COBST%NEXTOBST)) EXIT
+        COBST => COBST%NEXTOBST
+      END IF
+    END DO
+
+    IF (ALLOCATED(OBST_INT))     DEALLOCATE(OBST_INT)
+    IF (ALLOCATED(OBST_REAL))    DEALLOCATE(OBST_REAL)
+    IF (ALLOCATED(OBST_CRPTR))   DEALLOCATE(OBST_CRPTR)
+    IF (ALLOCATED(OBST_XCRP))    DEALLOCATE(OBST_XCRP)
+    IF (ALLOCATED(OBST_YCRP))    DEALLOCATE(OBST_YCRP)
+    IF (ALLOCATED(OBST_TR1DPTR)) DEALLOCATE(OBST_TR1DPTR)
+    IF (ALLOCATED(OBST_TR1D))    DEALLOCATE(OBST_TR1D)
+    IF (ALLOCATED(OBST_TR2DPTR)) DEALLOCATE(OBST_TR2DPTR)
+    IF (ALLOCATED(OBST_TR2D))    DEALLOCATE(OBST_TR2D)
+    IF (ALLOCATED(OBST_IGPTR))   DEALLOCATE(OBST_IGPTR)
+    IF (ALLOCATED(OBST_IGFRQ))   DEALLOCATE(OBST_IGFRQ)
+
+    ALLOCATE(OBST_INT(8, NUMOBS), OBST_REAL(19, NUMOBS), OBST_CRPTR(NUMOBS + 1))
+    ALLOCATE(OBST_TR1DPTR(NUMOBS + 1), OBST_TR2DPTR(NUMOBS + 1), OBST_IGPTR(NUMOBS + 1))
+    ALLOCATE(OBST_XCRP(MAX(1, N_CR)), OBST_YCRP(MAX(1, N_CR)))
+    ALLOCATE(OBST_TR1D(MAX(1, N_1D)), OBST_TR2D(MAX(1, N_2D)), OBST_IGFRQ(MAX(1, N_IG)))
+
+    ! Pass 2: populate flat tables
+    P_CR = 1; P_1D = 1; P_2D = 1; P_IG = 1
+    COBST => FOBSTAC
+    DO II = 1, NUMOBS
+      OBST_INT(1, II) = COBST%TRTYPE
+      OBST_INT(2, II) = COBST%RFTYP1
+      OBST_INT(3, II) = COBST%RFTYP2
+      OBST_INT(4, II) = COBST%RFTYP3
+      OBST_INT(5, II) = COBST%FBTYP1
+      OBST_INT(6, II) = COBST%FBTYP2
+      OBST_INT(7, II) = COBST%IGTYP
+      OBST_INT(8, II) = COBST%NCRPTS
+      OBST_REAL(1:3,   II) = COBST%TRCOEF(1:3)
+      OBST_REAL(4:9,   II) = COBST%RFCOEF(1:6)
+      OBST_REAL(10:12, II) = COBST%FBCOEF(1:3)
+      OBST_REAL(13:19, II) = COBST%IGCOEF(1:7)
+
+      OBST_CRPTR(II) = P_CR
+      IF (COBST%NCRPTS > 0) THEN
+        OBST_XCRP(P_CR:P_CR + COBST%NCRPTS - 1) = COBST%XCRP(1:COBST%NCRPTS)
+        OBST_YCRP(P_CR:P_CR + COBST%NCRPTS - 1) = COBST%YCRP(1:COBST%NCRPTS)
+        P_CR = P_CR + COBST%NCRPTS
+      END IF
+      OBST_TR1DPTR(II) = P_1D
+      IF (COBST%TRTYPE == 11) THEN
+        OBST_TR1D(P_1D:P_1D + MSC - 1) = COBST%TRCF1D(1:MSC)
+        P_1D = P_1D + MSC
+      END IF
+      OBST_TR2DPTR(II) = P_2D
+      IF (COBST%TRTYPE == 12) THEN
+        K = P_2D
+        DO IS = 1, MSC
+          DO ID = 1, MDC
+            OBST_TR2D(K) = COBST%TRCF2D(ID, IS)
+            K = K + 1
+          END DO
+        END DO
+        P_2D = K
+      END IF
+      OBST_IGPTR(II) = P_IG
+      IF (COBST%IGTYP == 1) THEN
+        OBST_IGFRQ(P_IG:P_IG + MSC - 1) = COBST%IGFRQD(1:MSC)
+        P_IG = P_IG + MSC
+      END IF
+      IF (II < NUMOBS) THEN
+        IF (.NOT. ASSOCIATED(COBST%NEXTOBST)) EXIT
+        COBST => COBST%NEXTOBST
+      END IF
+    END DO
+    OBST_CRPTR(NUMOBS + 1)   = P_CR
+    OBST_TR1DPTR(NUMOBS + 1) = P_1D
+    OBST_TR2DPTR(NUMOBS + 1) = P_2D
+    OBST_IGPTR(NUMOBS + 1)   = P_IG
+
+    CALL PUTIA(SPEC, 'OBST.INT', SWG_CASE, OBST_INT, 2, (/ 8, NUMOBS /), -1)
+    CALL PUTRA(SPEC, 'OBST.REAL', SWG_CASE, '', OBST_REAL, 2, (/ 19, NUMOBS /))
+    CALL PUTIA(SPEC, 'OBST.CRPTR', SWG_CASE, OBST_CRPTR, 1, (/ NUMOBS + 1 /), -1)
+    IF (N_CR > 0) THEN
+      CALL PUTRA(SPEC, 'OBST.XCRP', SWG_CASE, '', OBST_XCRP, 1, (/ N_CR /))
+      CALL PUTRA(SPEC, 'OBST.YCRP', SWG_CASE, '', OBST_YCRP, 1, (/ N_CR /))
+    ELSE
+      CALL PUTRA(SPEC, 'OBST.XCRP', SWG_CASE, '', NOF32, 1, (/ 0 /))
+      CALL PUTRA(SPEC, 'OBST.YCRP', SWG_CASE, '', NOF32, 1, (/ 0 /))
+    END IF
+    CALL PUTIA(SPEC, 'OBST.TR1D.PTR', SWG_CASE, OBST_TR1DPTR, 1, (/ NUMOBS + 1 /), -1)
+    IF (N_1D > 0) THEN
+      CALL PUTRA(SPEC, 'OBST.TR1D', SWG_CASE, '', OBST_TR1D, 1, (/ N_1D /))
+    ELSE
+      CALL PUTRA(SPEC, 'OBST.TR1D', SWG_CASE, '', NOF32, 1, (/ 0 /))
+    END IF
+    CALL PUTIA(SPEC, 'OBST.TR2D.PTR', SWG_CASE, OBST_TR2DPTR, 1, (/ NUMOBS + 1 /), -1)
+    IF (N_2D > 0) THEN
+      CALL PUTRA(SPEC, 'OBST.TR2D', SWG_CASE, '', OBST_TR2D, 1, (/ N_2D /))
+    ELSE
+      CALL PUTRA(SPEC, 'OBST.TR2D', SWG_CASE, '', NOF32, 1, (/ 0 /))
+    END IF
+    CALL PUTIA(SPEC, 'OBST.IGFRQ.PTR', SWG_CASE, OBST_IGPTR, 1, (/ NUMOBS + 1 /), -1)
+    IF (N_IG > 0) THEN
+      CALL PUTRA(SPEC, 'OBST.IGFRQ', SWG_CASE, '', OBST_IGFRQ, 1, (/ N_IG /))
+    ELSE
+      CALL PUTRA(SPEC, 'OBST.IGFRQ', SWG_CASE, '', NOF32, 1, (/ 0 /))
+    END IF
+  END SUBROUTINE PUT_OBSTACLES
 
   ! ---------------------------------------------------------------------------------------------
   ! OPTG = 5: mesh topology and the exact serial sweep visitation of SwanCompUnstruc (ADR-0007).
@@ -974,16 +1821,17 @@ CONTAINS
   SUBROUTINE PUT_UNSTRUCT(SPEC)
     USE SWCOMM3, ONLY: PI, PI2, FULCIR
     USE SWCOMM4, ONLY: KSPHER
-    USE SwanGriddata, ONLY: nverts, ncells, nsweep, asort
-    USE SwanGridobjects, ONLY: verttype, celltype, gridobject, VERTX, VERTY, VMARKER, VBC, CELLID, &
-                               CELLV1, CELLV2, CELLV3
+    USE SwanGriddata, ONLY: nverts, ncells, nfaces, nsweep, asort
+    USE SwanGridobjects, ONLY: verttype, celltype, facetype, gridobject, VERTX, VERTY, VMARKER, VBC, CELLID, &
+                               CELLV1, CELLV2, CELLV3, FACEV1, FACEV2, FMARKER
     USE SwanCompdata, ONLY: vlist, flist, fptr, nfront
     TYPE(C_PTR), INTENT(IN) :: SPEC
     ! SwanCompUnstruc.ftn90:126 `integer, parameter :: itswp = 4` (local there, mirrored here)
     INTEGER, PARAMETER :: ITSWP = 4
     TYPE(verttype), DIMENSION(:), POINTER :: VERT
     TYPE(celltype), DIMENSION(:), POINTER :: CELL
-    INTEGER :: J, JC, K, NNZ, ICELL, ISW
+    TYPE(facetype), DIMENSION(:), POINTER :: FACE
+    INTEGER :: J, JC, K, NNZ, ICELL, IFACE, ISW
 
     ! (the grid objects themselves exist whenever OPTG = 5 reaches a COMPUTE: SwanInitCompGrid)
     IF (.NOT.(ALLOCATED(vlist) .AND. ALLOCATED(flist) .AND. ALLOCATED(fptr) .AND. ALLOCATED(nfront)) &
@@ -993,6 +1841,7 @@ CONTAINS
     END IF
     VERT => gridobject%vert_grid
     CELL => gridobject%cell_grid
+    FACE => gridobject%face_grid
     IF (ALLOCATED(UNS_XY)) DEALLOCATE(UNS_XY)
     IF (ALLOCATED(UNS_VATTI)) DEALLOCATE(UNS_VATTI)
     IF (ALLOCATED(UNS_CELLV)) DEALLOCATE(UNS_CELLV)
@@ -1004,6 +1853,8 @@ CONTAINS
     IF (ALLOCATED(UNS_FLIST)) DEALLOCATE(UNS_FLIST)
     IF (ALLOCATED(UNS_FPTR)) DEALLOCATE(UNS_FPTR)
     IF (ALLOCATED(UNS_NFRONT)) DEALLOCATE(UNS_NFRONT)
+    IF (ALLOCATED(UNS_FACEV)) DEALLOCATE(UNS_FACEV)
+    IF (ALLOCATED(UNS_FMARKER)) DEALLOCATE(UNS_FMARKER)
     ALLOCATE(UNS_VLIST(SIZE(vlist,1), SIZE(vlist,2)), UNS_FLIST(SIZE(flist,1), SIZE(flist,2)))
     ALLOCATE(UNS_FPTR(SIZE(fptr,1), SIZE(fptr,2)), UNS_NFRONT(SIZE(nfront)))
     UNS_VLIST = vlist
@@ -1011,6 +1862,12 @@ CONTAINS
     UNS_FPTR = fptr
     UNS_NFRONT = nfront
     ALLOCATE(UNS_XY(2, nverts), UNS_VATTI(2, nverts), UNS_CELLV(3, ncells), UNS_VCPTR(nverts+1))
+    ALLOCATE(UNS_FACEV(2, MAX(1, nfaces)), UNS_FMARKER(MAX(1, nfaces)))
+    DO IFACE = 1, nfaces
+      UNS_FACEV(1, IFACE) = FACE(IFACE)%atti(FACEV1)
+      UNS_FACEV(2, IFACE) = FACE(IFACE)%atti(FACEV2)
+      UNS_FMARKER(IFACE)  = FACE(IFACE)%atti(FMARKER)
+    END DO
     NNZ = 0
     DO J = 1, nverts
       UNS_XY(1, J) = VERT(J)%attr(VERTX)
@@ -1054,6 +1911,13 @@ CONTAINS
     CALL PUTIA(SPEC, 'UNS.FPTR', SWG_CASE, UNS_FPTR, 2, SHAPE(UNS_FPTR), -1)
     CALL PUTIA(SPEC, 'UNS.SWPMASK', SWG_CASE, UNS_MASK, 2, (/ NNZ, nsweep /), -1)
     CALL PUTIA(SPEC, 'UNS.SWPMASK1', SWG_CASE, UNS_MASK1, 1, (/ NNZ /), -1)
+    IF (nfaces > 0) THEN
+      CALL PUTIA(SPEC, 'UNS.FACEV', SWG_CASE, UNS_FACEV, 2, (/ 2, nfaces /), -1)
+      CALL PUTIA(SPEC, 'UNS.FMARKER', SWG_CASE, UNS_FMARKER, 1, (/ nfaces /), -1)
+    ELSE
+      CALL PUTIA(SPEC, 'UNS.FACEV', SWG_CASE, NOI32, 2, (/ 2, 0 /), -1)
+      CALL PUTIA(SPEC, 'UNS.FMARKER', SWG_CASE, NOI32, 1, (/ 0 /), -1)
+    END IF
 
   CONTAINS
 

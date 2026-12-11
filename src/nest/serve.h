@@ -52,6 +52,18 @@
 //                batched parent solves → per case NESTOUT extraction on device → in-memory BOUNDNEST1 apply
 //                (no tokens, no files) → batched nest solves → per case swanout1-exact ROI → 2B MAT-5 files,
 //                published only after every case of every side succeeded (a failed run writes nothing)
+//   load_stage21 name capsule [streams] [max_tile] [executor] [mapping] [nautical] [roi{ix0,iy0,nx,ny,qty[]}]
+//                persistent coastal child basin for operational Stage-21 (lane m2-stage21-serve): admits one
+//                stationary cold-start base capsule through the hosted feature gate, validates depth/wind/
+//                BGRIDP/NBSPEC invariants, and allocates `streams` (1..8) independent non-blocking stream
+//                workers (each with a rebindable M1PosExec of capacity `max_tile` and a dedicated SwgRoiPlan).
+//   run_stage21  name hours[{wlev, output, [wind{...}], bnd{spc_paths[]|swnb|action_bin}, [label]}]
+//                [group_by_wlev] [job]
+//                executes 1..1024 hours across the basin's stream workers with WLEV-grouped batching,
+//                zero-allocation in-place WLEV table rebind, direct VRAM ROI extraction (zero AC2 D2H/H2D),
+//                and atomic all-or-nothing MAT-5 publication under --allow-root (errors write zero files).
+//   unload_stage21 name
+//                destroys a loaded Stage-21 basin and releases all of its device allocations.
 //   stats        counters (jobs, errors, device allocations — constant after setup)
 //   shutdown
 //   fault_arm    n        (swg-serve_fault test build only, SWG_NEST_FAULT) the n-th device allocation
@@ -82,6 +94,7 @@
 #include "point/m1pos_exec.h"
 #include "point/m1pos_solve.h"
 #include "nest/p4_batch.h"
+#include "nest/stage21_batch.h"
 #include "roi/roi_capi.h"
 
 namespace swg {
@@ -166,6 +179,19 @@ class Server {
   std::string op_stats(const JVal& r, std::string* o);
   std::string op_load_p4(const JVal& r, std::string* o);
   std::string op_run_p4(const JVal& r, std::string* o);
+  std::string op_load_stage21(const JVal& r, std::string* o);
+  std::string op_run_stage21(const JVal& r, std::string* o);
+  // DECISIONS_STAGE21 #28 typed failure: filled by the body, rendered by op_run_stage21 into s21_failure_json_.
+  struct Stage21Failure {
+    std::string code;           // "validation" | "refused" | "non_finite" | "io" ("" = infer from phase)
+    int32_t phase = 0;          // 1 = validate/read, 2 = solve, 3 = publish
+    int32_t tile_id = -1;       // -1 = null
+    std::vector<int32_t> hour_indices;
+    std::string reason;         // exact underlying guard/table/solver reason ("" = error without "hours[i]: ")
+  };
+  std::string op_run_stage21_body(const JVal& r, std::string* o, Stage21Failure* f);
+  std::string op_unload_stage21(const JVal& r, std::string* o);
+  std::string op_check_stage21_masks(const JVal& r, std::string* o);
 #if defined(SWG_NEST_FAULT) && SWG_NEST_FAULT != 0
   std::string op_fault_arm(const JVal& r, std::string* o);
 #endif
@@ -251,6 +277,96 @@ class Server {
                             std::vector<std::vector<uint8_t>>* mats, bool digest, std::string* rep, double* t_solve,
                             double* t_post, double t_detail[6]);
 
+  // lane m2-stage21-serve: persistent coastal child basin with per-stream non-blocking workers
+  struct Stage21Worker {
+    M1PosInput in;
+    M1PosTables tab;
+    std::unique_ptr<M1PosExec> exec;
+    std::unique_ptr<SwgRoiPlan, RoiPlanDel> roi_plan;
+    bool bound_valid = false;
+    uint32_t bound_wlev_bits = 0;
+    std::vector<float> wlev_compda;  // [mcgrd * mcmvar] with current WLEV applied
+    // #27 dynamic KGRPNT: exact rebind cache key (wlev_bits, has_mask, raw mask bytes) + the bound KGRPNT_h, which
+    // in.t.kgrpnt / in.t.grid.kgrpnt borrow for the lifetime of tab/exec (CPU executors are re-created on rebind).
+    bool bound_has_mask = false;
+    std::vector<uint8_t> bound_mask_bytes;
+    std::vector<int32_t> kgrpnt_h;
+    std::vector<float> work_ac2;     // [mcgrd * mdc * msc] (dense fallback / CPU path only)
+    std::vector<int32_t> bpt_k0;     // sparse boundary 0-based computational point indices
+    std::vector<float> bpt_vals;     // sparse boundary spectra [nbpt * mdc * msc]
+    std::vector<float> work_cols;    // [ncols_dev * mcgrd]
+    std::vector<float> h_cols;       // [4 * mcgrd] (CPU path only)
+    std::vector<float> roi_values;   // [n_roi * nqty]
+    std::vector<std::vector<float>> slot_compda;  // [max_tile] per-slot COMPDA
+    M1PosForcing forcing;
+    M1PosRebindScratch rb;  // D-S21-SPEED fast-rebind scratch (lane stage21-fast-rebind)
+  };
+  struct Stage21Entry {
+    std::unique_ptr<Capsule> cap0;
+    M1PosInput in0;
+    Stage21BaseMeta meta;
+    NestInGrid ng{};
+    std::string admission;
+    std::string executor;
+    std::string mapping;
+    int32_t streams = 1;
+    int32_t max_tile = 1;
+    int64_t runs = 0;
+    int64_t dev_allocs_tracked = 0;
+    int64_t dev_bytes_tracked = 0;
+    int64_t arena_bytes_per_stream = 0;
+    uint64_t stream_budget_bytes = 0;
+    bool base_ac2_interior_zero = false;
+    bool have_pinned_bnd_coords = false;
+    Stage21BndCoords pinned_bnd_coords;
+    bool have_verified_boundnest = false;
+    Stage21BndCoords verified_boundnest_coords;
+    std::vector<float> base_ac2;
+    std::vector<float> base_compda;
+    std::vector<float> botlev;
+    // #27 rev 2.2 optional INPGRID BOTTOM (load_stage21 bottom + bottom_inpgrid) for masked-hour BOTLEV
+    bool has_bottom = false;
+    Stage21InBottom inbottom;
+    int32_t bottom_verified_nodes = 0;
+    bool cgrid_node_exact = false;  // mask-only BOTLEV exact under INPGRID BOTTOM == CGRID 1:1
+    // lane stage21-h115-fix: wind format "inpgrid" (SWRBC SVALQI + COSWC/SINWC on the raw INPGRID WIND arrays)
+    bool wind_inpgrid_ok = false;  // capsule WIND.G5.*/WIND.G6.* + COSWC/SINWC passed stage21_wind_ingrids_validate
+    Stage21WindInGrids wind_ingrids;
+    // ROI config
+    RoiRect roi;
+    std::vector<int32_t> qty;
+    float ovexcv[SWG_ROI_NQTY] = {};
+    // Dedicated non-blocking stream workers (size == streams)
+    std::vector<std::unique_ptr<Stage21Worker>> workers;
+    // D-S21-SPEED (lane stage21-fast-rebind): base-topology fast rebind template (null: every hour runs
+    // build_m1pos_tables; SWG_SERVE_FAST_REBIND=0 or a deck outside the template domain, fast_rebind_why says which)
+    std::shared_ptr<const M1PosRebindTemplate> rebind_tpl;
+    std::string fast_rebind_why;
+  };
+
+  struct BatchRoot {
+    std::string given, real;
+    int fd = -1;
+  };
+  struct OutputKey {
+    uint64_t dev = 0;
+    uint64_t ino = 0;
+    std::string leaf;
+    bool operator<(const OutputKey& o) const {
+      if (dev != o.dev) return dev < o.dev;
+      if (ino != o.ino) return ino < o.ino;
+      return leaf < o.leaf;
+    }
+  };
+  struct PublishItem {
+    std::string path;
+    const void* data = nullptr;
+    size_t size = 0;
+  };
+  std::string open_confined_dir(const std::string& path, int* dirfd, std::string* leaf) const;
+  std::string resolve_output_key(const std::string& path, OutputKey* key) const;
+  std::string publish_batch_two_phase(const std::vector<PublishItem>& items) const;
+
   std::string read_payload(const JVal* spec, int64_t expect_bytes, std::vector<uint8_t>* data);
   std::string boundary_host(Boundary* b, PlanEntry* pe);  // make host values available
   std::string expect_ok(const JVal* expect, const NestBnd& b) const;
@@ -260,16 +376,22 @@ class Server {
 
   ServeOptions opt_;
   bool cuda_ = false, shutdown_ = false;
+  std::string cuda_sync_ = "auto";  // SWG_SERVE_CUDA_SYNC host wait mode applied at init() (D-S21-SPEED)
   std::map<std::string, Parent> parents_;
   std::map<std::string, PlanEntry> plans_;
   std::map<std::string, IngestEntry> ingests_;
   std::map<std::string, std::unique_ptr<M1PosEntry>> m1pos_;
   std::map<std::string, std::unique_ptr<P4Entry>> p4_;
+  std::map<std::string, std::unique_ptr<Stage21Entry>> stage21_;
   ConfinedFs fs_;  // the allowed roots, opened once (init)
+  std::vector<BatchRoot> batch_roots_;
+  mutable uint64_t batch_tmp_ctr_ = 0;
+  uint64_t batch_tmp_key_ = 0;
   std::vector<void*> owned_;  // every device allocation (freed at shutdown)
   int64_t n_dev_allocs_ = 0, dev_bytes_ = 0, jobs_ = 0, errors_ = 0, tokens_issued_ = 0, tokens_consumed_ = 0,
           stale_tokens_ = 0, fallbacks_ = 0;
   uint64_t token_ctr_ = 0, token_key_ = 0;
+  std::string s21_failure_json_;  // ",\"failure\":{...}" of the last failed run_stage21 (appended by handle())
 };
 
 // The hosted feature gate of one M1-POS capsule (load_m1pos, load_p4): "" and *admission = the gate level that

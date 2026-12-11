@@ -71,10 +71,98 @@ const StatusRow kRows[] = {
     {"whitecapping.iwcap", "7", FeatureStatus::GpuValidated},
     {"triads.itriad", "1", FeatureStatus::GpuValidated},
     {"triads.itriad", "5", FeatureStatus::GpuValidated},
-    // lane m3-varcf-b1/b2 (SBOT Collins/Madsen + VARFR; combinations: src/point/m1pos_case.cpp m1pos_admissible)
-    {"friction.ibot", "2", FeatureStatus::GpuImplemented},
-    {"friction.ibot", "3", FeatureStatus::GpuImplemented},
-    {"friction.varfr", "1", FeatureStatus::GpuImplemented},
+    // lane m3-varcf-b1/b2 (promoted strict sm_61 L0302 after D-38-B1 closed L0289+L0300; prod/unval-arch capped by kValidatedCap)
+    {"friction.ibot", "2", FeatureStatus::GpuValidated},
+    {"friction.ibot", "3", FeatureStatus::GpuValidated},
+    {"friction.varfr", "1", FeatureStatus::GpuValidated},
+    // lane m3-stage1-seal (closing D-M5-ROWS): explicit rows for the 9 slice-validated defaults/options
+    {"depth.dyndep", "0", FeatureStatus::GpuValidated},
+    {"propagation.irefr", "1", FeatureStatus::GpuValidated},
+    {"limiter.brescl", "1", FeatureStatus::GpuValidated},
+    {"generation.igen", "3", FeatureStatus::GpuValidated},
+    {"wind.idrag", "1", FeatureStatus::GpuValidated},
+    {"triads.ibiph", "1", FeatureStatus::GpuValidated},
+    {"breaking.ifrsrf", "0", FeatureStatus::GpuValidated},
+    {"breaking.idisrf", "0", FeatureStatus::GpuValidated},
+    {"friction.varfr", "0", FeatureStatus::GpuValidated},
+    // lane m3-nstat-fullphys (SP-B: ICOND=4 hotstart, DYNDEP=1 + ITFRE=1 SWSIP, PROPSC=3 S&L; gpu-implemented only)
+    {"init.icond", "4", FeatureStatus::GpuImplemented},
+    {"depth.dyndep", "1", FeatureStatus::GpuImplemented},
+    {"propagation.scheme", "PROPSC=3", FeatureStatus::GpuImplemented},
+    {"propagation.itfre", "1", FeatureStatus::GpuImplemented},
+    // lane stage2-host-abi-wire (M-S2W2): OPTG=5 unstructured mesh + Komen wind/wcap (IWIND=3, IWCAP=1); gpu-implemented only
+    {"grid.type", "unstructured", FeatureStatus::GpuImplemented},
+    {"wind.iwind", "3", FeatureStatus::GpuImplemented},
+    {"whitecapping.iwcap", "1", FeatureStatus::GpuImplemented},
+    // lane stage2-s2-session-glue (M-S2G): the 67 Stage-2 structured values of the Merge #58 executor (src/s2/), hosted
+    // through S2Session (4th slice; combinations: src/s2/s2_case.cpp s2_admissible + s2_prepare_hosted); gpu-implemented only
+    {"grid.type", "curvilinear", FeatureStatus::GpuImplemented},
+    {"grid.oned", "1", FeatureStatus::GpuImplemented},
+    {"grid.repeating_x", "1", FeatureStatus::GpuImplemented},
+    {"propagation.irefr", "0", FeatureStatus::GpuImplemented},
+    {"propagation.itfre", "0", FeatureStatus::GpuImplemented},
+    {"diffraction.idiffr", "1", FeatureStatus::GpuImplemented},
+    {"current.icur", "1", FeatureStatus::GpuImplemented},
+    {"obstacles.numobs", ">0", FeatureStatus::GpuImplemented},
+    {"generation.igen", "1", FeatureStatus::GpuImplemented},
+    {"generation.igen", "2", FeatureStatus::GpuImplemented},
+    {"generation.igen", "4", FeatureStatus::GpuImplemented},
+    {"wind.iwind", "1", FeatureStatus::GpuImplemented},
+    {"wind.iwind", "2", FeatureStatus::GpuImplemented},
+    {"wind.iwind", "4", FeatureStatus::GpuImplemented},
+    {"wind.iwind", "8", FeatureStatus::GpuImplemented},
+    {"wind.idrag", "2", FeatureStatus::GpuImplemented},
+    {"wind.idrag", "3", FeatureStatus::GpuImplemented},
+    {"wind.idrag", "4", FeatureStatus::GpuImplemented},
+    {"wind.idrag", "5", FeatureStatus::GpuImplemented},
+    {"wind.idrag", "6", FeatureStatus::GpuImplemented},
+    {"whitecapping.iwcap", "2", FeatureStatus::GpuImplemented},
+    {"whitecapping.iwcap", "3", FeatureStatus::GpuImplemented},
+    {"whitecapping.iwcap", "4", FeatureStatus::GpuImplemented},
+    {"whitecapping.iwcap", "5", FeatureStatus::GpuImplemented},
+    {"whitecapping.iwcap", "8", FeatureStatus::GpuImplemented},
+    {"quadruplets.iquad", "1", FeatureStatus::GpuImplemented},
+    {"quadruplets.iquad", "3", FeatureStatus::GpuImplemented},
+    {"quadruplets.iquad", "4", FeatureStatus::GpuImplemented},
+    {"quadruplets.iquad", "8", FeatureStatus::GpuImplemented},
+    {"quadruplets.iquad", "51", FeatureStatus::GpuImplemented},
+    {"quadruplets.iquad", "52", FeatureStatus::GpuImplemented},
+    {"quadruplets.iquad", "53", FeatureStatus::GpuImplemented},
+    {"triads.itriad", "2", FeatureStatus::GpuImplemented},
+    {"triads.itriad", "3", FeatureStatus::GpuImplemented},
+    {"triads.itriad", "11", FeatureStatus::GpuImplemented},
+    {"triads.ibiph", "0", FeatureStatus::GpuImplemented},
+    {"triads.ibiph", "2", FeatureStatus::GpuImplemented},
+    {"triads.ibiph", "3", FeatureStatus::GpuImplemented},
+    {"breaking.isurf", "2", FeatureStatus::GpuImplemented},
+    {"breaking.isurf", "3", FeatureStatus::GpuImplemented},
+    {"breaking.isurf", "4", FeatureStatus::GpuImplemented},
+    {"breaking.isurf", "6", FeatureStatus::GpuImplemented},
+    {"breaking.isurf", "7", FeatureStatus::GpuImplemented},
+    {"breaking.ifrsrf", "1", FeatureStatus::GpuImplemented},
+    {"breaking.idisrf", "1", FeatureStatus::GpuImplemented},
+    {"friction.ibot", "4", FeatureStatus::GpuImplemented},
+    {"friction.ibot", "5", FeatureStatus::GpuImplemented},
+    {"vegetation.iveg", "1", FeatureStatus::GpuImplemented},
+    {"vegetation.iveg", "2", FeatureStatus::GpuImplemented},
+    {"turbulence.iturbv", "1", FeatureStatus::GpuImplemented},
+    {"mud.imud", "1", FeatureStatus::GpuImplemented},
+    {"ice.iice", "1", FeatureStatus::GpuImplemented},
+    {"ice.iice", "2", FeatureStatus::GpuImplemented},
+    {"ice.iice", "3", FeatureStatus::GpuImplemented},
+    {"ice.iice", "4", FeatureStatus::GpuImplemented},
+    {"ice.iice", "5", FeatureStatus::GpuImplemented},
+    {"ice.iice", "6", FeatureStatus::GpuImplemented},
+    {"bragg.ibrag", "1", FeatureStatus::GpuImplemented},
+    {"bragg.ibrag", "2", FeatureStatus::GpuImplemented},
+    {"bragg.ibrag", "3", FeatureStatus::GpuImplemented},
+    {"bragg.ibrag", "4", FeatureStatus::GpuImplemented},
+    {"qcm.iqcm", "1", FeatureStatus::GpuImplemented},
+    {"qcm.iqcm", "2", FeatureStatus::GpuImplemented},
+    {"limiter.brescl", "0", FeatureStatus::GpuImplemented},
+    {"setup.lsetup", "1", FeatureStatus::GpuImplemented},
+    {"setup.lsetup", "2", FeatureStatus::GpuImplemented},
+    {"surfbeat.lsrfb", "1", FeatureStatus::GpuImplemented},
 };
 FeatureStatus row_status(const std::string& id, const std::string& value) {
   for (const StatusRow& r : kRows)
@@ -118,12 +206,23 @@ GateVerdict evaluate_gate(const OptionSource& opt, FeatureStatus admit_from) {
   row("triads.itriad", num(I("ITRIAD", -1)));
   row("breaking.isurf", num(I("ISURF", -1)));
   row("friction.ibot", num(I("IBOT", -1)));
-  // VARFR (logical, swanpre1.ftn:4351-4357): spatially variable friction coefficient FRCOEF = COMPDA(:,JFRC2)
-  if (I("VARFR", 0) != 0) row("friction.varfr", num(I("VARFR", 0)));
+  // lane m3-stage1-seal (D-M5-ROWS): explicit gate rows for slice-validated defaults/options (SWAN swanmain.ftn defaults)
+  row("friction.varfr", num(I("VARFR", 0)));
+  row("depth.dyndep", num(I("DYNDEP", 0)));
+  row("propagation.irefr", num(I("IREFR", 1)));
+  row("generation.igen", num(I("IGEN", 3)));
+  row("breaking.ifrsrf", num(I("IFRSRF", 0)));
+  row("breaking.idisrf", num(I("IDISRF", 0)));
+  row("limiter.brescl", num(I("BRESCL", 1)));
+  // wind.idrag and triads.ibiph are reachable only when their parent source term is active (SWAN swanmain.ftn:1378
+  // sets IBIPH=0 when ITRIAD==0, so emitting triads.ibiph unconditionally would falsely refuse triad-off decks)
+  if (I("IWIND", 0) != 0) row("wind.idrag", num(I("IDRAG", 1)));
+  if (I("ITRIAD", 0) != 0) row("triads.ibiph", num(I("IBIPH", 1)));
   if (I("ICUR", 0) != 0) row("current.icur", num(I("ICUR", 0)));
   if (I("LSETUP", 0) != 0) row("setup.lsetup", num(I("LSETUP", 0)));
   if (I("IDIFFR", 0) != 0) row("diffraction.idiffr", num(I("IDIFFR", 0)));
-  if (I("NUMOBS", 0) != 0) row("obstacles.numobs", num(I("NUMOBS", 0)));
+  // NUMOBS is a count: the row value is its presence (">0"), the census kind "presence" (tools/matrix_census.py)
+  if (I("NUMOBS", 0) != 0) row("obstacles.numobs", ">0");
   if (I("IVEG", 0) != 0) row("vegetation.iveg", num(I("IVEG", 0)));
   if (I("IMUD", 0) != 0) row("mud.imud", num(I("IMUD", 0)));
   if (I("IICE", 0) != 0) row("ice.iice", num(I("IICE", 0)));
@@ -131,6 +230,11 @@ GateVerdict evaluate_gate(const OptionSource& opt, FeatureStatus admit_from) {
   if (I("IBRAG", 0) != 0) row("bragg.ibrag", num(I("IBRAG", 0)));
   if (I("IQCM", 0) != 0) row("qcm.iqcm", num(I("IQCM", 0)));
   if (I("LSRFB", 0) != 0) row("surfbeat.lsrfb", num(I("LSRFB", 0)));
+  // lane m3-nstat-fullphys (SP-B): stationary hotstart ICOND=4 (disables PRECOR & SPREDT when NSTATC==0;
+  // when NSTATC==1, SWAN sets ICOND=4 after step 1 in swanmain.ftn:775 and PRECOR/SPREDT are already off,
+  // so promoted m1a_nonstat2 step 2 stays on its gpu-validated rows!) and active ITFRE
+  if (I("ICOND", 0) == 4 && I("NSTATC", -1) == 0) row("init.icond", "4");
+  if ((I("DYNDEP", 0) != 0 || I("ICUR", 0) != 0) && I("ITFRE", 0) != 0) row("propagation.itfre", num(I("ITFRE", 0)));
 
   // Structural blockers: conditions under which the M0 schedule model itself does not apply.
   if (!has("OPTG")) g.blockers.push_back("normalized state has no OPTG");

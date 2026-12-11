@@ -9,6 +9,15 @@ Beyond drop-in single runs with `swangpu`, SWAN_GPU provides two persistent, zer
 
 ---
 
+## 0. Scaling & Batch Planning for Inverse and Forecast Loops {#scaling-batch-planning}
+
+Inverse bathymetry/parameter searches and multi-hour forecasts are the workloads that profit most from the GPU, because they are naturally **batches**: hundreds of variants of one basin that share the grid. Plan them as batches:
+
+- **One basin, many variants, one batch:** seabed candidates, friction or forcing variants and forecast hours of one computational grid go into one `FullPhysEngine` batch (`active_cases[]`) or one `swg-serve` `run_stage21` call; per-case state is private, grid tables are shared.
+- **Fill VRAM, not the clock:** measure the per-case VRAM slope once (`B=1`, `B=2`), then size `B` to `~85 %` of the card. Measured `[M]`: `96.5×` aggregate throughput vs serial on a GTX 1080 Ti at `B=396` (`88 %` of VRAM); `1,079.2×` batched throughput on an RTX 5090 at `B=1024` (`79 %` of VRAM) — see the [hero benchmark and guide](benchmarks.md#scaling-batch-planning).
+- **`swg-serve` v2 hours with changing wet/dry areas:** each hour of a `run_stage21` batch may carry its own `wet_mask`; SWAN 41.51's `CGBOUN` logic re-binds the active grid per hour without GPU re-allocation, so tides do not break the batch.
+- **Warm-start continuation** (`ICOND=4`) shortens later inverse iterations; finalists are re-verified from a cold start.
+
 ## 1. Persistent Operational Nesting Server (`swg-serve`)
 
 `swg-serve` keeps the CUDA context, parent/nest grids, `NGRID` extraction plans, `swanout1`-exact ROI plans, and pre-allocated device arenas warm across arbitrarily many forecast jobs — achieving **zero dynamic GPU allocations** during steady-state execution (`device_allocs` constant `13 / 13 / 13` across operational P4 runs).

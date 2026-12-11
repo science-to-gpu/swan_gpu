@@ -55,7 +55,7 @@ struct Case {
     chk(swg_spec_put_text(spec, "SWAN.VERSION", SWG_CASE, "synthetic"));
     I("OPTG", optg); I("MXC", mxc); I("MYC", myc); I("MCGRD", mcgrd); I("MDC", mdc); I("MSC", msc); I("MCMVAR", mcmvar);
     L("PARLL", false); I("NPROC", 1); I("KREPTX", repeating ? 1 : 0); L("ONED", oned); I("KSPHER", 0);
-    I("NSTATC", 0); I("PROPSC", 2); I("IWIND", 3); I("IWCAP", 1); I("IQUAD", 2); I("ITRIAD", 0); I("ISURF", 1); I("IBOT", 1);
+    I("NSTATC", 0); I("PROPSC", 2); I("IWIND", 4); I("IWCAP", 2); I("IQUAD", 2); I("ITRIAD", 0); I("ISURF", 1); I("IBOT", 1);
     I("ICUR", 0); I("NUMOBS", 0); I("JDP2", 2); I("JHS", 3);
     chk(swg_spec_put_f32(spec, "DEPMIN", SWG_CASE, "m", 0.05f));
     const int64_t one[4] = {1, 1, 1, 1};

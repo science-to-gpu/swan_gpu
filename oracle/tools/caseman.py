@@ -263,7 +263,7 @@ def scratch_mib(case):
     the twin runs: the parity savepoint file (state after every iteration + after every sweep of iterations 1:2), the
     state of three twins after every iteration and the unformatted hotfile of eleven runs, each one AC2 in size.
     refrac also holds the run of the deliberate mutant (a second savepoint file and hotfile).
-    Measured on qa-host (gate 3fe53b0) the cases held 1.16 .. 1.25 times the plain sum; 1.3 is used."""
+    Measured on dev-host (gate 3fe53b0) the cases held 1.16 .. 1.25 times the plain sum; 1.3 is used."""
     m = manifest(case)
     g = m["grid"]
     ac2 = (g.get("mcgrd") or g.get("nverts")) * g["mdc"] * g["msc"] * 4

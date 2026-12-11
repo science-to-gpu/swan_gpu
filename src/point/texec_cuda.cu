@@ -193,7 +193,7 @@ class CudaTExecImpl final : public TExec {
     const int32_t split_a_stride_reals = (t.msc > 0) ? cuda_exec::smem_worker_stride(3 * t.msc) : 0;
     const size_t split_a_per_warp = static_cast<size_t>(split_a_stride_reals) * sizeof(real);
     // ADR-0006 §2: A/B split is OFF by default everywhere until physical DRAM traffic is certified
-    // (qa-host lacks HW DRAM counters); opt-in ONLY via spec.enable_ab_split = true.
+    // (dev-host lacks HW DRAM counters); opt-in ONLY via spec.enable_ab_split = true.
     split_a_smem_ok_ = can_smem && spec.enable_ab_split && split_a_per_warp > 0 &&
                        (split_a_per_warp <= pre_caps.shared_mem_per_block);
     if (can_smem) {

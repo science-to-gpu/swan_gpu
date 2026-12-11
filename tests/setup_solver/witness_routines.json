@@ -1,0 +1,26 @@
+{
+ "routines": [
+  {"file": "swancom1.f", "routine": "SETUPP", "first": 9949, "last": 10497,
+   "allow": [[10424, 10428, "MSGERR 'Set-up in dry point': unreachable for finite SETUP (dry rows are identity with RHS 0, the first SOR sweep runs with XOM = 1 and sets them to 0; 1D mode assigns 0) - warning only, no value effect"]]},
+  {"file": "swancom1.f", "routine": "SETUP2D", "first": 10503, "last": 12123, "allow": []},
+  {"file": "swanser.f", "routine": "CHGBAS", "first": 5151, "last": 5395,
+   "allow": [
+    [5350, 5351, "MSGERR 'interpolation error' (RUPP < RLOW): mathematically unreachable for finite non-degenerate cells (X1A<=X1B, X2A<=X2B, X1A<X2B, X1B>X2A => max(X1A,X2A)<=min(X1B,X2B))"],
+    [5361, 5362, "X1A < X2LO wrap-up inside IF (TWICE): unreachable for finite PERIOD > 0 because loop 70 immediately preceding line 5313 terminates only when X1A >= X2LO"],
+    [5385, 5390, "IF (ITEST.GE.160) WRITE(PRTEST,...): diagnostic trace output only, no state or output effect"]
+   ]},
+  {"file": "SwanIEM.f90", "routine": "SwanIEMinitig", "first": 78, "last": 322, "allow": []},
+  {"file": "SwanIEM.f90", "routine": "SwanIEMmeanwav", "first": 324, "last": 486, "allow": []},
+  {"file": "SwanIEM.f90", "routine": "SwanIEMncalc", "first": 488, "last": 677, "allow": []},
+  {"file": "SwanIEM.f90", "routine": "SwanIEMsrfbeat", "first": 679, "last": 1228, "allow": []},
+  {"file": "swanser.f", "routine": "SWOBST", "first": 2342, "last": 2550,
+   "allow": [[2492, 2492, "IF (ITEST.GE.120) WRITE(PRINTF,...): diagnostic trace output only, no state or output effect"]]},
+  {"file": "SwanFindObstacles.f90", "routine": "SwanFindObstacles", "first": 1, "last": 143, "allow": []},
+  {"file": "SwanCrossObstacle.f90", "routine": "SwanCrossObstacle", "first": 1, "last": 113, "allow": []},
+  {"file": "swancom5.f", "routine": "SPREDT", "first": 4306, "last": 4623,
+   "allow": [[4606, 4614, "IF (ITEST.GE.140 .AND. TESTFL) WRITE(PRINTF,...): diagnostic trace output only, no state or output effect"]]},
+  {"file": "SwanIntgratSpc.f90", "routine": "SwanIntgratSpc", "first": 1, "last": 348, "allow": []},
+  {"file": "SwanDiffPar.f90", "routine": "SwanDiffPar", "first": 1, "last": 460, "allow": []},
+  {"file": "SwanComputeForce.f90", "routine": "SwanComputeForce", "first": 1, "last": 338, "allow": []}
+ ]
+}

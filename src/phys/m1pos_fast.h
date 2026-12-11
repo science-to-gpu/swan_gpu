@@ -489,8 +489,13 @@ SWG_FN void run_sintgrl(const M1PosFastViews* __restrict__ v, int32_t slot, int3
       const int32_t is = bi / mdc, id = bi - is * mdc;
       const real x = fac * own(id, is);
       real nv;
-      if (m1f_max0_changed(x, FpProfile::is_prod, &nv)) ++clamp[0];
-      else if (FpProfile::is_prod && math::detail::f32_to_u32(x) == 0x80000000u) ++clamp[1];
+      // SWAN 41.51 swancom1.ftn:5819: AC2(:,:,K) = MAX(0., (EMAX/ETOT)*AC2(:,:,K)).
+      // SOLMAT rescaling preserves IEEE -0.0f (-0.0f < 0 is false); SINTGRL MAX(0., x) normalises
+      // -0.0f -> +0.0f identically in strict and prod (witnessed bit-exact on operational martianez:
+      // 0/1,274,224 MAT payload diffs vs Nightly SWAN 41.51). Count -0.0f -> +0.0f on device in
+      // kM1CntEmaxNegZero (AGENTS §3); keep any true x < 0 or NaN strictly fail-closed in kM1CntEmaxClamp.
+      if (m1f_max0_changed(x, /*allow_neg_zero=*/true, &nv)) ++clamp[0];
+      else if (math::detail::f32_to_u32(x) == 0x80000000u) ++clamp[1];
       own(id, is) = nv;
     });
     static constexpr int32_t kClampIds[2] = {kM1CntEmaxClamp, kM1CntEmaxNegZero};
@@ -1382,7 +1387,8 @@ SWG_FN void run_action(const M1PosFastViews* __restrict__ v, int32_t slot, int32
   Lane lane;
   const TTaskGeom& g = v->geom[itask];
   const TTaskState& st = v->tstate[itask];
-  const M1PosCaseState& cs = v->cases[slot];
+  M1PosCaseState& cs = v->cases[slot];
+  const TParams& p = cs.params;
   const M1PosParams& mp = cs.mp;
   const int32_t mdc = v->mdc, msc = v->msc, nb = v->nbins;
   const int64_t np = v->npoint;
@@ -1392,6 +1398,8 @@ SWG_FN void run_action(const M1PosFastViews* __restrict__ v, int32_t slot, int32
   const bool sordup = (st_flags & kTSordup) != 0;
   const bool kspher = (mp.kspher != 0);
   const bool omit_cl = kMutants && (mp.mutant == kM1MutCoslatOmit);
+  const int32_t nstatc = ldg_ro(&p.nstatc);
+  if (lane.leader() && nstatc == 1) lane.count_add_u64(cs.counters, kM1CntNstatTime, 1ull);
   const int32_t idcmin = ldg_ro(&st.idcmin), idcmax = ldg_ro(&st.idcmax);
   const int32_t ndir = idcmax - idcmin + 1;
   const int32_t id0 = t_wrap(idcmin, mdc) - 1;
@@ -1411,7 +1419,8 @@ SWG_FN void run_action(const M1PosFastViews* __restrict__ v, int32_t slot, int32
     const real ec = ldg_ro(&v->ecos[id]), es = ldg_ro(&v->esin[id]);
     const real cg1_is = ldg_ro(&v->cgo[kown * msc + is]);
     const real cax1 = cg1_is * ec, cay1 = cg1_is * es;
-    const real* const base_bo = base + LayoutPolicy::off(id, is, mdc, msc);
+    const int64_t bo = static_cast<int64_t>(LayoutPolicy::off(id, is, mdc, msc));
+    const real* const base_bo = base + bo;
 
     auto load_nb = [&](int32_t gi, real& a_o, real& cax_o, real& cay_o, int64_t& km_o) {
       km_o = static_cast<int64_t>(ldg_ro(&g.k[gi]) - 1);
@@ -1485,10 +1494,147 @@ SWG_FN void run_action(const M1PosFastViews* __restrict__ v, int32_t slot, int32
     if constexpr (kMutants) {
       if (mp.mutant == kM1MutBsbtCoef) fxy1 = fxy1 * real(1.0000002384185791);
     }
-    s_p[idx] = s_p[idx] + fxy2;
-    s_p[tile + idx] = s_p[tile + idx] + fxy1;
+    if (nstatc == 1) {
+      // SWAN 41.51 swancom5.ftn:2177-2184 STRSXY: DOUBLE RDTIM site, ITERMX==1 reads AC2 else AC1
+      const int32_t itermx = ldg_ro(&mp.itermx);
+      double rdtim = ldg_ro(&p.rdtim);
+      if constexpr (kMutants) {
+        if (mp.mutant == kM1MutNstatRdtim) rdtim = 0.0;
+      }
+      const real acold =
+          (itermx == 1) ? base_bo[kown * nb] : ldg_ro(&v->ac1[(static_cast<int64_t>(slot) * np + kown) * nb + bo]);
+      s_p[idx] = static_cast<real>(static_cast<double>(s_p[idx] + fxy2) + static_cast<double>(acold) * rdtim);
+      s_p[tile + idx] = static_cast<real>(static_cast<double>(s_p[tile + idx] + fxy1) + rdtim);
+    } else {
+      s_p[idx] = s_p[idx] + fxy2;
+      s_p[tile + idx] = s_p[tile + idx] + fxy1;
+    }
   });
   if constexpr (!Lane::is_block) lane.barrier();
+}
+
+// Single-source SANDL (PROPSC=3, SWAN 41.51 swancom5.ftn:2916-3021) FXY1/FXY2 evaluation for one spectral bin.
+// Loads one stencil neighbor at a time (exact SWAN 2-statement order) to keep peak SMEM registers <= 96 on sm_61!
+template <bool kMutants>
+SWG_FN void m1pos_sandl_fxy(const TTaskGeom& g, const M1PosSlTask& sl, const real* ac2_bo, const real* ac1_bo, const real* cgo,
+                            const real* cgo1, const real* coslat, int32_t msc, int32_t nb, int32_t is, real ec, real es, real rdx0,
+                            real rdx1, real rdy0, real rdy1, bool kspher, bool omit_cl, real wavage, real ddir, int32_t mutant,
+                            real& fxy1, real& fxy2) {
+  auto cg_at = [&](const real* tbl, int64_t km) -> real { return ldg_ro(&tbl[km * msc + is]); };
+  auto gk = [&](int32_t i) -> int64_t { return static_cast<int64_t>(ldg_ro(&g.k[i]) - 1); };
+  auto sk = [&](int32_t i) -> int64_t { return static_cast<int64_t>(ldg_ro(&sl.k[i]) - 1); };
+  auto cl = [&](int64_t km) -> real { return omit_cl ? real(1) : ldg_ro(&coslat[km]); };
+
+  const int64_t k1 = gk(0);
+  const real cg1_is = cg_at(cgo, k1);
+  // SWAN 41.51 swancom5.ftn:2940-2941 SANDL (literal 0.83333 REAL*4)
+  fxy1 = real(0.83333) * (rdx0 + rdx1) * (cg1_is * ec) + real(0.83333) * (rdy0 + rdy1) * (cg1_is * es);
+
+  if (!kspher) {
+    // SWAN 41.51 swancom5.ftn:2950-2971 SANDL Cartesian (exact 2-statement grouping, streaming neighbors)
+    auto add_new = [&](int64_t km, real w_c, real rx, real ry, real& acc) {
+      const real cg = cg_at(cgo, km), a = ac2_bo[km * nb];
+      acc = acc + w_c * rx * (cg * ec) * a;
+      acc = acc + w_c * ry * (cg * es) * a;
+    };
+    fxy2 = real(0);
+    {
+      const int64_t k2 = gk(1);
+      const real cg = cg_at(cgo, k2), a = ac2_bo[k2 * nb];
+      fxy2 = real(1.25) * rdx0 * (cg * ec) * a;
+      fxy2 = fxy2 + real(1.25) * rdy0 * (cg * es) * a;
+    }
+    add_new(gk(2), real(1.25), rdx1, rdy1, fxy2);
+    add_new(gk(5), real(-0.5), rdx0, rdy0, fxy2);
+    add_new(gk(6), real(-0.5), rdx1, rdy1, fxy2);
+    add_new(sk(0), real(0.08333), rdx0, rdy0, fxy2);
+    add_new(sk(1), real(0.08333), rdx1, rdy1, fxy2);
+
+    real old_t = real(0);
+    {
+      const int64_t k2 = gk(1), k5 = gk(4);
+      const real c2 = cg_at(cgo1, k2), o2 = ldg_ro(&ac1_bo[k2 * nb]);
+      const real c5 = cg_at(cgo1, k5), o5 = ldg_ro(&ac1_bo[k5 * nb]);
+      old_t = (real(0.25) * rdx0) * ((c2 * ec) * o2 - (c5 * ec) * o5);
+      old_t = old_t + (real(0.25) * rdy0) * ((c2 * es) * o2 - (c5 * es) * o5);
+    }
+    {
+      const int64_t k3 = gk(2), k4 = gk(3);
+      const real c3 = cg_at(cgo1, k3), o3 = ldg_ro(&ac1_bo[k3 * nb]);
+      const real c4 = cg_at(cgo1, k4), o4 = ldg_ro(&ac1_bo[k4 * nb]);
+      old_t = old_t + (real(0.25) * rdx1) * ((c3 * ec) * o3 - (c4 * ec) * o4);
+      old_t = old_t + (real(0.25) * rdy1) * ((c3 * es) * o3 - (c4 * es) * o4);
+    }
+    fxy2 = fxy2 + old_t;
+  } else {
+    // SWAN 41.51 swancom5.ftn:2975-2998 SANDL Spherical (streaming neighbors)
+    auto x_new = [&](int64_t km, real w_c, real rx) -> real { return w_c * rx * (cg_at(cgo, km) * ec) * ac2_bo[km * nb]; };
+    auto y_new = [&](int64_t km, real w_c, real ry) -> real {
+      return w_c * ry * (cg_at(cgo, km) * es) * ac2_bo[km * nb] * cl(km);
+    };
+    fxy2 = x_new(gk(1), real(1.25), rdx0);
+    fxy2 = fxy2 + x_new(gk(2), real(1.25), rdx1);
+    fxy2 = fxy2 + x_new(gk(5), real(-0.5), rdx0);
+    fxy2 = fxy2 + x_new(gk(6), real(-0.5), rdx1);
+    fxy2 = fxy2 + x_new(sk(0), real(0.08333), rdx0);
+    fxy2 = fxy2 + x_new(sk(1), real(0.08333), rdx1);
+    {
+      const int64_t k2 = gk(1), k5 = gk(4);
+      fxy2 = fxy2 + (real(0.25) * rdx0) * ((cg_at(cgo1, k2) * ec) * ldg_ro(&ac1_bo[k2 * nb]) -
+                                           (cg_at(cgo1, k5) * ec) * ldg_ro(&ac1_bo[k5 * nb]));
+    }
+    {
+      const int64_t k3 = gk(2), k4 = gk(3);
+      fxy2 = fxy2 + (real(0.25) * rdx1) * ((cg_at(cgo1, k3) * ec) * ldg_ro(&ac1_bo[k3 * nb]) -
+                                           (cg_at(cgo1, k4) * ec) * ldg_ro(&ac1_bo[k4 * nb]));
+    }
+    real fy = y_new(gk(1), real(1.25), rdy0);
+    fy = fy + y_new(gk(2), real(1.25), rdy1);
+    fy = fy + y_new(gk(5), real(-0.5), rdy0);
+    fy = fy + y_new(gk(6), real(-0.5), rdy1);
+    fy = fy + y_new(sk(0), real(0.08333), rdy0);
+    fy = fy + y_new(sk(1), real(0.08333), rdy1);
+    {
+      const int64_t k2 = gk(1), k5 = gk(4);
+      fy = fy + (real(0.25) * rdy0) * ((cg_at(cgo1, k2) * es) * ldg_ro(&ac1_bo[k2 * nb]) * cl(k2) -
+                                       (cg_at(cgo1, k5) * es) * ldg_ro(&ac1_bo[k5 * nb]) * cl(k5));
+    }
+    {
+      const int64_t k3 = gk(2), k4 = gk(3);
+      fy = fy + (real(0.25) * rdy1) * ((cg_at(cgo1, k3) * es) * ldg_ro(&ac1_bo[k3 * nb]) * cl(k3) -
+                                       (cg_at(cgo1, k4) * es) * ldg_ro(&ac1_bo[k4 * nb]) * cl(k4));
+    }
+    fxy2 = fxy2 + (omit_cl ? fy : (fy / ldg_ro(&coslat[k1])));
+  }
+
+  if (wavage > real(0)) {
+    // SWAN 41.51 swancom5.ftn:2916-2936, 3000-3017 SANDL anti-GSE diffusion
+    real dcg;
+    if (is == 0) dcg = std::fabs(ldg_ro(&cgo[k1 * msc + 1]) - cg1_is);
+    else if (is == msc - 1) dcg = std::fabs(cg1_is - ldg_ro(&cgo[k1 * msc + (msc - 2)]));
+    else dcg = real(0.5) * std::fabs(ldg_ro(&cgo[k1 * msc + (is + 1)]) - ldg_ro(&cgo[k1 * msc + (is - 1)]));
+    const real dss = (dcg * dcg) * wavage / real(12.0);
+    const real cgd = cg1_is * ddir;
+    const real dnn = (cgd * cgd) * wavage / real(12.0);
+    const real c2 = ec * ec, s2 = es * es, cs = ec * es;
+    const real dxx = dss * c2 + dnn * s2;
+    const real dyy = dss * s2 + dnn * c2;
+    const real dxy = (dss - dnn) * cs;
+    const real o1 = ldg_ro(&ac1_bo[k1 * nb]);
+    const real d11 = ldg_ro(&ac1_bo[gk(4) * nb]) - real(2.0) * o1 + ldg_ro(&ac1_bo[gk(1) * nb]);
+    const real d12 = real(0.25) * (ldg_ro(&ac1_bo[sk(4) * nb]) - ldg_ro(&ac1_bo[sk(3) * nb]) -
+                                   ldg_ro(&ac1_bo[sk(5) * nb]) + ldg_ro(&ac1_bo[sk(2) * nb]));
+    const real d22 = ldg_ro(&ac1_bo[gk(3) * nb]) - real(2.0) * o1 + ldg_ro(&ac1_bo[gk(2) * nb]);
+    fxy2 = fxy2 + dxx * (rdx0 * rdx0 * d11 + real(2.0) * rdx0 * rdx1 * d12 + rdx1 * rdx1 * d22) +
+           real(2.0) * dxy * (rdx0 * rdy0 * d11 + rdx1 * rdy1 * d22 + (rdx0 * rdy1 + rdx1 * rdy0) * d12) +
+           dyy * (rdy0 * rdy0 * d11 + real(2.0) * rdy0 * rdy1 * d12 + rdy1 * rdy1 * d22);
+  }
+  if constexpr (kMutants) {
+    if (mutant == kM1MutSandlCoef) fxy1 = fxy1 * real(1.00000095367431640625);
+    if (mutant == kM1MutBsbtCoef) fxy1 = fxy1 * real(1.0000002384185791);
+  } else {
+    (void)mutant;
+  }
 }
 
 // Lean STRSD + SOLPRE per bin (hoisted sector_mask_lo/hi passed from caller -> 2 loads/point instead of 26!).

@@ -518,6 +518,96 @@ void kscip1(int32_t msc, const float* sig, float d, float grav, float* k, float*
   }
 }
 
+void depth_const_init(const TInput& in, TDepthConst* c) {
+  const int32_t msc = in.msc;
+  const size_t m = static_cast<size_t>(msc > 0 ? msc : 0);
+  c->msc = msc;
+  c->grav = in.grav;
+  c->depmin = in.depmin;
+  volatile float kd_clamp_v = 30.f;
+  c->kd_clamp = kd_clamp_v;
+  c->sinh_clamp = std::sinh(c->kd_clamp);
+  c->sig.assign(in.spcsig, in.spcsig + m);
+  c->k_deep.resize(m);
+  c->cg_deep.resize(m);
+  c->cl_deep.resize(m);
+  c->ca_deep.resize(m);
+  c->cl_dry.resize(m);
+  c->ca_dry.resize(m);
+  const float grav = in.grav;
+  for (size_t is = 0; is < m; ++is) {
+    const float sig = in.spcsig[is];
+    c->k_deep[is] = sig * sig / grav;      // swanser.ftn:705 (kscip1 deep arm)
+    c->cg_deep[is] = 0.5f * grav / sig;    // swanser.ftn:706
+    c->cl_deep[is] = sig / c->k_deep[is];  // build_tables CLOC = SPCSIG/KWAVE
+    c->ca_deep[is] = c->cg_deep[is] / c->cl_deep[is];
+    c->cl_dry[is] = sig / (-1.f);          // build_tables dry branch
+    c->ca_dry[is] = 0.f / c->cl_dry[is];
+  }
+}
+
+// build_tables depth loop for ONE point: KSCIP1 (swanser.ftn:694-725, kscip1() above, deep arm hoisted) fused with
+// SINTGRL SINH(MIN(30., KD))**2 (swancom1.ftn:5835) and the SPROSD CLOC, CGO/CLOC divisions (transport_prep.h:70-77).
+void depth_row_exact(const TDepthConst& c, float d, float* kw, float* cg, float* s2, float* cl, float* ca, float* sinh_kd,
+                     int64_t* arms) {
+  const int32_t msc = c.msc;
+  const float* sig = c.sig.data();
+  if (d <= c.depmin) {
+    for (int32_t is = 0; is < msc; ++is) {
+      kw[is] = -1.f;
+      cg[is] = 0.f;
+      s2[is] = 0.f;
+      cl[is] = c.cl_dry[static_cast<size_t>(is)];
+      ca[is] = c.ca_dry[static_cast<size_t>(is)];
+    }
+    return;
+  }
+  const float grav = c.grav;
+  const float rootdg = std::sqrt(d / grav);
+  const float wgd = rootdg * grav;
+  for (int32_t is = 0; is < msc; ++is) {
+    const size_t i = static_cast<size_t>(is);
+    const float snd = sig[is] * rootdg;
+    if (arms) {
+      ++arms[snd >= 2.5f ? 0 : (snd < 1.e-6f ? 2 : 1)];
+      if (snd == 2.5f || snd == 1.e-6f) ++arms[3];
+    }
+    float k, g, cloc_is, ca_is;
+    if (snd >= 2.5f) {
+      k = c.k_deep[i];
+      g = c.cg_deep[i];
+      cloc_is = c.cl_deep[i];
+      ca_is = c.ca_deep[i];
+    } else {
+      if (snd < 1.e-6f) {
+        k = snd / d;
+        g = wgd;
+      } else {
+        const float snd2 = snd * snd;
+        const float p2 = snd2 * snd2;        // SND2**2
+        const float p3 = snd2 * snd2 * snd2; // SND2**3
+        const float p4 = p2 * p2;            // SND2**4
+        const float cc = std::sqrt(grav * d / (snd2 + 1.f / (1.f + 0.666f * snd2 + 0.445f * p2 - 0.105f * p3 + 0.272f * p4)));
+        k = sig[is] / cc;
+        const float knd = k * d;
+        const float fac1 = 2.f * knd / std::sinh(2.f * knd);
+        const float n = 0.5f * (1.f + fac1);
+        g = n * cc;
+      }
+      cloc_is = sig[is] / k;
+      ca_is = g / cloc_is;
+    }
+    kw[is] = k;
+    cg[is] = g;
+    const float kd30 = fmin_f(30.f, k * d);
+    const float s = (kd30 == c.kd_clamp) ? c.sinh_clamp : std::sinh(kd30);
+    s2[is] = s * s;
+    cl[is] = cloc_is;
+    ca[is] = ca_is;
+    if (sinh_kd) sinh_kd[is] = s;
+  }
+}
+
 namespace {
 
 // Deterministic 64-bit FNV-1a digest for TTaskEpochKey (depth, forcing, param epochs).
@@ -539,14 +629,24 @@ inline uint64_t fnv1a_val(uint64_t h, const T& v) {
 int32_t swpsel_sector(const TInput& in, const float* ecos, const float* esin, float cgo11, const float* rdx, const float* rdy,
                       std::vector<uint8_t>& anybin, int32_t* idcmin, int32_t* idcmax, int64_t* errors, int64_t* zeros) {
   const int32_t mdc = in.mdc;
-  int32_t idsum = 0;
+  int32_t idsum = 0, zsum = 0;
+  // t_anybin (phys/transport_prep.h) element for element in the same operation order (CAX = CGO11*ECOS,
+  // CAXMID = CAX*RDX(1) + CAY*RDY(1), no contraction), written branch-free so the direction loop vectorizes
+  // (D-S21-SPEED; every element is evaluated exactly as before, only the loop shape differs).
+  const float r0 = rdx[0], r1 = rdx[1], q0 = rdy[0], q1 = rdy[1];
+  uint8_t* const ab = anybin.data();
   for (int32_t id = 0; id < mdc; ++id) {
-    anybin[static_cast<size_t>(id)] = t_anybin(cgo11, ecos[id], esin[id], rdx, rdy) ? 1 : 0;
-    idsum += anybin[static_cast<size_t>(id)];
+    const float cax = cgo11 * ecos[id];
+    const float cay = cgo11 * esin[id];
+    const float caxmid = cax * r0 + cay * q0;
+    const float caymid = cax * r1 + cay * q1;
+    const int32_t a = static_cast<int32_t>(caxmid >= 0.f) & static_cast<int32_t>(caymid >= 0.f);
+    ab[id] = static_cast<uint8_t>(a);
+    idsum += a;
     // the comparison CAXMID >= 0 .AND. CAYMID >= 0 exactly on its boundary (+0 or -0): no fixture
-    const float cax = cgo11 * ecos[id], cay = cgo11 * esin[id];
-    if (cax * rdx[0] + cay * rdy[0] == 0.f || cax * rdx[1] + cay * rdy[1] == 0.f) ++*zeros;
+    zsum += static_cast<int32_t>(caxmid == 0.f) | static_cast<int32_t>(caymid == 0.f);
   }
+  *zeros += zsum;
   auto A = [&](int32_t id1) { return anybin[static_cast<size_t>(id1 - 1)] != 0; };  // 1-based
   int32_t sector = 0, idclow = 0, idchgh = 0;
   for (int32_t id = 1; id <= mdc; ++id) {
@@ -832,30 +932,14 @@ bool build_tables(const TInput& in, const TBuildOptions& opt, TTables* out, std:
   t.sinh2.assign(t.kwave.size(), 0.f);
   t.cloc.assign(t.kwave.size(), 0.f);
   t.cgo_div_cloc.assign(t.kwave.size(), 0.f);
+  // SINH(MIN(30., KD)) at the clamp is the constant SINH(30.): evaluated ONCE by the same runtime libm call (volatile
+  // argument: never constant-folded at compile time) and reused bit for bit wherever MIN returns exactly 30.
+  // (depth_row_exact: the original per-point loop with the loop-invariant per-IS values hoisted, D-S21-SPEED)
+  TDepthConst dconst;
+  depth_const_init(in, &dconst);
   for (int32_t k = 0; k < np; ++k) {
-    float* kw = &t.kwave[static_cast<size_t>(k) * static_cast<size_t>(msc)];
-    float* cg = &t.cgo[static_cast<size_t>(k) * static_cast<size_t>(msc)];
-    float* s2 = &t.sinh2[static_cast<size_t>(k) * static_cast<size_t>(msc)];
-    float* cl = &t.cloc[static_cast<size_t>(k) * static_cast<size_t>(msc)];
-    float* ca = &t.cgo_div_cloc[static_cast<size_t>(k) * static_cast<size_t>(msc)];
-    if (dep2[k] <= in.depmin) {
-      for (int32_t is = 0; is < msc; ++is) {
-        kw[is] = -1.f;
-        cg[is] = 0.f;
-        cl[is] = in.spcsig[is] / (-1.f);
-        ca[is] = cg[is] / cl[is];
-      }
-    } else {
-      kscip1(msc, in.spcsig, dep2[k], in.grav, kw, cg, t.kscip_arms);
-      for (int32_t is = 0; is < msc; ++is) {
-        const float s = std::sinh(fmin_f(30.f, kw[is] * dep2[k]));
-        s2[is] = s * s;
-        // Exact IEEE-754 float32 divisions matching transport_prep.h:70-77 (0 bit diff in strict!)
-        const float cloc_is = in.spcsig[is] / kw[is];
-        cl[is] = cloc_is;
-        ca[is] = cg[is] / cloc_is;
-      }
-    }
+    const size_t o = static_cast<size_t>(k) * static_cast<size_t>(msc);
+    depth_row_exact(dconst, dep2[k], &t.kwave[o], &t.cgo[o], &t.sinh2[o], &t.cloc[o], &t.cgo_div_cloc[o], nullptr, t.kscip_arms);
   }
   // SWAN 41.51 swanpre1.ftn:4839-4841: SIGPOW(:,1) = SPCSIG, (:,2) = SPCSIG**2, (:,3) = SPCSIG*SIGPOW(:,2)
   t.sigpow.resize(static_cast<size_t>(3) * static_cast<size_t>(msc));
@@ -905,23 +989,8 @@ bool build_tables(const TInput& in, const TBuildOptions& opt, TTables* out, std:
   std::vector<uint8_t> anybin(static_cast<size_t>(mdc));
 
   // Compute deterministic epoch keys (ADR-0006 §3: depth / forcing / param epochs)
-  uint64_t depth_ep = UINT64_C(14695981039346656037);
-  depth_ep = fnv1a_val(depth_ep, in.depmin);
-  depth_ep = fnv1a_bytes(depth_ep, dep1, static_cast<size_t>(np) * sizeof(float));
-  depth_ep = fnv1a_bytes(depth_ep, dep2, static_cast<size_t>(np) * sizeof(float));
-  if (opt.mutant_sprosd_dep2) depth_ep = fnv1a_val(depth_ep, int32_t(1));
-
-  uint64_t param_ep = UINT64_C(14695981039346656037);
-  for (int32_t iv : {in.optg, in.mxc, in.myc, in.mcgrd, in.mdc, in.msc, in.propsc, in.nstatc, in.fulcir})
-    param_ep = fnv1a_val(param_ep, iv);
-  for (float fv : {in.ddir, in.frintf, in.grav, in.pi}) param_ep = fnv1a_val(param_ep, fv);
-  param_ep = fnv1a_bytes(param_ep, in.pnums.data(), in.pnums.size() * sizeof(float));
-  param_ep = fnv1a_bytes(param_ep, in.pwtail.data(), in.pwtail.size() * sizeof(float));
-  param_ep = fnv1a_bytes(param_ep, in.spcsig, static_cast<size_t>(msc) * sizeof(float));
-  param_ep = fnv1a_bytes(param_ep, in.spcdir, static_cast<size_t>(6) * static_cast<size_t>(mdc) * sizeof(float));
-  param_ep = fnv1a_bytes(param_ep, in.kgrpnt, static_cast<size_t>(in.mxc) * static_cast<size_t>(in.myc) * sizeof(int32_t));
-  param_ep = fnv1a_bytes(param_ep, in.xcgrid, static_cast<size_t>(in.mxc) * static_cast<size_t>(in.myc) * sizeof(float));
-  param_ep = fnv1a_bytes(param_ep, in.ycgrid, static_cast<size_t>(in.mxc) * static_cast<size_t>(in.myc) * sizeof(float));
+  const uint64_t depth_ep = tables_depth_epoch(in, opt.mutant_sprosd_dep2);
+  const uint64_t param_ep = tables_param_epoch(in);
 
   std::vector<int32_t> last_writer, reader_head, reader_tail, reader_task, reader_next;
   std::vector<int32_t> raw_ptr, raw_to;
@@ -1239,11 +1308,12 @@ bool build_tables(const TInput& in, const TBuildOptions& opt, TTables* out, std:
       *err = "transport tables: " + std::to_string(t.swpsel_errors) + " direction sectors are inconsistent or of a shape without a fixture";
     return false;
   }
-  // arms of the frozen tables that no oracle fixture of the lane exercises: refused, never guessed
-  if (t.kscip_arms[2] != 0 || t.kscip_arms[3] != 0 || t.swpsel_zero != 0 || t.sector_single != 0) {
+  // SWAN 41.51 swanser.ftn:694-725 KSCIP1 shallow-water (SND < 1e-6) and exact-threshold (SND == 2.5 / 1e-6)
+  // arms are bit-exact against verbatim oracle/build/serial/swanser.o (L0333; witnessed on operational la-tejita 04Z).
+  // Keep SWPSEL exact-zero projections and single-direction sectors refused until oracle-fixtured.
+  if (t.swpsel_zero != 0 || t.sector_single != 0) {
     if (err)
-      *err = "transport tables: an arm without a fixture is reached — KSCIP1 shallow-water arm (SND < 1e-6): " + std::to_string(t.kscip_arms[2]) +
-             ", KSCIP1 SND exactly 2.5 or 1e-6: " + std::to_string(t.kscip_arms[3]) + ", SWPSEL projection exactly 0: " +
+      *err = "transport tables: an arm without a fixture is reached — SWPSEL projection exactly 0: " +
              std::to_string(t.swpsel_zero) + ", single-direction sector: " + std::to_string(t.sector_single);
     return false;
   }
@@ -1270,5 +1340,37 @@ bool build_tables(const TInput& in, const TBuildOptions& opt, TTables* out, std:
   *out = std::move(t);
   return true;
 }
+
+int32_t swpsel_sector_exact(const TInput& in, const float* ecos, const float* esin, float cgo11, const float* rdx, const float* rdy,
+                            std::vector<uint8_t>& anybin, int32_t* idcmin, int32_t* idcmax, int64_t* errors, int64_t* zeros) {
+  return swpsel_sector(in, ecos, esin, cgo11, rdx, rdy, anybin, idcmin, idcmax, errors, zeros);
+}
+
+uint64_t tables_depth_epoch(const TInput& in, bool mutant_sprosd_dep2) {
+  const size_t np = static_cast<size_t>(in.mcgrd);
+  uint64_t depth_ep = UINT64_C(14695981039346656037);
+  depth_ep = fnv1a_val(depth_ep, in.depmin);
+  depth_ep = fnv1a_bytes(depth_ep, in.col(in.jdp1), np * sizeof(float));
+  depth_ep = fnv1a_bytes(depth_ep, in.col(in.jdp2), np * sizeof(float));
+  if (mutant_sprosd_dep2) depth_ep = fnv1a_val(depth_ep, int32_t(1));
+  return depth_ep;
+}
+
+uint64_t tables_param_epoch(const TInput& in) {
+  uint64_t param_ep = UINT64_C(14695981039346656037);
+  for (int32_t iv : {in.optg, in.mxc, in.myc, in.mcgrd, in.mdc, in.msc, in.propsc, in.nstatc, in.fulcir})
+    param_ep = fnv1a_val(param_ep, iv);
+  for (float fv : {in.ddir, in.frintf, in.grav, in.pi}) param_ep = fnv1a_val(param_ep, fv);
+  param_ep = fnv1a_bytes(param_ep, in.pnums.data(), in.pnums.size() * sizeof(float));
+  param_ep = fnv1a_bytes(param_ep, in.pwtail.data(), in.pwtail.size() * sizeof(float));
+  param_ep = fnv1a_bytes(param_ep, in.spcsig, static_cast<size_t>(in.msc) * sizeof(float));
+  param_ep = fnv1a_bytes(param_ep, in.spcdir, static_cast<size_t>(6) * static_cast<size_t>(in.mdc) * sizeof(float));
+  param_ep = fnv1a_bytes(param_ep, in.kgrpnt, static_cast<size_t>(in.mxc) * static_cast<size_t>(in.myc) * sizeof(int32_t));
+  param_ep = fnv1a_bytes(param_ep, in.xcgrid, static_cast<size_t>(in.mxc) * static_cast<size_t>(in.myc) * sizeof(float));
+  param_ep = fnv1a_bytes(param_ep, in.ycgrid, static_cast<size_t>(in.mxc) * static_cast<size_t>(in.myc) * sizeof(float));
+  return param_ep;
+}
+
+int64_t tables_first_nonfinite_f32(const float* a, int64_t n) { return first_nonfinite_f32(a, n); }
 
 }  // namespace swg

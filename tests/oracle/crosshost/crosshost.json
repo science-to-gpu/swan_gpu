@@ -2,7 +2,7 @@
  "what": "serial oracle outputs, host against host, byte for byte (PRINT: rule L0012)",
  "utc": "2026-12-05T11:58:43Z",
  "old": "old host (Ryzen 9 9950X, glibc 2.43, conda gcc 14.3.0-19, exe af337272)",
- "new": "qa-host (Ryzen 5 5500, glibc 2.44, conda gcc 14.3.0-20, exe bbd80445)",
+ "new": "dev-host (Ryzen 5 5500, glibc 2.44, conda gcc 14.3.0-20, exe bbd80445)",
  "old_dir": "$SWG_DATA/m0-oracle/crosshost/oldhost",
  "new_dir": "$SWG_DATA/m0-oracle/crosshost/runs",
  "archive_sha256": "66cf263eff8a473790f46fc7eded7df9a3cfe5484b763907b29be5a8848b0350",

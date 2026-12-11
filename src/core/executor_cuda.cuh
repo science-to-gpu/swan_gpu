@@ -17,6 +17,7 @@
 #include <cooperative_groups.h>
 #include <cuda_runtime.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -383,19 +384,29 @@ class CudaExecutor {
 
   ~CudaExecutor() { destroy_graphs(); }
 
+  void set_stream(cudaStream_t st) { stream_ = st; }
+  cudaStream_t stream() const { return stream_; }
+
   // Phase 1: parse config, query DeviceCaps for cfg.device_ordinal, validate schedules, compute slot
   // plan, and reserve executor regions in `arena` (caller reserves problem regions in the same arena
-  // before ONE commit!).
+  // before ONE commit!). When `reserve_rebind_max` is true, reserves worst-case schedule capacity
+  // for `max_ntasks_hint` so `rebind_schedules()` can update schedules in place with ZERO allocations.
   bool plan_and_reserve(int32_t capacity, const SweepSchedule sched[4], const UnifiedExecConfig& cfg, int32_t slot_reals, int32_t slot_guard,
-                        int32_t smem_reals_per_worker, int32_t extra_case_ints, Arena* arena, std::string* err, bool enable_split_b = false) {
+                        int32_t smem_reals_per_worker, int32_t extra_case_ints, Arena* arena, std::string* err, bool enable_split_b = false,
+                        bool reserve_rebind_max = false, int32_t max_ntasks_hint = 0) {
     cfg_ = cfg;
     capacity_ = capacity;
     nactive_ = capacity;
+    eff_slot_reals_ = PointFn::kSmemResident ? 0 : slot_reals;
     slot_guard_ = PointFn::kSmemResident ? 0 : slot_guard;
     smem_reals_ = smem_reals_per_worker;
     smem_stride_reals_ = cuda_exec::smem_worker_stride(smem_reals_);
     last_smem_canary_checks_ = 0;
     split_b_enabled_ = enable_split_b && (smem_reals_ > 0);
+    rebind_reserved_ = reserve_rebind_max;
+    max_ntasks_reserved_ = 0;
+    residency_primary_ = 0;
+    residency_split_ = 0;
     extra_case_ints_ = extra_case_ints;
     fatal_ = false;
     fatal_err_.clear();
@@ -408,11 +419,15 @@ class CudaExecutor {
     if (!cuda_exec::query_device_caps(cfg.device_ordinal, &caps_, &metrics_.seconds_context, err)) return false;
 
     ExecShape sh;
-    const int32_t eff_slot_reals = PointFn::kSmemResident ? 0 : slot_reals;
+    const int32_t eff_slot_reals = eff_slot_reals_;
     if (!validate_schedules(capacity, cfg.allow_zero_capacity, sched_, exec_ == Exec::queue, false, eff_slot_reals, slot_guard_, &sh, err))
       return false;
     shape_ = sh;
     stride_ = sh.stride;
+    int32_t max_nt = max_ntasks_hint;
+    for (int s = 0; s < 4; ++s)
+      if (sched_[s].ntasks > max_nt) max_nt = sched_[s].ntasks;
+    max_ntasks_reserved_ = max_nt;
 
     // Capability-derived launch geometry (ZERO hardcoded 128/32/49152 literals!)
     cta_block_threads_ = caps_.point_block_threads();
@@ -541,29 +556,43 @@ class CudaExecutor {
       int per_sm = 0;
       const void* fn = active_fn(map_ == Map::warp, false);
       if (!ok(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&per_sm, fn, block_threads_, active_smem), "occupancy query", err)) return false;
-      metrics_.residency_blocks = per_sm * caps_.sm_count;
+      residency_primary_ = per_sm * caps_.sm_count;
+      metrics_.residency_blocks = residency_primary_;
       if (exec_ == Exec::coop && !caps_.cooperative_launch) return fail(err, "cuda: the device does not support cooperative launches");
-      if (!plan_resident(sh, cfg_.workers, wpb, metrics_.residency_blocks, caps_.max_grid_x, exec_ == Exec::coop, exec_ == Exec::queue, &plan, err))
+      if (!plan_resident(sh, cfg_.workers, wpb, residency_primary_, caps_.max_grid_x, exec_ == Exec::coop, exec_ == Exec::queue, &plan, err))
         return false;
       blocks_ = plan.blocks;
       workers_ = plan.workers;
       nslots_ = (PointFn::kSmemResident || eff_slot_reals == 0) ? 0 : plan.nslots;
+      if (rebind_reserved_ && !PointFn::kSmemResident && eff_slot_reals > 0) {
+        const int64_t cap_w = static_cast<int64_t>(residency_primary_) * static_cast<int64_t>(wpb);
+        const int64_t max_work = static_cast<int64_t>(max_ntasks_reserved_) * static_cast<int64_t>(capacity_ > 0 ? capacity_ : 1);
+        const int32_t worst = static_cast<int32_t>(cap_w < max_work ? cap_w : max_work);
+        if (worst > nslots_) nslots_ = worst;
+      }
       if (split_b_enabled_) {
         int per_sm_s = 0;
         const void* fns = active_fn(map_ == Map::warp, true);
         if (!ok(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&per_sm_s, fns, block_threads_, active_smem), "split occupancy query", err))
           return false;
-        const int32_t res_s = per_sm_s * caps_.sm_count;
+        residency_split_ = per_sm_s * caps_.sm_count;
         WorkerPlan splan;
-        if (!plan_resident(sh, cfg_.workers, wpb, res_s, caps_.max_grid_x, exec_ == Exec::coop, exec_ == Exec::queue, &splan, err)) return false;
+        if (!plan_resident(sh, cfg_.workers, wpb, residency_split_, caps_.max_grid_x, exec_ == Exec::coop, exec_ == Exec::queue, &splan, err)) return false;
         blocks_split_ = splan.blocks;
         workers_split_ = splan.workers;
-        metrics_.residency_blocks = res_s;
+        metrics_.residency_blocks = residency_split_;
         if (!SplitBPointFn::kSmemResident && eff_slot_reals > 0) {
-          const int32_t need = splan.nslots > splan.workers ? splan.nslots : splan.workers;
+          int32_t need = splan.nslots > splan.workers ? splan.nslots : splan.workers;
+          if (rebind_reserved_) {
+            const int64_t cap_w = static_cast<int64_t>(residency_split_) * static_cast<int64_t>(wpb);
+            const int64_t max_work = static_cast<int64_t>(max_ntasks_reserved_) * static_cast<int64_t>(capacity_ > 0 ? capacity_ : 1);
+            const int32_t worst = static_cast<int32_t>(cap_w < max_work ? cap_w : max_work);
+            if (worst > need) need = worst;
+          }
           if (need > nslots_) nslots_ = need;
         }
       } else {
+        residency_split_ = residency_primary_;
         blocks_split_ = blocks_;
         workers_split_ = workers_;
       }
@@ -576,7 +605,9 @@ class CudaExecutor {
       nslots_ = plan.nslots;
     }
 
-    const int64_t inst = sh.inst > 0 ? sh.inst : 1;
+    const int64_t rebind_inst =
+        rebind_reserved_ ? (static_cast<int64_t>(capacity_ > 0 ? capacity_ : 1) * static_cast<int64_t>(max_ntasks_reserved_)) : int64_t(0);
+    const int64_t inst = (sh.inst > rebind_inst ? sh.inst : rebind_inst) > 0 ? (sh.inst > rebind_inst ? sh.inst : rebind_inst) : 1;
     if (nslots_ > 0 && stride_ > 0 &&
         !helper_blocks(static_cast<int64_t>(nslots_) * stride_, helper_threads_, caps_.max_grid_x, "slot fill", err))
       return false;
@@ -601,8 +632,13 @@ class CudaExecutor {
     r_cases_ = reg("active cases + logical ids", case_words, sizeof(int32_t));
     r_xstats_ = reg("executor stats", cuda_exec::kXStatWords, sizeof(unsigned long long));
     if (exec_ == Exec::coop) {
-      for (int s = 0; s < 4; ++s)
-        r_levels_[s] = reg("level table sweep " + std::to_string(s + 1), static_cast<int64_t>(sched_[s].level_ptr.size()), sizeof(int32_t));
+      for (int s = 0; s < 4; ++s) {
+        const int64_t nlev_cap = rebind_reserved_
+                                     ? std::max<int64_t>(static_cast<int64_t>(sched_[s].level_ptr.size()),
+                                                         static_cast<int64_t>(max_ntasks_reserved_) + 2)
+                                     : static_cast<int64_t>(sched_[s].level_ptr.size());
+        r_levels_[s] = reg("level table sweep " + std::to_string(s + 1), nlev_cap, sizeof(int32_t));
+      }
     }
     if (exec_ == Exec::queue) {
       r_qctl_ = reg("queue control", cuda_exec::kCtlWords, sizeof(int32_t));
@@ -611,13 +647,26 @@ class CudaExecutor {
       for (int s = 0; s < 4; ++s) {
         const SweepSchedule& t = sched_[s];
         fixed_[s] = (cfg_.queue_succ == "auto") && !t.succ2.empty();
-        r_qindeg0_[s] = reg("queue indegrees sweep " + std::to_string(s + 1), static_cast<int64_t>(t.indeg.size()) + 1, sizeof(int32_t));
-        r_qroots_[s] = reg("queue roots sweep " + std::to_string(s + 1), static_cast<int64_t>(t.roots.size()) + 1, sizeof(int32_t));
+        const int64_t nt_cap = rebind_reserved_ ? std::max<int64_t>(static_cast<int64_t>(t.indeg.size()), max_ntasks_reserved_)
+                                                : static_cast<int64_t>(t.indeg.size());
+        const int64_t rt_cap = rebind_reserved_ ? std::max<int64_t>(static_cast<int64_t>(t.roots.size()), max_ntasks_reserved_)
+                                                : static_cast<int64_t>(t.roots.size());
+        r_qindeg0_[s] = reg("queue indegrees sweep " + std::to_string(s + 1), nt_cap + 1, sizeof(int32_t));
+        r_qroots_[s] = reg("queue roots sweep " + std::to_string(s + 1), rt_cap + 1, sizeof(int32_t));
         if (fixed_[s]) {
-          r_qsucc_[s] = reg("queue successors (fixed) sweep " + std::to_string(s + 1), static_cast<int64_t>(t.succ2.size()) + 2, sizeof(int32_t));
+          const int64_t s2_cap =
+              rebind_reserved_ ? std::max<int64_t>(static_cast<int64_t>(t.succ2.size()), 2 * static_cast<int64_t>(max_ntasks_reserved_))
+                               : static_cast<int64_t>(t.succ2.size());
+          r_qsucc_[s] = reg("queue successors (fixed) sweep " + std::to_string(s + 1), s2_cap + 2, sizeof(int32_t));
         } else {
-          r_qsuccptr_[s] = reg("queue successor index sweep " + std::to_string(s + 1), static_cast<int64_t>(t.succ_ptr.size()), sizeof(int32_t));
-          r_qsucc_[s] = reg("queue successors (CSR) sweep " + std::to_string(s + 1), static_cast<int64_t>(t.succ.size()) + 1, sizeof(int32_t));
+          const int64_t sp_cap = rebind_reserved_
+                                     ? std::max<int64_t>(static_cast<int64_t>(t.succ_ptr.size()), static_cast<int64_t>(max_ntasks_reserved_) + 2)
+                                     : static_cast<int64_t>(t.succ_ptr.size());
+          const int64_t sc_cap =
+              rebind_reserved_ ? std::max<int64_t>(static_cast<int64_t>(t.succ.size()), 6 * static_cast<int64_t>(max_ntasks_reserved_))
+                               : static_cast<int64_t>(t.succ.size());
+          r_qsuccptr_[s] = reg("queue successor index sweep " + std::to_string(s + 1), sp_cap, sizeof(int32_t));
+          r_qsucc_[s] = reg("queue successors (CSR) sweep " + std::to_string(s + 1), sc_cap + 1, sizeof(int32_t));
         }
       }
     }
@@ -660,7 +709,10 @@ class CudaExecutor {
       for (int32_t b = 0; b < capacity_; ++b) host_cases_[extra_offset(b)] = extra_case_data[b];
     }
     if (!up(r_cases_, host_cases_.data(), host_cases_.size() * sizeof(int32_t), "upload cases", err)) return false;
-    if (!ok(cudaMemset(arena_->ptr(r_xstats_), 0, cuda_exec::kXStatWords * sizeof(unsigned long long)), "clear xstats", err)) return false;
+    if (!ok(stream_ ? cudaMemsetAsync(arena_->ptr(r_xstats_), 0, cuda_exec::kXStatWords * sizeof(unsigned long long), stream_)
+                    : cudaMemset(arena_->ptr(r_xstats_), 0, cuda_exec::kXStatWords * sizeof(unsigned long long)),
+            "clear xstats", err))
+      return false;
     for (int s = 0; s < 4; ++s) {
       const SweepSchedule& t = sched_[s];
       if (exec_ == Exec::coop && !up(r_levels_[s], t.level_ptr.data(), t.level_ptr.size() * sizeof(int32_t), "upload levels", err)) return false;
@@ -684,6 +736,125 @@ class CudaExecutor {
     if (exec_ == Exec::graph && !build_graphs(views_fn, err)) return false;
     created_ = true;
     return true;
+  }
+
+  // Zero-allocation in-place schedule update on the executor's dedicated stream (lane m2-stage21-serve):
+  // re-uploads level/queue schedule tables into pre-reserved arena regions without any cudaMalloc/cudaFree.
+  template <class ViewsForSweepFn>
+  bool rebind_schedules(const SweepSchedule sched[4], ViewsForSweepFn views_fn, std::string* err) {
+    if (!created_) return fail(err, "cuda: rebind_schedules called before upload_and_finalize");
+    if (!rebind_reserved_) return fail(err, "cuda: executor was not created with rebind capacity reserved");
+    if (fatal_) return fail(err, fatal_err_);
+    if (!sync_stream("sync before schedule rebind", err)) return false;
+
+    ExecShape sh;
+    if (!validate_schedules(capacity_, cfg_.allow_zero_capacity, sched, exec_ == Exec::queue, false, eff_slot_reals_, slot_guard_, &sh, err))
+      return false;
+
+    const int32_t wpb = (map_ == Map::warp) ? wpb_warp_ : 1;
+    int32_t new_blocks = blocks_, new_workers = workers_;
+    int32_t new_blocks_split = blocks_split_, new_workers_split = workers_split_;
+    if (exec_ == Exec::coop || exec_ == Exec::queue) {
+      WorkerPlan plan;
+      if (!plan_resident(sh, cfg_.workers, wpb, residency_primary_, caps_.max_grid_x, exec_ == Exec::coop, exec_ == Exec::queue, &plan, err))
+        return false;
+      new_blocks = plan.blocks;
+      new_workers = plan.workers;
+      if (!PointFn::kSmemResident && eff_slot_reals_ > 0 && new_workers > nslots_)
+        return fail(err, "cuda: rebind worker count exceeds reserved task slots");
+      if (split_b_enabled_) {
+        WorkerPlan splan;
+        if (!plan_resident(sh, cfg_.workers, wpb, residency_split_, caps_.max_grid_x, exec_ == Exec::coop, exec_ == Exec::queue, &splan, err))
+          return false;
+        new_blocks_split = splan.blocks;
+        new_workers_split = splan.workers;
+        if (!SplitBPointFn::kSmemResident && eff_slot_reals_ > 0 && new_workers_split > nslots_)
+          return fail(err, "cuda: rebind split worker count exceeds reserved task slots");
+      } else {
+        new_blocks_split = new_blocks;
+        new_workers_split = new_workers;
+      }
+    }
+
+    auto fits = [&](int r, uint64_t need, const char* what) -> bool {
+      if (r < 0 || need > arena_->bytes(r)) {
+        return fail(err, std::string("cuda: rebind ") + what + " (" + std::to_string(need) + " B) exceeds reserved region (" +
+                             std::to_string(r >= 0 ? arena_->bytes(r) : 0ull) + " B)");
+      }
+      return true;
+    };
+    if (exec_ == Exec::queue) {
+      const uint64_t inst_b = static_cast<uint64_t>(sh.inst > 0 ? sh.inst : 1) * sizeof(int32_t);
+      if (!fits(r_qslot_, inst_b, "queue slots") || !fits(r_qindeg_, inst_b, "queue indeg")) return false;
+      if (!helper_blocks(sh.inst > 0 ? sh.inst : 1, helper_threads_, caps_.max_grid_x, "queue seed", err)) return false;
+    }
+    for (int s = 0; s < 4; ++s) {
+      const SweepSchedule& t = sched[s];
+      if (exec_ == Exec::coop && !fits(r_levels_[s], t.level_ptr.size() * sizeof(int32_t), "level table")) return false;
+      if (exec_ == Exec::queue) {
+        const bool fx = (cfg_.queue_succ == "auto") && !t.succ2.empty();
+        if (fx != fixed_[s]) return fail(err, "cuda: rebind changed queue successor mode");
+        if (!fits(r_qindeg0_[s], t.indeg.size() * sizeof(int32_t), "queue indeg0") ||
+            !fits(r_qroots_[s], t.roots.size() * sizeof(int32_t), "queue roots"))
+          return false;
+        if (fx) {
+          if (!fits(r_qsucc_[s], t.succ2.size() * sizeof(int32_t), "queue succ2")) return false;
+        } else {
+          if (!fits(r_qsuccptr_[s], t.succ_ptr.size() * sizeof(int32_t), "queue succ_ptr") ||
+              !fits(r_qsucc_[s], t.succ.size() * sizeof(int32_t), "queue succ"))
+            return false;
+        }
+      }
+    }
+
+    for (int s = 0; s < 4; ++s) {
+      const SweepSchedule& t = sched[s];
+      if (exec_ == Exec::coop && !up(r_levels_[s], t.level_ptr.data(), t.level_ptr.size() * sizeof(int32_t), "rebind levels", err)) return false;
+      if (exec_ == Exec::queue) {
+        if (!up(r_qindeg0_[s], t.indeg.data(), t.indeg.size() * sizeof(int32_t), "rebind indegrees", err) ||
+            !up(r_qroots_[s], t.roots.data(), t.roots.size() * sizeof(int32_t), "rebind roots", err))
+          return false;
+        if (fixed_[s]) {
+          if (!up(r_qsucc_[s], t.succ2.data(), t.succ2.size() * sizeof(int32_t), "rebind successors", err)) return false;
+        } else {
+          if (!up(r_qsuccptr_[s], t.succ_ptr.data(), t.succ_ptr.size() * sizeof(int32_t), "rebind successor index", err) ||
+              !up(r_qsucc_[s], t.succ.data(), t.succ.size() * sizeof(int32_t), "rebind successors", err))
+            return false;
+        }
+      }
+    }
+    if (exec_ == Exec::queue) {
+      const int32_t ctl0[cuda_exec::kCtlWords] = {0, 0, 0, 0, 0, 0, -1, 0};
+      if (!up(r_qctl_, ctl0, sizeof ctl0, "rebind queue control", err)) return false;
+      queue_ran_ = false;
+    }
+
+    for (int s = 0; s < 4; ++s) sched_[s] = sched[s];
+    shape_ = sh;
+    blocks_ = new_blocks;
+    workers_ = new_workers;
+    blocks_split_ = new_blocks_split;
+    workers_split_ = new_workers_split;
+    metrics_.workers = split_b_enabled_ ? workers_split_ : workers_;
+    metrics_.blocks = split_b_enabled_ ? blocks_split_ : blocks_;
+    if (static_cast<int32_t>(level_seconds_.size()) < sh.maxlev)
+      level_seconds_.assign(static_cast<size_t>(sh.maxlev > 0 ? sh.maxlev : 1), 0.0);
+
+    if (exec_ == Exec::graph) {
+      for (int s = 0; s < 4; ++s) {
+        if (gexec_[s]) cudaGraphExecDestroy(gexec_[s]);
+        if (graph_[s]) cudaGraphDestroy(graph_[s]);
+        gexec_[s] = nullptr;
+        graph_[s] = nullptr;
+        gnodes_[s].clear();
+        gnode_meta_[s].clear();
+      }
+      if (!build_graphs(views_fn, err)) {
+        latch_fatal("cuda: graph rebuild failed during schedule rebind (" + (err ? *err : std::string("unknown")) + ")");
+        return false;
+      }
+    }
+    return sync_stream("sync after schedule rebind", err);
   }
 
   // Transactional active-list update (ADR-0006 §3, m1a-exec H2): validates full list before mutation,
@@ -798,7 +969,7 @@ class CudaExecutor {
           if (use_sb) {
             if (warp) {
               cuda_exec::level_kernel<SplitBPointFn, Views, WarpLane>
-                  <<<static_cast<unsigned>(ls.blocks), static_cast<unsigned>(warp_block_threads_), smem>>>(
+                  <<<static_cast<unsigned>(ls.blocks), static_cast<unsigned>(warp_block_threads_), smem, stream_>>>(
                       v, cl, lid, first, count, static_cast<int32_t>(off), chunk_n, smem_reals_, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
                       , canary_bits_, xstats_ptr()
@@ -806,7 +977,7 @@ class CudaExecutor {
                   );
             } else {
               cuda_exec::level_kernel<SplitBPointFn, Views, BlockLane>
-                  <<<static_cast<unsigned>(ls.blocks), static_cast<unsigned>(cta_block_threads_), smem>>>(
+                  <<<static_cast<unsigned>(ls.blocks), static_cast<unsigned>(cta_block_threads_), smem, stream_>>>(
                       v, cl, lid, first, count, static_cast<int32_t>(off), chunk_n, smem_reals_, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
                       , canary_bits_, xstats_ptr()
@@ -816,7 +987,7 @@ class CudaExecutor {
           } else if (smem_reals_ > 0) {
             if (warp) {
               cuda_exec::level_kernel<SmemPointFn, Views, WarpLane>
-                  <<<static_cast<unsigned>(ls.blocks), static_cast<unsigned>(warp_block_threads_), smem>>>(
+                  <<<static_cast<unsigned>(ls.blocks), static_cast<unsigned>(warp_block_threads_), smem, stream_>>>(
                       v, cl, lid, first, count, static_cast<int32_t>(off), chunk_n, smem_reals_, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
                       , canary_bits_, xstats_ptr()
@@ -824,7 +995,7 @@ class CudaExecutor {
                   );
             } else {
               cuda_exec::level_kernel<SmemPointFn, Views, BlockLane>
-                  <<<static_cast<unsigned>(ls.blocks), static_cast<unsigned>(cta_block_threads_), smem>>>(
+                  <<<static_cast<unsigned>(ls.blocks), static_cast<unsigned>(cta_block_threads_), smem, stream_>>>(
                       v, cl, lid, first, count, static_cast<int32_t>(off), chunk_n, smem_reals_, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
                       , canary_bits_, xstats_ptr()
@@ -834,7 +1005,7 @@ class CudaExecutor {
           } else {
             if (warp) {
               cuda_exec::level_kernel<PointFn, Views, WarpLane>
-                  <<<static_cast<unsigned>(ls.blocks), static_cast<unsigned>(warp_block_threads_), smem>>>(
+                  <<<static_cast<unsigned>(ls.blocks), static_cast<unsigned>(warp_block_threads_), smem, stream_>>>(
                       v, cl, lid, first, count, static_cast<int32_t>(off), chunk_n, smem_reals_, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
                       , canary_bits_, xstats_ptr()
@@ -842,7 +1013,7 @@ class CudaExecutor {
                   );
             } else {
               cuda_exec::level_kernel<PointFn, Views, BlockLane>
-                  <<<static_cast<unsigned>(ls.blocks), static_cast<unsigned>(cta_block_threads_), smem>>>(
+                  <<<static_cast<unsigned>(ls.blocks), static_cast<unsigned>(cta_block_threads_), smem, stream_>>>(
                       v, cl, lid, first, count, static_cast<int32_t>(off), chunk_n, smem_reals_, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
                       , canary_bits_, xstats_ptr()
@@ -854,15 +1025,15 @@ class CudaExecutor {
           ++st->launches;
           ++metrics_.level_chunks;
           if (!first_launch_done_) {
-            if (!ok(cudaDeviceSynchronize(), "sync after first launch", err)) return false;
+            if (!sync_stream("sync after first launch", err)) return false;
             metrics_.seconds_first_launch = now() - tf;
             first_launch_done_ = true;
           }
           if (nslots_ > 0 && ls.workers > metrics_.slot_high_water) metrics_.slot_high_water = ls.workers;
-          if (kDebugChecks && (!ok(cudaDeviceSynchronize(), "sync after launch", err) || !check_slots(ls.workers, err))) return false;
+          if (kDebugChecks && (!sync_stream("sync after launch", err) || !check_slots(ls.workers, err))) return false;
         }
         if (profile_levels) {
-          if (!ok(cudaDeviceSynchronize(), "sync (profile)", err)) return false;
+          if (!sync_stream("sync (profile)", err)) return false;
           level_seconds_[static_cast<size_t>(l)] = now() - tl;
         }
       }
@@ -870,9 +1041,9 @@ class CudaExecutor {
       if (kDebugChecks && !fill_slots(err)) return false;
       if (exec_ == Exec::graph) {
         const double tf = first_launch_done_ ? 0.0 : now();
-        if (!ok(cudaGraphLaunch(gexec_[sweep], 0), "graph launch", err)) return false;
+        if (!ok(cudaGraphLaunch(gexec_[sweep], stream_), "graph launch", err)) return false;
         if (!first_launch_done_) {
-          if (!ok(cudaDeviceSynchronize(), "sync after first graph launch", err)) return false;
+          if (!sync_stream("sync after first graph launch", err)) return false;
           metrics_.seconds_first_launch = now() - tf;
           first_launch_done_ = true;
         }
@@ -905,11 +1076,11 @@ class CudaExecutor {
                                                            : reinterpret_cast<const void*>(cuda_exec::coop_kernel<PointFn, Views, BlockLane>)));
         const double tf = first_launch_done_ ? 0.0 : now();
         if (!ok(cudaLaunchCooperativeKernel(fn, dim3(static_cast<unsigned>(cur_blocks)), dim3(static_cast<unsigned>(block_threads_)), args,
-                                            map_ == Map::warp ? smem_warp_ : smem_cta_, 0),
+                                            map_ == Map::warp ? smem_warp_ : smem_cta_, stream_),
                 "cooperative launch", err))
           return false;
         if (!first_launch_done_) {
-          if (!ok(cudaDeviceSynchronize(), "sync after first coop launch", err)) return false;
+          if (!sync_stream("sync after first coop launch", err)) return false;
           metrics_.seconds_first_launch = now() - tf;
           first_launch_done_ = true;
         }
@@ -936,7 +1107,7 @@ class CudaExecutor {
         q.poll_limit = cfg_.poll_limit;
         q.mutant = cfg_.queue_mutant;
         const unsigned seed_blocks = static_cast<unsigned>((static_cast<int64_t>(n) + helper_threads_ - 1) / helper_threads_);
-        cuda_exec::queue_seed_kernel<<<seed_blocks, static_cast<unsigned>(helper_threads_)>>>(
+        cuda_exec::queue_seed_kernel<<<seed_blocks, static_cast<unsigned>(helper_threads_), 0, stream_>>>(
             q.ctl, q.slot, q.indeg, q.indeg0, static_cast<const int32_t*>(arena_->ptr(r_qroots_[sweep])), static_cast<int32_t>(s.roots.size()), nt,
             nactive_, cur_workers);
         if (!ok(cudaGetLastError(), "queue seed launch", err)) return false;
@@ -945,7 +1116,7 @@ class CudaExecutor {
         if (use_sb) {
           if (map_ == Map::warp) {
             cuda_exec::queue_kernel<SplitBPointFn, Views, WarpLane>
-                <<<static_cast<unsigned>(cur_blocks), static_cast<unsigned>(block_threads_), qsmem_warp_>>>(
+                <<<static_cast<unsigned>(cur_blocks), static_cast<unsigned>(block_threads_), qsmem_warp_, stream_>>>(
                     v, cl, lid, q, cfg_.stress, xs, cmd_pad_reals_warp_, smem_reals_, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
                     , canary_bits_
@@ -953,7 +1124,7 @@ class CudaExecutor {
                 );
           } else {
             cuda_exec::queue_kernel<SplitBPointFn, Views, BlockLane>
-                <<<static_cast<unsigned>(cur_blocks), static_cast<unsigned>(block_threads_), qsmem_cta_>>>(
+                <<<static_cast<unsigned>(cur_blocks), static_cast<unsigned>(block_threads_), qsmem_cta_, stream_>>>(
                     v, cl, lid, q, cfg_.stress, xs, cmd_pad_reals_cta_, smem_reals_, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
                     , canary_bits_
@@ -963,7 +1134,7 @@ class CudaExecutor {
         } else if (smem_reals_ > 0) {
           if (map_ == Map::warp) {
             cuda_exec::queue_kernel<SmemPointFn, Views, WarpLane>
-                <<<static_cast<unsigned>(cur_blocks), static_cast<unsigned>(block_threads_), qsmem_warp_>>>(
+                <<<static_cast<unsigned>(cur_blocks), static_cast<unsigned>(block_threads_), qsmem_warp_, stream_>>>(
                     v, cl, lid, q, cfg_.stress, xs, cmd_pad_reals_warp_, smem_reals_, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
                     , canary_bits_
@@ -971,7 +1142,7 @@ class CudaExecutor {
                 );
           } else {
             cuda_exec::queue_kernel<SmemPointFn, Views, BlockLane>
-                <<<static_cast<unsigned>(cur_blocks), static_cast<unsigned>(block_threads_), qsmem_cta_>>>(
+                <<<static_cast<unsigned>(cur_blocks), static_cast<unsigned>(block_threads_), qsmem_cta_, stream_>>>(
                     v, cl, lid, q, cfg_.stress, xs, cmd_pad_reals_cta_, smem_reals_, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
                     , canary_bits_
@@ -981,7 +1152,7 @@ class CudaExecutor {
         } else {
           if (map_ == Map::warp) {
             cuda_exec::queue_kernel<PointFn, Views, WarpLane>
-                <<<static_cast<unsigned>(cur_blocks), static_cast<unsigned>(block_threads_), qsmem_warp_>>>(
+                <<<static_cast<unsigned>(cur_blocks), static_cast<unsigned>(block_threads_), qsmem_warp_, stream_>>>(
                     v, cl, lid, q, cfg_.stress, xs, cmd_pad_reals_warp_, smem_reals_, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
                     , canary_bits_
@@ -989,7 +1160,7 @@ class CudaExecutor {
                 );
           } else {
             cuda_exec::queue_kernel<PointFn, Views, BlockLane>
-                <<<static_cast<unsigned>(cur_blocks), static_cast<unsigned>(block_threads_), qsmem_cta_>>>(
+                <<<static_cast<unsigned>(cur_blocks), static_cast<unsigned>(block_threads_), qsmem_cta_, stream_>>>(
                     v, cl, lid, q, cfg_.stress, xs, cmd_pad_reals_cta_, smem_reals_, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
                     , canary_bits_
@@ -999,7 +1170,7 @@ class CudaExecutor {
         }
         if (!ok(cudaGetLastError(), "queue launch", err)) return false;
         if (!first_launch_done_) {
-          if (!ok(cudaDeviceSynchronize(), "sync after first queue launch", err)) return false;
+          if (!sync_stream("sync after first queue launch", err)) return false;
           metrics_.seconds_first_launch = now() - tf;
           first_launch_done_ = true;
         }
@@ -1011,7 +1182,7 @@ class CudaExecutor {
       }
     }
     const bool must_sync = sync_sweep || profile_levels || kDebugChecks || (exec_ == Exec::queue && cfg_.check_each_sweep);
-    if (must_sync && !ok(cudaDeviceSynchronize(), "sync at sweep end", err)) return false;
+    if (must_sync && !sync_stream("sync at sweep end", err)) return false;
     st->wall_seconds = now() - t0;
     if (!run_levels_loop && kDebugChecks && !check_slots(nslots_, err)) return false;
     if (exec_ == Exec::queue && cfg_.check_each_sweep && !queue_verify(err)) return false;
@@ -1030,14 +1201,14 @@ class CudaExecutor {
     const size_t smem = use_smem ? smem_cta_ : size_t(0);
     const int32_t smr = use_smem ? smem_reals_ : 0;
     if (use_smem && smem_reals_ > 0) {
-      cuda_exec::level_kernel<SmemPointFn, Views, BlockLane><<<1u, static_cast<unsigned>(cta_block_threads_), smem>>>(
+      cuda_exec::level_kernel<SmemPointFn, Views, BlockLane><<<1u, static_cast<unsigned>(cta_block_threads_), smem, stream_>>>(
           v, cl, nullptr, 0, 1, 0, 1, smr, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
           , canary_bits_, xstats_ptr()
 #endif
       );
     } else {
-      cuda_exec::level_kernel<PointFn, Views, BlockLane><<<1u, static_cast<unsigned>(cta_block_threads_), smem>>>(
+      cuda_exec::level_kernel<PointFn, Views, BlockLane><<<1u, static_cast<unsigned>(cta_block_threads_), smem, stream_>>>(
           v, cl, nullptr, 0, 1, 0, 1, smr, poison_value()
 #if defined(SWG_DEBUG_CHECKS)
           , canary_bits_, xstats_ptr()
@@ -1045,7 +1216,7 @@ class CudaExecutor {
       );
     }
     ++metrics_.debug_launches;
-    const bool run_ok = ok(cudaGetLastError(), "replay launch", err) && ok(cudaDeviceSynchronize(), "sync after replay", err);
+    const bool run_ok = ok(cudaGetLastError(), "replay launch", err) && sync_stream("sync after replay", err);
     if (swapped) {
       std::string rb_err;
       if (!upload_active_prefix(&host_cases_[0], 1, run_ok ? err : &rb_err)) {
@@ -1063,9 +1234,9 @@ class CudaExecutor {
     if (smem > caps_.shared_mem_per_block) return fail(err, "cuda: spectrum too large for the transpose plane");
     if (npoints > caps_.max_grid_x) return fail(err, "cuda: points exceed the grid limit of the transpose launch");
     const double t0 = now();
-    cuda_exec::transpose_bins_kernel<<<static_cast<unsigned>(npoints), static_cast<unsigned>(cta_block_threads_), smem>>>(
+    cuda_exec::transpose_bins_kernel<<<static_cast<unsigned>(npoints), static_cast<unsigned>(cta_block_threads_), smem, stream_>>>(
         dev_state, mdc, msc, to_freq ? 1 : 0);
-    if (!ok(cudaGetLastError(), "transpose launch", err) || !ok(cudaDeviceSynchronize(), "transpose", err)) return false;
+    if (!ok(cudaGetLastError(), "transpose launch", err) || !sync_stream("transpose", err)) return false;
     metrics_.seconds_transpose += now() - t0;
     ++metrics_.transposes;
     metrics_.transpose_bytes += 2ull * static_cast<uint64_t>(npoints) * static_cast<uint64_t>(mdc) * static_cast<uint64_t>(msc) * sizeof(real);
@@ -1075,7 +1246,7 @@ class CudaExecutor {
   bool queue_verify(std::string* err) {
     if (!queue_ran_) return true;
     int32_t ctl[cuda_exec::kCtlWords];
-    if (!ok(cudaMemcpy(ctl, arena_->ptr(r_qctl_), sizeof ctl, cudaMemcpyDeviceToHost), "download queue control", err)) return false;
+    if (!down(ctl, arena_->ptr(r_qctl_), sizeof ctl, "download queue control", err)) return false;
     if (cfg_.check_each_sweep) ++metrics_.d2h_in_solve;
     int32_t failures = ctl[cuda_exec::kCtlFailures], first = ctl[cuda_exec::kCtlFirstError];
     if (!rq_final_ok(ctl, ctl[cuda_exec::kCtlExpect], ctl[cuda_exec::kCtlWorkers])) {
@@ -1093,7 +1264,7 @@ class CudaExecutor {
   bool download_xstats(std::string* err) {
     if (!created_) return true;
     unsigned long long xs[cuda_exec::kXStatWords];
-    if (!ok(cudaMemcpy(xs, arena_->ptr(r_xstats_), sizeof xs, cudaMemcpyDeviceToHost), "download xstats", err)) return false;
+    if (!down(xs, arena_->ptr(r_xstats_), sizeof xs, "download xstats", err)) return false;
     metrics_.queue_atomics = xs[cuda_exec::kXStatQueueAtomics];
     metrics_.queue_empty_polls = xs[cuda_exec::kXStatQueueEmptyPolls];
     return true;
@@ -1109,7 +1280,10 @@ class CudaExecutor {
   const std::string& fatal_error() const { return fatal_err_; }
 
   void destroy_graphs() {
-    if (created_) cudaDeviceSynchronize();
+    if (created_) {
+      if (stream_) cudaStreamSynchronize(stream_);
+      else cudaDeviceSynchronize();
+    }
     for (int s = 0; s < 4; ++s) {
       if (gexec_[s]) cudaGraphExecDestroy(gexec_[s]);
       if (graph_[s]) cudaGraphDestroy(graph_[s]);
@@ -1180,8 +1354,24 @@ class CudaExecutor {
     if (err) *err = std::string("cuda: ") + what + ": " + cudaGetErrorString(e);
     return false;
   }
+  bool sync_stream(const char* what, std::string* err) const {
+    return ok(stream_ ? cudaStreamSynchronize(stream_) : cudaDeviceSynchronize(), what, err);
+  }
   bool up(int region, const void* src, size_t bytes, const char* what, std::string* err) {
-    return bytes == 0 || ok(cudaMemcpy(arena_->ptr(region), src, bytes, cudaMemcpyHostToDevice), what, err);
+    if (bytes == 0) return true;
+    if (stream_) {
+      return ok(cudaMemcpyAsync(arena_->ptr(region), src, bytes, cudaMemcpyHostToDevice, stream_), what, err) &&
+             ok(cudaStreamSynchronize(stream_), what, err);
+    }
+    return ok(cudaMemcpy(arena_->ptr(region), src, bytes, cudaMemcpyHostToDevice), what, err);
+  }
+  bool down(void* dst, const void* src, size_t bytes, const char* what, std::string* err) {
+    if (bytes == 0) return true;
+    if (stream_) {
+      return ok(cudaMemcpyAsync(dst, src, bytes, cudaMemcpyDeviceToHost, stream_), what, err) &&
+             ok(cudaStreamSynchronize(stream_), what, err);
+    }
+    return ok(cudaMemcpy(dst, src, bytes, cudaMemcpyDeviceToHost), what, err);
   }
   bool upload_active_prefix(const int32_t* src, int32_t n, std::string* err) {
     if (n <= 0) return true;
@@ -1192,7 +1382,13 @@ class CudaExecutor {
   bool upload_logical_prefix(const int32_t* src, int32_t n, std::string* err) {
     if (n <= 0) return true;
     int32_t* dst = static_cast<int32_t*>(arena_->ptr(r_cases_)) + logical_offset(0);
-    if (!ok(cudaMemcpy(dst, src, static_cast<size_t>(n) * sizeof(int32_t), cudaMemcpyHostToDevice), "upload logical ids", err)) return false;
+    if (stream_) {
+      if (!ok(cudaMemcpyAsync(dst, src, static_cast<size_t>(n) * sizeof(int32_t), cudaMemcpyHostToDevice, stream_), "upload logical ids", err) ||
+          !ok(cudaStreamSynchronize(stream_), "sync upload logical ids", err))
+        return false;
+    } else {
+      if (!ok(cudaMemcpy(dst, src, static_cast<size_t>(n) * sizeof(int32_t), cudaMemcpyHostToDevice), "upload logical ids", err)) return false;
+    }
     ++metrics_.h2d_after_create;
     return true;
   }
@@ -1328,7 +1524,7 @@ class CudaExecutor {
     real canary;
     std::memcpy(&canary, &canary_bits_, sizeof canary);
     const unsigned blocks = static_cast<unsigned>((n + helper_threads_ - 1) / helper_threads_);
-    cuda_exec::slot_fill_kernel<<<blocks, static_cast<unsigned>(helper_threads_)>>>(
+    cuda_exec::slot_fill_kernel<<<blocks, static_cast<unsigned>(helper_threads_), 0, stream_>>>(
         static_cast<real*>(arena_->ptr(r_slots_)), n, stride_, slot_guard_, canary, poison_value());
     ++metrics_.debug_launches;
     return ok(cudaGetLastError(), "slot fill", err);
@@ -1344,13 +1540,13 @@ class CudaExecutor {
       const int64_t n = static_cast<int64_t>(chk_n) * static_cast<int64_t>(stride_);
       unsigned long long* bad = static_cast<unsigned long long*>(arena_->ptr(r_xstats_)) + cuda_exec::kXStatBadGuards;
       const unsigned blocks = static_cast<unsigned>((n + helper_threads_ - 1) / helper_threads_);
-      cuda_exec::slot_check_kernel<<<blocks, static_cast<unsigned>(helper_threads_)>>>(
+      cuda_exec::slot_check_kernel<<<blocks, static_cast<unsigned>(helper_threads_), 0, stream_>>>(
           static_cast<const real*>(arena_->ptr(r_slots_)), n, stride_, slot_guard_, canary_bits_, bad);
       if (!ok(cudaGetLastError(), "slot check", err)) return false;
       ++metrics_.debug_launches;
     }
     unsigned long long xs[cuda_exec::kXStatWords] = {};
-    if (!ok(cudaMemcpy(xs, arena_->ptr(r_xstats_), sizeof xs, cudaMemcpyDeviceToHost), "slot check download", err))
+    if (!down(xs, arena_->ptr(r_xstats_), sizeof xs, "slot check download", err))
       return false;
     ++metrics_.debug_d2h_transfers;
     if (chk_global) metrics_.canary_checks += static_cast<uint64_t>(chk_n);
@@ -1369,9 +1565,13 @@ class CudaExecutor {
 
   UnifiedExecConfig cfg_;
   DeviceCaps caps_;
+  cudaStream_t stream_ = nullptr;
   Exec exec_ = Exec::levels;
   Map map_ = Map::cta;
-  int32_t capacity_ = 0, nactive_ = 0, nslots_ = 0, stride_ = 0, slot_guard_ = 0, smem_reals_ = 0, smem_stride_reals_ = 0, extra_case_ints_ = 0;
+  int32_t capacity_ = 0, nactive_ = 0, nslots_ = 0, stride_ = 0, eff_slot_reals_ = 0, slot_guard_ = 0, smem_reals_ = 0,
+          smem_stride_reals_ = 0, extra_case_ints_ = 0;
+  int32_t max_ntasks_reserved_ = 0, residency_primary_ = 0, residency_split_ = 0;
+  bool rebind_reserved_ = false;
   uint64_t last_smem_canary_checks_ = 0;
   int32_t block_threads_ = 1, cta_block_threads_ = 1, warp_block_threads_ = 1, helper_threads_ = 1, wpb_warp_ = 1;
   int32_t workers_ = 0, blocks_ = 0, workers_split_ = 0, blocks_split_ = 0;

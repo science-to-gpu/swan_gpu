@@ -59,7 +59,9 @@ class CpuM1PosExec final : public M1PosExec {
     if (!kMutants && (tab.base.mutant != kM1MutNone || tab.t.params.mutant != 0))
       return fail(err, "gate mutants are compiled out of this build");
     if (spec.ncase < 0) return fail(err, "negative ncase");
-    if (spec.ac1 || spec.max_scatter != 0) return fail(err, "stationary M1-POS does not support AC1 or scatter");
+    if (spec.max_scatter != 0) return fail(err, "M1-POS does not support scatter");
+    if ((tab.has_sl || (tab.t.params.nstatc == 1 && tab.base.itermx > 1)) && !spec.ac1)
+      return fail(err, "nonstationary ITERMX>1 or PROPSC=3 requires spec.ac1 = true");
     const std::string lay = spec.layout_freq ? std::string("freq") : (spec.layout.empty() ? std::string("dir") : spec.layout);
     if (lay != "dir") return fail(err, "m1pos runs the dir layout only");
 
@@ -86,14 +88,16 @@ class CpuM1PosExec final : public M1PosExec {
     const int64_t cap_alloc = cap_ > 0 ? cap_ : 1;
     const bool has_wind = tab.base.iwind != 0;
     const bool has_wcap = tab.forcing.frozen_p_ok;
-    uint64_t ac2_b = 0, cols_b = 0, cs_b = 0, dep_b = 0, tbl_b = 0, spec_b = 0, sbot_b = 0, sph_b = 0;
+    uint64_t ac2_b = 0, ac1_b = 0, cols_b = 0, cs_b = 0, dep_b = 0, tbl_b = 0, spec_b = 0, sbot_b = 0, sph_b = 0;
     uint64_t wpt_b = 0, dd_b = 0, fz_b = 0, af_b = 0, q1_b = 0, pair_b = 0, lta_b = 0, chist_b = 0, frc_b = 0;
+    uint64_t cas_b = 0, cgo1_b = 0;
     // SBOT IBOT 2/3 with VARFR (lane m3-varcf-b1, swancom2.ftn:342-357): the FRCOEF plane COMPDA(:,JFRC2) must be bound
     if (tab.base.varfr != 0 && static_cast<int32_t>(tab.frcoef.size()) != np_) {
       if (err) *err = "m1pos cpu: VARFR with IBOT 2/3 but no FRCOEF plane of npoint values in the tables";
       return false;
     }
     if (!region_bytes(static_cast<int64_t>(cap_) * np_, static_cast<int64_t>(nb_) * rsz, "AC2", &ac2_b, err) ||
+        !region_bytes(spec.ac1 ? static_cast<int64_t>(cap_) * np_ : 0, static_cast<int64_t>(nb_) * rsz, "AC1", &ac1_b, err) ||
         !region_bytes(static_cast<int64_t>(cap_) * ncols_, static_cast<int64_t>(np_) * rsz, "columns", &cols_b, err) ||
         !region_bytes(cap_alloc, static_cast<int64_t>(sizeof(M1PosCaseState)), "M1PosCaseState", &cs_b, err) ||
         !region_bytes(np_, rsz, "DEP2", &dep_b, err) ||
@@ -102,6 +106,8 @@ class CpuM1PosExec final : public M1PosExec {
         !region_bytes(static_cast<int64_t>(tab.sbot.size()), static_cast<int64_t>(sizeof(SbotEntry)), "SBOT", &sbot_b, err) ||
         !region_bytes(static_cast<int64_t>(tab.coslat.size()), rsz, "COSLAT", &sph_b, err) ||
         !region_bytes(static_cast<int64_t>(tab.frcoef.size()), rsz, "FRCOEF", &frc_b, err) ||
+        !region_bytes(static_cast<int64_t>(tab.cas.size()), rsz, "CAS", &cas_b, err) ||
+        !region_bytes(static_cast<int64_t>(tab.cgo_dep1.size()), rsz, "CGO_DEP1", &cgo1_b, err) ||
         !region_bytes(has_wind ? static_cast<int64_t>(nforcing_) * np_ : 0, static_cast<int64_t>(sizeof(M1PosWPoint)), "WPoint", &wpt_b, err) ||
         !region_bytes(has_wind ? static_cast<int64_t>(nforcing_) * np_ : 0, static_cast<int64_t>(mdc_) * rsz, "DIRDIS", &dd_b, err) ||
         !region_bytes(has_wcap ? static_cast<int64_t>(nforcing_) * np_ : 0, static_cast<int64_t>(msc_) * rsz, "frozen P", &fz_b, err) ||
@@ -113,6 +119,7 @@ class CpuM1PosExec final : public M1PosExec {
       return false;
 
     r_ac2_ = arena_.reserve("AC2 [B][k][is][id]", ac2_b);
+    r_ac1_ = spec.ac1 ? arena_.reserve("AC1 [B][k][is][id]", ac1_b) : -1;
     r_cols_ = arena_.reserve("columns [B][ncols][k]", cols_b);
     r_cases_ = arena_.reserve("M1PosCaseState [B]", cs_b);
     r_convhist_ = arena_.reserve("conv history [B][10][k]", chist_b);
@@ -126,6 +133,8 @@ class CpuM1PosExec final : public M1PosExec {
     r_frcoef_ = arena_.reserve("FRCOEF [k]", frc_b);
     r_coslat_ = arena_.reserve("COSLAT [k]", sph_b);
     r_tanlat_ = arena_.reserve("TANLAT [k]", sph_b);
+    r_cas_ = cas_b > 0 ? arena_.reserve("CAS [k][is]", cas_b) : -1;
+    r_cgo1_ = cgo1_b > 0 ? arena_.reserve("CGO_DEP1 [k][is]", cgo1_b) : -1;
     r_wpt_ = arena_.reserve("WPoint [Gf][k]", wpt_b);
     r_dirdis_ = arena_.reserve("DIRDIS [Gf][k][id]", dd_b);
     r_fzh_ = arena_.reserve("frozen P/2 [Gf][k][is]", fz_b);
@@ -139,6 +148,7 @@ class CpuM1PosExec final : public M1PosExec {
     for (int s = 0; s < 4; ++s) {
       r_geom_[s] = arena_.reserve("task geom sweep " + std::to_string(s + 1), t.level_geom[s].size() * sizeof(TTaskGeom));
       r_tstate_[s] = arena_.reserve("task state sweep " + std::to_string(s + 1), t.level_state[s].size() * sizeof(TTaskState));
+      r_sl_[s] = tab.has_sl ? arena_.reserve("SL task sweep " + std::to_string(s + 1), tab.sl_tasks[s].size() * sizeof(M1PosSlTask)) : -1;
     }
 
     r_dcta_qtl2_ = -1;
@@ -184,6 +194,8 @@ class CpuM1PosExec final : public M1PosExec {
       std::memcpy(arena_.ptr(r_coslat_), tab.coslat.data(), sph_b);
       std::memcpy(arena_.ptr(r_tanlat_), tab.tanlat.data(), sph_b);
     }
+    if (cas_b > 0) std::memcpy(arena_.ptr(r_cas_), tab.cas.data(), cas_b);
+    if (cgo1_b > 0) std::memcpy(arena_.ptr(r_cgo1_), tab.cgo_dep1.data(), cgo1_b);
     if (af_b > 0) std::memcpy(arena_.ptr(r_af11_), tab.af11.data(), af_b);
     if (q1_b > 0) std::memcpy(arena_.ptr(r_qtl1_), tab.qtl1.data(), q1_b);
     if (pair_b > 0) {
@@ -194,6 +206,8 @@ class CpuM1PosExec final : public M1PosExec {
     for (int s = 0; s < 4; ++s) {
       std::memcpy(arena_.ptr(r_geom_[s]), t.level_geom[s].data(), t.level_geom[s].size() * sizeof(TTaskGeom));
       std::memcpy(arena_.ptr(r_tstate_[s]), t.level_state[s].data(), t.level_state[s].size() * sizeof(TTaskState));
+      if (r_sl_[s] >= 0 && !tab.sl_tasks[s].empty())
+        std::memcpy(arena_.ptr(r_sl_[s]), tab.sl_tasks[s].data(), tab.sl_tasks[s].size() * sizeof(M1PosSlTask));
     }
     if (stored_qtl2_ && np_ > 0) {
       const int32_t m4 = tab.base.triad.msc4d;
@@ -219,6 +233,7 @@ class CpuM1PosExec final : public M1PosExec {
       }
     }
     if (ac2_b > 0) std::memset(arena_.ptr(r_ac2_), 0, ac2_b);
+    if (ac1_b > 0) std::memset(arena_.ptr(r_ac1_), 0, ac1_b);
     if (cols_b > 0) std::memset(arena_.ptr(r_cols_), 0, cols_b);
     M1PosCaseState* cs = static_cast<M1PosCaseState*>(arena_.ptr(r_cases_));
     for (int32_t c = 0; c < cap_alloc; ++c) {
@@ -268,8 +283,19 @@ class CpuM1PosExec final : public M1PosExec {
 
   bool upload_state(int32_t icase, const real* ac2, const real* ac1, std::string* err) override {
     if (!check_case(icase, err)) return false;
-    if (ac1) return fail(err, "AC1 not supported");
+    if (ac1) {
+      if (r_ac1_ < 0) return fail(err, "AC1 not allocated (spec.ac1 == false)");
+      std::memcpy(ac1_case(icase), ac1, state_case_bytes());
+    }
     if (ac2) std::memcpy(ac2_case(icase), ac2, state_case_bytes());
+    return true;
+  }
+  bool copy_ac1(std::string* err) override {
+    if (!created_) return fail(err, "not created");
+    if (r_ac1_ < 0) return fail(err, "AC1 not allocated (spec.ac1 == false)");
+    if (cap_ > 0 && state_case_bytes() > 0)
+      std::memcpy(arena_.ptr(r_ac1_), arena_.ptr(r_ac2_), static_cast<size_t>(cap_) * state_case_bytes());
+    ++rep_.aux_launches;
     return true;
   }
   bool upload_m1cols(int32_t icase, const real* cols, std::string* err) override {
@@ -284,7 +310,10 @@ class CpuM1PosExec final : public M1PosExec {
   }
   bool download_state(int32_t icase, real* ac2, real* ac1, real* cols, std::string* err) override {
     if (!check_case(icase, err)) return false;
-    if (ac1) return fail(err, "AC1 not supported");
+    if (ac1) {
+      if (r_ac1_ < 0) return fail(err, "AC1 not allocated (spec.ac1 == false)");
+      std::memcpy(ac1, ac1_case(icase), state_case_bytes());
+    }
     if (ac2) std::memcpy(ac2, ac2_case(icase), state_case_bytes());
     if (cols) std::memcpy(cols, cols_case(icase), static_cast<size_t>(kNumCols) * static_cast<size_t>(np_) * sizeof(real));
     return true;
@@ -516,12 +545,14 @@ class CpuM1PosExec final : public M1PosExec {
   size_t state_case_bytes() const { return static_cast<size_t>(np_) * static_cast<size_t>(nb_) * sizeof(real); }
   size_t m1cols_case_bytes() const { return static_cast<size_t>(ncols_) * static_cast<size_t>(np_) * sizeof(real); }
   real* ac2_case(int32_t c) { return static_cast<real*>(arena_.ptr(r_ac2_)) + static_cast<size_t>(c) * static_cast<size_t>(np_) * static_cast<size_t>(nb_); }
+  real* ac1_case(int32_t c) { return static_cast<real*>(arena_.ptr(r_ac1_)) + static_cast<size_t>(c) * static_cast<size_t>(np_) * static_cast<size_t>(nb_); }
   real* cols_case(int32_t c) { return static_cast<real*>(arena_.ptr(r_cols_)) + static_cast<size_t>(c) * static_cast<size_t>(ncols_) * static_cast<size_t>(np_); }
 
   M1PosFastViews views(int s) const {
     M1PosFastViews v;
     const real* sp = static_cast<const real*>(arena_.ptr(r_spec_));
     v.ac2 = static_cast<real*>(arena_.ptr(r_ac2_));
+    v.ac1 = (r_ac1_ >= 0) ? static_cast<const real*>(arena_.ptr(r_ac1_)) : nullptr;
     v.cols = static_cast<real*>(arena_.ptr(r_cols_));
     v.cases = static_cast<M1PosCaseState*>(arena_.ptr(r_cases_));
     v.dep2 = static_cast<const real*>(arena_.ptr(r_dep_));
@@ -550,6 +581,9 @@ class CpuM1PosExec final : public M1PosExec {
     v.dcta_qtl2 = (r_dcta_qtl2_ >= 0) ? static_cast<const real*>(arena_.ptr(r_dcta_qtl2_)) : nullptr;
     v.geom = static_cast<const TTaskGeom*>(arena_.ptr(r_geom_[s]));
     v.tstate = static_cast<const TTaskState*>(arena_.ptr(r_tstate_[s]));
+    v.cas = (r_cas_ >= 0) ? static_cast<const real*>(arena_.ptr(r_cas_)) : nullptr;
+    v.cgo_dep1 = (r_cgo1_ >= 0) ? static_cast<const real*>(arena_.ptr(r_cgo1_)) : (tab_->has_sl ? v.cgo : nullptr);
+    v.sl_task = (r_sl_[s] >= 0) ? static_cast<const M1PosSlTask*>(arena_.ptr(r_sl_[s])) : nullptr;
     v.slots = exec_.slots_ptr();
     v.npoint = np_;
     v.mdc = mdc_;
@@ -573,11 +607,12 @@ class CpuM1PosExec final : public M1PosExec {
   M1PosParams last_mp_{};
   Arena arena_;
   CpuExecutor<PointFn, L, ActiveFpProfile> exec_;
-  int r_ac2_ = -1, r_cols_ = -1, r_cases_ = -1, r_convhist_ = -1, r_convmask_ = -1;
+  int r_ac2_ = -1, r_ac1_ = -1, r_cols_ = -1, r_cases_ = -1, r_convhist_ = -1, r_convmask_ = -1;
   int r_dep_ = -1, r_kwave_ = -1, r_cgo_ = -1, r_sinh2_ = -1, r_spec_ = -1;
-  int r_sbot_ = -1, r_frcoef_ = -1, r_coslat_ = -1, r_tanlat_ = -1, r_wpt_ = -1, r_dirdis_ = -1, r_fzh_ = -1, r_fzp_ = -1, r_fzf_ = -1;
+  int r_sbot_ = -1, r_frcoef_ = -1, r_coslat_ = -1, r_tanlat_ = -1, r_cas_ = -1, r_cgo1_ = -1;
+  int r_wpt_ = -1, r_dirdis_ = -1, r_fzh_ = -1, r_fzp_ = -1, r_fzf_ = -1;
   int r_af11_ = -1, r_qtl1_ = -1, r_pis1_ = -1, r_pis2_ = -1, r_lta_ = -1, r_dcta_qtl2_ = -1;
-  int r_geom_[4] = {-1, -1, -1, -1}, r_tstate_[4] = {-1, -1, -1, -1};
+  int r_geom_[4] = {-1, -1, -1, -1}, r_tstate_[4] = {-1, -1, -1, -1}, r_sl_[4] = {-1, -1, -1, -1};
   TExecReport rep_{};
 };
 

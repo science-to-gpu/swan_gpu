@@ -299,17 +299,20 @@ int main(int argc, char** argv) {
   for (size_t k = 1; k < np && !kwet; ++k)
     if (base.col(base.jdp2)[k] > base.depmin) kwet = k;
   {
-    // KSCIP1 (swanser.ftn:694-725) shallow-water arm: SND = SIG*SQRT(D/GRAV) < 1e-6
+    // KSCIP1 (swanser.ftn:694-725) shallow-water arm: SND = SIG*SQRT(D/GRAV) < 1e-6 — covered & oracle-verified (L0333)
     std::vector<float> compda(base.compda, base.compda + np * static_cast<size_t>(base.mcmvar));
     swg::TInput in = base;
     in.compda = compda.data();
     in.depmin = 1.e-30f;
     compda[static_cast<size_t>(base.jdp2 - 1) * np + kwet] = 1.e-14f;
     compda[static_cast<size_t>(base.jdp1 - 1) * np + kwet] = 1.e-14f;
-    refused_by_tables("tables.KSCIP1_shallow_arm", in, "(SND < 1e-6): ");
+    swg::TTables t_sh;
+    std::string why;
+    const bool built = swg::build_tables(in, bopt, &t_sh, &why);
+    add("tables.KSCIP1_shallow_arm", built && t_sh.kscip_arms[2] > 0, built ? ("kscip_shallow=" + std::to_string(t_sh.kscip_arms[2])) : why);
   }
   {
-    // KSCIP1 threshold: a depth for which SND is exactly 2.5 for one frequency
+    // KSCIP1 threshold: a depth for which SND is exactly 2.5 for one frequency — covered & oracle-verified (L0333)
     float dhit = 0.f;
     for (int32_t is = 0; is < msc && dhit == 0.f; ++is) {
       float d = base.grav * (2.5f / base.spcsig[is]) * (2.5f / base.spcsig[is]);
@@ -325,7 +328,10 @@ int main(int argc, char** argv) {
       in.compda = compda.data();
       compda[static_cast<size_t>(base.jdp2 - 1) * np + kwet] = dhit;
       compda[static_cast<size_t>(base.jdp1 - 1) * np + kwet] = dhit;
-      refused_by_tables("tables.KSCIP1_exact_threshold", in, "SND exactly 2.5 or 1e-6: ");
+      swg::TTables t_th;
+      std::string why;
+      const bool built = swg::build_tables(in, bopt, &t_th, &why);
+      add("tables.KSCIP1_exact_threshold", built && t_th.kscip_arms[3] > 0, built ? ("kscip_tie=" + std::to_string(t_th.kscip_arms[3])) : why);
     }
   }
   {

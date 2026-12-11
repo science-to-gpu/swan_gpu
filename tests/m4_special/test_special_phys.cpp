@@ -16,8 +16,8 @@
 //
 // CLI modes:
 //   (no args)               run full unit, physics-invariant, layout-parity, and (if CUDA) 0-ULP GPU parity suite
-//   --dump-vec <path>       write 65-entry binary float32 vector
-//   --compare-vec <path>    compare 65-entry float32 vector bit-for-bit (0 diffs) against verbatim SWAN 41.51 ref
+//   --dump-vec <path>       write 158-entry binary float32 vector
+//   --compare-vec <path>    compare 158-entry float32 vector bit-for-bit (0 diffs) against verbatim SWAN 41.51 ref
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -230,6 +230,9 @@ struct CudaMudOut {
 
 struct CudaIceSetupOut {
   real ice_r19[8];
+  real ice_r19_31[31];
+  real ice_r19_c5[31];
+  real ice_r19_c6[31];
   real ice_d15, ice_m18, ice_r21b;
   real set_rsxx, set_rsxy, set_rsyy, set_rsxx_1d, set_wfrcx, set_wfrcy, set_rhs;
 };
@@ -429,11 +432,11 @@ __global__ void kernel_mud_disp(const real* spcsig, CudaMudOut* out) {
 }
 
 __global__ void kernel_ice_setup(real pi, int32_t mdc, int32_t msc, real ddir, real frintf, real cg_ice,
-                                 const real* spcsig, const real* coscos, const real* sincos, const real* sinsin,
-                                 const real* ac2_p0, real dep_p0, const int32_t* kgrpnt_d, const real* dep_d,
-                                 const real* xc_d, const real* yc_d, const real* rsxx_d, const real* rsxy_d,
-                                 const real* rsyy_d, const swg::phys::Setup2DJcta* jcta_d, const real* wfrcx_d,
-                                 const real* wfrcy_d, CudaIceSetupOut* out) {
+                                 const real* spcsig, const real* spcsig_r19, const real* coscos, const real* sincos,
+                                 const real* sinsin, const real* ac2_p0, real dep_p0, const int32_t* kgrpnt_d,
+                                 const real* dep_d, const real* xc_d, const real* yc_d, const real* rsxx_d,
+                                 const real* rsxy_d, const real* rsyy_d, const swg::phys::Setup2DJcta* jcta_d,
+                                 const real* wfrcx_d, const real* wfrcy_d, CudaIceSetupOut* out) {
   if (threadIdx.x != 0 || blockIdx.x != 0) return;
 
   swg::phys::IceParams ip3{};
@@ -448,6 +451,23 @@ __global__ void kernel_ice_setup(real pi, int32_t mdc, int32_t msc, real ddir, r
   ip3.psice[7] = real(2.0e-3f);
   for (int32_t is = 0; is < msc; ++is) {
     out->ice_r19[is] = swg::phys::sice_factor(ip3, spcsig[is], cg_ice, real(0.75f), real(0.6f));
+  }
+
+  swg::phys::IceParams ip3_31 = ip3;
+  ip3_31.psice[6] = real(5.0e-2f);
+  ip3_31.psice[7] = real(5.0e-2f);
+  swg::phys::IceParams ip3_c5{};
+  ip3_c5.iice = 3;
+  ip3_c5.pi2 = real(2.0f) * pi;
+  ip3_c5.psice[6] = real(1.0e-2f);
+  swg::phys::IceParams ip3_c6{};
+  ip3_c6.iice = 3;
+  ip3_c6.pi2 = real(2.0f) * pi;
+  ip3_c6.psice[7] = real(1.0e-2f);
+  for (int32_t is = 0; is < 31; ++is) {
+    out->ice_r19_31[is] = swg::phys::sice_factor(ip3_31, spcsig_r19[is], cg_ice, real(0.75f), real(0.6f));
+    out->ice_r19_c5[is] = swg::phys::sice_factor(ip3_c5, spcsig_r19[is], cg_ice, real(0.75f), real(0.6f));
+    out->ice_r19_c6[is] = swg::phys::sice_factor(ip3_c6, spcsig_r19[is], cg_ice, real(0.75f), real(0.6f));
   }
 
   swg::phys::IceParams ip4{};
@@ -1231,6 +1251,55 @@ int run_suite(const std::string& dump_path, const std::string& compare_path) {
   rec("set.wfrcy", wfrcy[p0]);     // 63
   rec("set.rhs", rhs_probe);       // 64
 
+  // 4c. D-M4-R19: Full 31-frequency verbatim SICE IICE=3 (R19) coverage across [0.05, 1.20] Hz
+  constexpr int32_t msc_r19 = 31;
+  std::vector<real> spcsig_r19(static_cast<size_t>(msc_r19));
+  {
+    const real f_low_r19 = real(0.05f);
+    const real f_high_r19 = real(1.20f);
+    const real ratio_r19 = std::pow(f_high_r19 / f_low_r19, real(1.0f) / static_cast<real>(msc_r19 - 1));
+    for (int32_t is = 0; is < msc_r19; ++is) {
+      spcsig_r19[static_cast<size_t>(is)] = two_pi * f_low_r19 * std::pow(ratio_r19, static_cast<real>(is));
+    }
+  }
+  swg::phys::IceParams ip3_31 = ip3;
+  ip3_31.psice[6] = real(5.0e-2f);
+  ip3_31.psice[7] = real(5.0e-2f);
+  swg::phys::IceParams ip3_c5{};
+  ip3_c5.iice = 3;
+  ip3_c5.pi2 = two_pi;
+  ip3_c5.psice[6] = real(1.0e-2f);
+  swg::phys::IceParams ip3_c6{};
+  ip3_c6.iice = 3;
+  ip3_c6.pi2 = two_pi;
+  ip3_c6.psice[7] = real(1.0e-2f);
+  std::vector<real> ice_r19_31(static_cast<size_t>(msc_r19));
+  std::vector<real> ice_r19_c5(static_cast<size_t>(msc_r19));
+  std::vector<real> ice_r19_c6(static_cast<size_t>(msc_r19));
+  for (int32_t is = 0; is < msc_r19; ++is) {
+    const size_t idx = static_cast<size_t>(is);
+    ice_r19_31[idx] = swg::phys::sice_factor(ip3_31, spcsig_r19[idx], k1_mid.cg, real(0.75f), real(0.6f));
+    char label[32];
+    std::snprintf(label, sizeof(label), "ice.r19_31[%d]", is);
+    rec(label, ice_r19_31[idx]);  // 65..95
+  }
+  for (int32_t is = 0; is < msc_r19; ++is) {
+    const size_t idx = static_cast<size_t>(is);
+    ice_r19_c5[idx] = swg::phys::sice_factor(ip3_c5, spcsig_r19[idx], k1_mid.cg, real(0.75f), real(0.6f));
+    char label[32];
+    std::snprintf(label, sizeof(label), "ice.r19_c5[%d]", is);
+    rec(label, ice_r19_c5[idx]);  // 96..126
+  }
+  for (int32_t is = 0; is < msc_r19; ++is) {
+    const size_t idx = static_cast<size_t>(is);
+    ice_r19_c6[idx] = swg::phys::sice_factor(ip3_c6, spcsig_r19[idx], k1_mid.cg, real(0.75f), real(0.6f));
+    char label[32];
+    std::snprintf(label, sizeof(label), "ice.r19_c6[%d]", is);
+    rec(label, ice_r19_c6[idx]);  // 127..157
+  }
+  log.expect(ice_r19_31[30] > ice_r19_31[0] && ice_r19_c5[30] > real(0.0f) && ice_r19_c6[30] > real(0.0f),
+             "SICE R19 31-freq monotonic & c5/c6 positive");
+
   // Counted degenerate-grid guard tests for setup_2d_force_point & setup_2d_jcta_point
   int32_t degen_cnt = 0;
   (void)swg::phys::setup_2d_force_point(1, 6, 0, 0, kDepMin, kgrpnt.data(), dep2.data(), xcgrid.data(), ycgrid.data(),
@@ -1257,6 +1326,7 @@ int run_suite(const std::string& dump_path, const std::string& compare_path) {
 #if defined(__CUDACC__)
   {
     real* d_spcsig = cuda_upload(spcsig);
+    real* d_spcsig_r19 = cuda_upload(spcsig_r19);
     real* d_spcdir = cuda_upload(spcdir_th);
     real* d_coscos = cuda_upload(coscos);
     real* d_sincos = cuda_upload(sincos);
@@ -1319,9 +1389,9 @@ int run_suite(const std::string& dump_path, const std::string& compare_path) {
     kernel_vegetation<<<1, 1>>>(pi, mdc, msc, ddir, frintf, d_layers, d_spcsig, d_kw_veg, d_kw_deep, d_ac2, d_sveget,
                                 d_veg_out);
     kernel_mud_disp<<<1, 1>>>(d_spcsig, d_mud_out);
-    kernel_ice_setup<<<1, 1>>>(pi, mdc, msc, ddir, frintf, k1_mid.cg, d_spcsig, d_coscos, d_sincos, d_sinsin, d_ac2_p0,
-                               dep2[p0], d_kgrpnt, d_dep, d_xc, d_yc, d_rsxx, d_rsxy, d_rsyy, d_jcta, d_wfrcx, d_wfrcy,
-                               d_is_out);
+    kernel_ice_setup<<<1, 1>>>(pi, mdc, msc, ddir, frintf, k1_mid.cg, d_spcsig, d_spcsig_r19, d_coscos, d_sincos,
+                               d_sinsin, d_ac2_p0, dep2[p0], d_kgrpnt, d_dep, d_xc, d_yc, d_rsxx, d_rsxy, d_rsyy,
+                               d_jcta, d_wfrcx, d_wfrcy, d_is_out);
     CUDA_OK(cudaGetLastError());
     CUDA_OK(cudaDeviceSynchronize());
 
@@ -1395,6 +1465,15 @@ int run_suite(const std::string& dump_path, const std::string& compare_path) {
       std::snprintf(msg, sizeof(msg), "CUDA==CPU SICE R19[%d] (0 ULP)", is);
       log.expect_bit_eq(h_is.ice_r19[is], ice_r19_all[static_cast<size_t>(is)], msg, true);
     }
+    for (int32_t is = 0; is < msc_r19; ++is) {
+      char msg[64];
+      std::snprintf(msg, sizeof(msg), "CUDA==CPU SICE R19_31[%d] (0 ULP)", is);
+      log.expect_bit_eq(h_is.ice_r19_31[is], ice_r19_31[static_cast<size_t>(is)], msg, true);
+      std::snprintf(msg, sizeof(msg), "CUDA==CPU SICE R19_c5[%d] (0 ULP)", is);
+      log.expect_bit_eq(h_is.ice_r19_c5[is], ice_r19_c5[static_cast<size_t>(is)], msg, true);
+      std::snprintf(msg, sizeof(msg), "CUDA==CPU SICE R19_c6[%d] (0 ULP)", is);
+      log.expect_bit_eq(h_is.ice_r19_c6[is], ice_r19_c6[static_cast<size_t>(is)], msg, true);
+    }
     log.expect_bit_eq(h_is.ice_d15, ice_d15, "CUDA==CPU SICE D15 (0 ULP)", true);
     log.expect_bit_eq(h_is.ice_m18, ice_m18, "CUDA==CPU SICE M18 (0 ULP)", true);
     log.expect_bit_eq(h_is.ice_r21b, ice_r21b, "CUDA==CPU SICE R21B (0 ULP)", true);
@@ -1447,6 +1526,7 @@ int run_suite(const std::string& dump_path, const std::string& compare_path) {
     cudaFree(d_sincos);
     cudaFree(d_coscos);
     cudaFree(d_spcdir);
+    cudaFree(d_spcsig_r19);
     cudaFree(d_spcsig);
   }
 #endif

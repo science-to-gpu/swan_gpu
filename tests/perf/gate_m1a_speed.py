@@ -1240,7 +1240,7 @@ def probe_hw_dram_counters():
 
 
 def compute_dram_accounting():
-    """Honest analytical accounting [I] + live HW counter probe [M/U]. Physical DRAM Q gate is UNSCOREABLE on qa-host!"""
+    """Honest analytical accounting [I] + live HW counter probe [M/U]. Physical DRAM Q gate is UNSCOREABLE on dev-host!"""
     hw = probe_hw_dram_counters()
     visits_per_it = 19447
     nbins = 36 * 32
@@ -1261,7 +1261,7 @@ def compute_dram_accounting():
     return {
         "scoreable": False,
         "default_ab_split_enabled": False,
-        "tag": "[I] analytical + ptxas/SASS verified (0 global scratch slots, 0 spills); physical DRAM bytes [U] UNCERTIFIED on qa-host",
+        "tag": "[I] analytical + ptxas/SASS verified (0 global scratch slots, 0 spills); physical DRAM bytes [U] UNCERTIFIED on dev-host",
         "hw_counters": hw,
         "physical_dram_bytes_measured": None,
         "Q_comp_MB_B1": q_b1,

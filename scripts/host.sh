@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Host configuration — the ONE place for machine-specific settings. Sourced by every build, gate and
-# agent script (`source "$ROOT/scripts/host.sh"`). Defaults = host qa-host (ledger L0039); every value can
+# agent script (`source "$ROOT/scripts/host.sh"`). Defaults = host dev-host (ledger L0039); every value can
 # be overridden from the environment or from an untracked scripts/host.local.sh (another machine).
 #   SWG_DATA      artifacts, evidence, scratch (one sub-directory per lane)
 #   SWG_WT        lane worktrees

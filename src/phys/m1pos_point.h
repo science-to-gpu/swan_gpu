@@ -107,162 +107,153 @@ SWG_FN bool m1_max0_changed(real x, bool allow_neg_zero, real* out) {
   return u != 0u;
 }
 
-// Spherical + TRAC0/1 ACTION per bin (used when kspher != 0 or LADDS == 1; Cartesian non-LADDS calls
-// transport_action_bin(..., src_ra, src_da) directly!).
-struct M1ActionScalars {
-  int32_t mdc, msc, nb, idcmin, idcmax, fulcir;
-  bool sordup, cadzero, kspher, omit_coslat, mut_bsbt;
-  real rdx0, rdx1, rdy0, rdy1;
-  real cl1, cl2, cl3, cl6, cl7;
-  real pnh, pn1, pn2;
-};
+// Penta-diagonal Stone SIP solver (SWAN 41.51 swancom1.ftn:8331-8866 SWSIP, ALFA = 0.0, SMALL = 1e-15, UNDFLW = 1e-15).
+// Called on lane.leader() ONLY when DYNDEP=1 && ITFRE=1 && INT(PNUMS(8))==1 (zero cost/regs when DYNDEP == 0!).
+// Uses single base pointer w + compact exact-order loops + SWG_FN (eliminates device-call ABI spill frame on sm_61!).
+// NOTE: NEVER add __restrict__ to w (FINDINGS E32).
+template <class LayoutPolicy>
+SWG_FN uint64_t m1pos_swsip_solve(int32_t mdc, int32_t msc, int32_t idcmin, int32_t idcmax, real reps, int32_t maxit,
+                                  real* own_p, real* w, const M1PosWsOff* o) {
+  BinView<real, LayoutPolicy> own{own_p, mdc, msc};
+  const int32_t nb = mdc * msc;
+  const int32_t o_5l = ldg_ro(&o->imat5l), o_6u = ldg_ro(&o->imat6u), o_aold = ldg_ro(&o->aold);
+  const int32_t o_cda = ldg_ro(&o->cmatda), o_cla = ldg_ro(&o->cmatla), o_cua = ldg_ro(&o->cmatua);
+  const int32_t o_c5l = ldg_ro(&o->cmat5l), o_c6u = ldg_ro(&o->cmat6u), o_res = ldg_ro(&o->sip_res);
+  const int32_t o_lo = ldg_ro(&o->loperi), o_up = ldg_ro(&o->upperi);
 
-template <class LayoutPolicy, bool kMutants, class Lane, class CadAt>
-SWG_FN void m1pos_action_bin(int32_t bi, int32_t id, int32_t is, const M1ActionScalars& a, BinView<const real, LayoutPolicy> own,
-                             BinView<const real, LayoutPolicy> u2, BinView<const real, LayoutPolicy> u3,
-                             BinView<const real, LayoutPolicy> u6, BinView<const real, LayoutPolicy> u7, const real* cg1, const real* cg2,
-                             const real* cg3, const real* cg6, const real* cg7, const real* ecos, const real* esin, const real* mask,
-                             CadAt cad_at, Lane& lane, real& imatra, real& imatda, real& imatla, real& imatua, real& tr01, real& tr11,
-                             real& tr02, real& tr12, uint32_t& out_counts_packed, uint32_t& min_out_tag) {
-  // SWAN 41.51 swancom1.ftn:5373-5391 ACTION
-  imatla = real(0);
-  imatua = real(0);
-  tr01 = real(0);
-  tr11 = real(0);
-  tr02 = real(0);
-  tr12 = real(0);
-  if (!t_in_sector(id + 1, a.idcmin, a.idcmax, a.mdc)) return;
+  auto B = [&](int32_t id0, int32_t is0) -> int64_t { return static_cast<int64_t>(LayoutPolicy::off(id0, is0, mdc, msc)); };
+  auto wrap = [&](int32_t iddum) -> int32_t {
+    int32_t r = (iddum - 1 + mdc) % mdc;
+    if (r < 0) r += mdc;
+    return r;
+  };
 
-  const real rdx0 = a.rdx0, rdx1 = a.rdx1, rdy0 = a.rdy0, rdy1 = a.rdy1;
-  const real cax1 = cg1[is] * ecos[id], cay1 = cg1[is] * esin[id];
-  const real cax2 = cg2[is] * ecos[id], cay2 = cg2[is] * esin[id];
-  const real cax3 = cg3[is] * ecos[id], cay3 = cg3[is] * esin[id];
-  const bool omit_cl = kMutants ? a.omit_coslat : false;
-  real fxy1, fxy2;
-  if (a.sordup) {
-    const real cax6 = cg6[is] * ecos[id], cay6 = cg6[is] * esin[id];
-    const real cax7 = cg7[is] * ecos[id], cay7 = cg7[is] * esin[id];
-    const real xmu1 = rdx0 * cax1 + rdy0 * cay1, ymu1 = rdx1 * cax1 + rdy1 * cay1;
-    const real a2 = u2(id, is), a3 = u3(id, is), a6 = u6(id, is), a7 = u7(id, is);
-    if (ymu1 > xmu1) {
-      fxy1 = real(1.5) * xmu1 + real(1.5) * ymu1;
-      if (a.kspher) {
-        fxy2 = sph_sordup_fxy2(rdx0, rdx1, rdy0, rdy1, a2, a3, a6, a7, cax2, cax3, cax6, cax7, cay2, cay3, cay6, cay7, a.cl1, a.cl2, a.cl3,
-                               a.cl6, a.cl7, omit_cl);
-      } else {
-        const real xmu2 = rdx0 * cax2 + rdy0 * cay2, ymu3 = rdx1 * cax3 + rdy1 * cay3;
-        const real xmu6 = rdx0 * cax6 + rdy0 * cay6, ymu7 = rdx1 * cax7 + rdy1 * cay7;
-        fxy2 = a2 * real(2.0) * xmu2 - a6 * real(0.5) * xmu6 + a3 * real(2.0) * ymu3 - a7 * real(0.5) * ymu7;
+  for (int32_t i = 0; i < nb; ++i) {
+    w[o_res + i] = real(0);
+    w[o_cda + i] = real(0);
+    w[o_cla + i] = real(0);
+    w[o_cua + i] = real(0);
+    w[o_c5l + i] = real(0);
+    w[o_c6u + i] = real(0);
+  }
+  const bool full_per = (idcmin == 1 && idcmax == mdc);
+  for (int32_t is = 0; is < msc; ++is) {
+    w[o_up + is] = full_per ? w[2 * nb + B(0, is)] : real(0);
+    w[o_lo + is] = full_per ? w[3 * nb + B(mdc - 1, is)] : real(0);
+  }
+  const int32_t idmin = (idcmin <= idcmax) ? idcmin : 1;
+  const int32_t idmax = (idcmin <= idcmax) ? idcmax : mdc;
+
+  constexpr real kAlfa = real(0.0);
+  constexpr real kSmall = real(1.e-15);
+  constexpr real kUndflw = real(1.e-15);
+
+  // SWAN 41.51 swancom1.ftn:8569-8638: construct incomplete LU factors in CMAT[xx] + BNORM (exact operation order)
+  real bnorm = real(0);
+  for (int32_t is = 0; is < msc; ++is) {
+    const bool has_s = (is > 0);
+    for (int32_t iddum = idmin; iddum <= idmax; ++iddum) {
+      const bool has_d = (iddum > idmin);
+      const int32_t id = wrap(iddum);
+      const int64_t bo = B(id, is);
+      const int64_t bos = has_s ? B(id, is - 1) : 0;
+      const int64_t bom = has_d ? B(wrap(iddum - 1), is) : 0;
+      real p1 = has_s ? (kAlfa * w[o_cua + bos]) : real(0);
+      real p2 = has_d ? (kAlfa * w[o_c6u + bom]) : real(0);
+      const real c5 = has_s ? (w[o_5l + bo] / (real(1) + p1)) : w[o_5l + bo];
+      const real cl = has_d ? (w[2 * nb + bo] / (real(1) + p2)) : w[2 * nb + bo];
+      if (has_s) p1 = p1 * c5;
+      if (has_d) p2 = p2 * cl;
+      real p3 = w[nb + bo];
+      if (has_s) p3 = p3 + p1;
+      if (has_d) p3 = p3 + p2;
+      if (has_s) p3 = p3 - c5 * w[o_c6u + bos];
+      if (has_d) p3 = p3 - cl * w[o_cua + bom];
+      p3 = p3 + kSmall;
+      const real cd = real(1) / p3;
+      w[o_c5l + bo] = c5;
+      w[o_cla + bo] = cl;
+      w[o_cda + bo] = cd;
+      w[o_c6u + bo] = (has_d ? (w[o_6u + bo] - p2) : w[o_6u + bo]) * cd;
+      w[o_cua + bo] = (has_s ? (w[3 * nb + bo] - p1) : w[3 * nb + bo]) * cd;
+      const real ra = w[bo];
+      bnorm = bnorm + ra * ra;
+    }
+  }
+  bnorm = sqrt_r(bnorm);
+  real epslin = reps * bnorm;
+  const real ueps = real(1000) * kUndflw * bnorm;
+  if (epslin < ueps && bnorm > real(0)) epslin = ueps;
+
+  // SWAN 41.51 swancom1.ftn:8657-8859: iterative forward/backward substitution (exact operation order)
+  int32_t it = 0, iconv = 0, ran_iters = 0;
+  const int32_t iddl = wrap(idmin);
+  const int32_t iddt = wrap(idmax);
+  while (iconv == 0 && it < maxit) {
+    ++it;
+    ++ran_iters;
+    iconv = 1;
+    real rnorm = real(0);
+
+    for (int32_t is = 0; is < msc; ++is) {
+      const bool has_s = (is > 0), has_sp = (is + 1 < msc);
+      for (int32_t iddum = idmin; iddum <= idmax; ++iddum) {
+        const bool has_d = (iddum > idmin), has_dp = (iddum < idmax);
+        const int32_t id = wrap(iddum);
+        const int64_t bo = B(id, is);
+        real r = w[bo] - w[nb + bo] * own(id, is);
+        if (has_s) r = r - w[o_5l + bo] * own(id, is - 1);
+        if (has_sp) r = r - w[o_6u + bo] * own(id, is + 1);
+        if (has_d) r = r - w[2 * nb + bo] * own(wrap(iddum - 1), is);
+        if (has_dp) r = r - w[3 * nb + bo] * own(wrap(iddum + 1), is);
+        if (!has_d) r = r - w[o_up + is] * own(iddt, is);
+        if (!has_dp) r = r - w[o_lo + is] * own(iddl, is);
+        rnorm = rnorm + r * r;
+        real rv = r;
+        if (has_s) rv = rv - w[o_c5l + bo] * w[o_res + B(id, is - 1)];
+        if (has_d) rv = rv - w[o_cla + bo] * w[o_res + B(wrap(iddum - 1), is)];
+        w[o_res + bo] = rv * w[o_cda + bo];
       }
-    } else {
-      fxy1 = real(1.5) * ymu1 + real(1.5) * xmu1;
-      if (a.kspher) {
-        fxy2 = sph_sordup_fxy2(rdx0, rdx1, rdy0, rdy1, a2, a3, a6, a7, cax2, cax3, cax6, cax7, cay2, cay3, cay6, cay7, a.cl1, a.cl2, a.cl3,
-                               a.cl6, a.cl7, omit_cl);
-      } else {
-        const real xmu2 = rdx0 * cax2 + rdy0 * cay2, ymu3 = rdx1 * cax3 + rdy1 * cay3;
-        const real xmu6 = rdx0 * cax6 + rdy0 * cay6, ymu7 = rdx1 * cax7 + rdy1 * cay7;
-        fxy2 = a3 * real(2.0) * ymu3 - a7 * real(0.5) * ymu7 + a2 * real(2.0) * xmu2 - a6 * real(0.5) * xmu6;
+    }
+
+    if (rnorm > real(1.e8)) {
+      it = maxit + 1;
+      iconv = 0;
+      break;
+    }
+    rnorm = sqrt_r(rnorm);
+
+    // Backward U-substitution + AC2 update (swancom1.ftn:8823-8854)
+    for (int32_t is = msc - 1; is >= 0; --is) {
+      const bool has_sp = (is + 1 < msc);
+      for (int32_t iddum = idmax; iddum >= idmin; --iddum) {
+        const bool has_dp = (iddum < idmax);
+        const int32_t id = wrap(iddum);
+        const int64_t bo = B(id, is);
+        real rv = w[o_res + bo];
+        if (has_sp) rv = rv - w[o_c6u + bo] * w[o_res + B(id, is + 1)];
+        if (has_dp) rv = rv - w[o_cua + bo] * w[o_res + B(wrap(iddum + 1), is)];
+        if (has_sp || has_dp) w[o_res + bo] = rv;
+        own(id, is) = own(id, is) + rv;
       }
     }
-  } else {
-    fxy1 = (rdx0 + rdx1) * cax1 + (rdy0 + rdy1) * cay1;
-    const real a2 = u2(id, is), a3 = u3(id, is);
-    if (a.kspher) {
-      fxy2 = sph_bsbt_fxy2(rdx0, rdx1, rdy0, rdy1, cax2, cay2, a2, cax3, cay3, a3, a.cl1, a.cl2, a.cl3, omit_cl);
-    } else {
-      fxy2 = rdx0 * cax2 * a2 + rdx1 * cax3 * a3 + rdy0 * cay2 * a2 + rdy1 * cay3 * a3;
-    }
-  }
-  if constexpr (kMutants) {
-    if (a.mut_bsbt) fxy1 = fxy1 * real(1.0000002384185791);
-  }
-  imatra = imatra + fxy2;
-  imatda = imatda + fxy1;
-  tr01 = tr01 - fxy2;
-  tr11 = tr11 + fxy1;
 
-  // SWAN 41.51 swancom5.ftn:3950-4038 STRSD
-  if (mask[id] != real(0)) {
-    const real c2 = cad_at(id, is);
-    int32_t iidm, iidp;
-    real c1, c3, a1 = real(0), a3 = real(0);
-    bool bin1, bin3;
-    if (a.fulcir || id > 0) {
-      iidm = id > 0 ? id : a.mdc;
-      c1 = cad_at(iidm - 1, is);
-      bin1 = mask[iidm - 1] != real(0);
-      if (!bin1) a1 = own(iidm - 1, is);
-    } else {
-      iidm = 0;
-      c1 = c2;
-      bin1 = false;
-    }
-    if (a.fulcir || id < a.mdc - 1) {
-      iidp = id < a.mdc - 1 ? id + 2 : 1;
-      c3 = cad_at(iidp - 1, is);
-      bin3 = mask[iidp - 1] != real(0);
-      if (!bin3) a3 = own(iidp - 1, is);
-    } else {
-      iidp = 0;
-      c3 = c2;
-      bin3 = false;
-    }
-    real pcd1, pcd2, pcd3;
-    if (c1 > real(1.e-8) && c2 > real(1.e-8)) {
-      pcd1 = a.pn2 * c1;
-      pcd2 = a.pn1 * c2;
-    } else if (c1 < real(-1.e-8) && c2 < real(-1.e-8)) {
-      pcd1 = a.pn1 * c1;
-      pcd2 = a.pn2 * c2;
-    } else {
-      pcd1 = a.pnh * c1;
-      pcd2 = a.pnh * c2;
-    }
-    real rhs12 = real(0), diag12;
-    if (iidm == 0 && c2 < real(0)) {
-      out_counts_packed += 1u;
-      const uint32_t tag = (static_cast<uint32_t>(kTCntStrsdLowOut) << 24) | static_cast<uint32_t>(bi & 0xFFFFFF);
-      if (tag < min_out_tag) min_out_tag = tag;
-      diag12 = -pcd1 - pcd2;
-    } else {
-      diag12 = -pcd2;
-      if (bin1) imatla = imatla - pcd1;
-      else rhs12 = pcd1 * a1;
-    }
-    if (c2 > real(1.e-8) && c3 > real(1.e-8)) {
-      pcd2 = a.pn2 * c2;
-      pcd3 = a.pn1 * c3;
-    } else if (c2 < real(-1.e-8) && c3 < real(-1.e-8)) {
-      pcd2 = a.pn1 * c2;
-      pcd3 = a.pn2 * c3;
-    } else {
-      pcd2 = a.pnh * c2;
-      pcd3 = a.pnh * c3;
-    }
-    real rhs23 = real(0), diag23;
-    if (iidp == 0 && c2 > real(0)) {
-      out_counts_packed += (1u << 16);
-      const uint32_t tag = (static_cast<uint32_t>(kTCntStrsdUpOut) << 24) | static_cast<uint32_t>(bi & 0xFFFFFF);
-      if (tag < min_out_tag) min_out_tag = tag;
-      diag23 = pcd2 + pcd3;
-    } else {
-      diag23 = pcd2;
-      if (bin3) imatua = imatua + pcd3;
-      else rhs23 = -pcd3 * a3;
-    }
-    imatda = imatda + diag12 + diag23;
-    imatra = imatra + rhs12 + rhs23;
-    tr02 = tr02 - rhs12 - rhs23;
-    tr12 = tr12 + diag12 + diag23;
+    if (rnorm > kUndflw * kUndflw && rnorm > epslin) iconv = 0;
   }
-  (void)lane;
+
+  // SWAN 41.51 swancom1.ftn:8863-8866: restore AC2OLD on non-convergence
+  if (iconv == 0) {
+    for (int32_t is = 0; is < msc; ++is)
+      for (int32_t id = 0; id < mdc; ++id) own(id, is) = w[o_aold + B(id, is)];
+  }
+  return static_cast<uint64_t>(static_cast<uint32_t>(ran_iters)) |
+         (static_cast<uint64_t>(iconv == 0 ? 1u : 0u) << 32);
 }
 
 // Unified ADDDIS column store (swancom5.ftn:5117-5147), scalar arguments (zero local arrays -> zero stack spills!).
 template <class ColPtr>
 SWG_FN void m1pos_adddis_store(real dis1, real dis2, real dis3, real gen1, real red1, real red2, real tr1, real tr2, real arad,
-                               ColPtr col_ptr) {
+                               ColPtr col_ptr, real tr3 = real(0)) {
   auto add = [&](int32_t t, real val) {
     real* const pc = col_ptr(t);
     if (pc) *pc = m1_ch_add(*pc, val);
@@ -301,10 +292,10 @@ SWG_FN void m1pos_adddis_store(real dis1, real dis2, real dis3, real gen1, real 
 
   add(kM1TgtTSXG, tr1);
   add(kM1TgtTSXT, tr2);
-  add(kM1TgtTSXS, z);
+  add(kM1TgtTSXS, tr3);
   real sum_t = m1_ch_add(z, tr1);
   sum_t = m1_ch_add(sum_t, tr2);
-  sum_t = m1_ch_add(sum_t, z);
+  sum_t = m1_ch_add(sum_t, tr3);
   add(kM1TgtTRAN, sum_t);
 
   add(kM1TgtRADS, arad);
@@ -322,7 +313,8 @@ SWG_FN void m1pos_adddis_serial(BinView<const real, LayoutPolicy> own, const rea
   const real* const wcap_c = w + o.wcap;
   real dis1 = real(0), dis2 = real(0), dis3 = real(0);
   real gen1 = real(0), red1 = real(0), red2 = real(0);
-  real tr1 = real(0), tr2 = real(0), arad = real(0);
+  real tr1 = real(0), tr2 = real(0), tr3 = real(0), arad = real(0);
+  const bool has_tr3 = (mp.dyndep_itfre != 0 && o.t03 >= 0 && o.t13 >= 0 && o.imat5l >= 0 && o.imat6u >= 0);
   real* const pleak = col_ptr(kM1TgtLEAK);
   real leak = pleak ? *pleak : real(0);
   const real ddir = mp.ddir, frintf = mp.frintf;
@@ -397,16 +389,21 @@ SWG_FN void m1pos_adddis_serial(BinView<const real, LayoutPolicy> own, const rea
         arad = m1_ad_sub(arad, ac);
       }
       {
-        const real ac = m1_ad_mul(dsdd, m1_ad_add(m1_ad_add(m1_ad_add(real(0), m1_ad_mul(m1_ad_mul(real(0), s1), act1)),
-                                                            m1_ad_mul(m1_ad_mul(real(0), s2), act2)),
-                                                  m1_ad_mul(m1_ad_mul(real(0), s3), act3)));
+        const real t03_v = has_tr3 ? w[o.t03 + bo] : real(0);
+        const real t13_v = has_tr3 ? w[o.t13 + bo] : real(0);
+        const real im5_v = has_tr3 ? w[o.imat5l + bo] : real(0);
+        const real im6_v = has_tr3 ? w[o.imat6u + bo] : real(0);
+        const real ac = m1_ad_mul(dsdd, m1_ad_add(m1_ad_add(m1_ad_add(t03_v, m1_ad_mul(m1_ad_mul(t13_v, s1), act1)),
+                                                            m1_ad_mul(m1_ad_mul(im5_v, s2), act2)),
+                                                  m1_ad_mul(m1_ad_mul(im6_v, s3), act3)));
+        if (has_tr3) tr3 = m1_ad_add(tr3, m1_ad_abs(ac));
         arad = m1_ad_sub(arad, ac);
       }
       arad = m1_ad_abs(arad);
     }
   }
   if (pleak) *pleak = leak;
-  m1pos_adddis_store(dis1, dis2, dis3, gen1, red1, red2, tr1, tr2, arad, col_ptr);
+  m1pos_adddis_store(dis1, dis2, dis3, gen1, red1, red2, tr1, tr2, arad, col_ptr, tr3);
 }
 
 template <class LayoutPolicy>
@@ -765,9 +762,12 @@ struct M1PosPointFn {
             const int32_t is = bi / mdc, id = bi - is * mdc;
             const real x = fac * own(id, is);
             real nv;
-            if (m1_max0_changed(x, FpProfile::is_prod, &nv)) ++clamp[0];
-            // prod: the -0.0f -> +0.0f normalisation is a guard that changes bits: counted (AGENTS §3)
-            else if (FpProfile::is_prod && math::detail::f32_to_u32(x) == 0x80000000u) ++clamp[1];
+            // SWAN 41.51 swancom1.ftn:5819: AC2(:,:,K) = MAX(0., (EMAX/ETOT)*AC2(:,:,K)).
+            // Normalising -0.0f -> +0.0f matches Fortran MAX(0., -0.0) = +0.0 in both strict and prod
+            // and is counted on device in kM1CntEmaxNegZero (AGENTS §3); true x < 0 or NaN stays
+            // strictly fail-closed in kM1CntEmaxClamp.
+            if (m1_max0_changed(x, /*allow_neg_zero=*/true, &nv)) ++clamp[0];
+            else if (math::detail::f32_to_u32(x) == 0x80000000u) ++clamp[1];
             own(id, is) = nv;
           });
           static constexpr int32_t kClampIds[2] = {kM1CntEmaxClamp, kM1CntEmaxNegZero};
@@ -1057,264 +1057,507 @@ struct M1PosPointFn {
       }
     }
 
-    // ---- Phase 3b: Fused per-bin SOURCE -> ACTION -> SOLPRE ---------------------------------------------
+    // ---- Phase 3: Split thread-local passes (3a SOURCE -> 3b FXY/RDTIM -> 3c STRSSI -> 3d STRSD/SOLPRE) ----
+    // Same lane.for_bins(nb) thread mapping across 3a..3d -> zero extra barriers & zero sm_61 register spills!
     {
-      const int64_t k2m = static_cast<int64_t>(ldg_ro(&g.k[1]) - 1);
-      const int64_t k3m = static_cast<int64_t>(ldg_ro(&g.k[2]) - 1);
-      const int64_t k6m = static_cast<int64_t>(ldg_ro(&g.k[5]) - 1);
-      const int64_t k7m = static_cast<int64_t>(ldg_ro(&g.k[6]) - 1);
-      const TCBins u2{base + k2m * nb, mdc, msc};
-      const TCBins u3{base + k3m * nb, mdc, msc};
-      const TCBins u6{base + k6m * nb, mdc, msc};
-      const TCBins u7{base + k7m * nb, mdc, msc};
-      const real* const cg2 = v.cgo + k2m * msc;
-      const real* const cg3 = v.cgo + k3m * msc;
-      const real* const cg6 = v.cgo + k6m * msc;
-      const real* const cg7 = v.cgo + k7m * msc;
-      const bool sordup = (st_flags & kTSordup) != 0;
-      const real rdx0 = ldg_ro(&g.rdx[0]), rdx1 = ldg_ro(&g.rdx[1]), rdy0 = ldg_ro(&g.rdy[0]), rdy1 = ldg_ro(&g.rdy[1]);
-
-      const SbotEntry* const sbt = (kHasCoastalNl && mp.ibot >= 1 && v.sbot) ? (v.sbot + kown * msc) : nullptr;
-      const bool sbot_cf = kHasCoastalNl && mp.ibot >= 2;  // IBOT 2/3: FACB = CFBOT * (SPCSIG/SINH(KD))**2 (swancom2.ftn:520)
-      const real cfbot = sbot_cf ? scal[kMS_Cfbot] : real(0);
-      SurfScalars ss{};
-      if constexpr (kHasCoastalNl) {
-        if (mp.isurf >= 1) {
-          ss.temp1 = m1_load_f64(scal + kMS_SurfTemp1Lo);
-          ss.temp2 = m1_load_f64(scal + kMS_SurfTemp2Lo);
-        }
-      }
-      const int32_t idwmin = wpt ? ldg_ro(&wpt->idwmin) : 1;
-      const int32_t idwmax = wpt ? ldg_ro(&wpt->idwmax) : 0;
-      const real ctw = wpt ? ldg_ro(&wpt->ctw) : real(1);
-      const real stw = wpt ? ldg_ro(&wpt->stw) : real(0);
-      const real wind10 = wpt ? ldg_ro(&wpt->wind10[wvar]) : real(0);
-      const real sigpkd = wpt ? ldg_ro(&wpt->sigpkd) : real(0);
-      const real* const dirdis = (iwind == 2 && v.dirdis) ? (v.dirdis + (f_pt_off + kown) * mdc) : nullptr;
-      const real* const alim1d_c = w + o.alim1d;
-      const real* const wcap_c = w + o.wcap;
       const real* const spcsig = v.spcsig;
       const real* const ecos = v.ecos;
       const real* const esin = v.esin;
       const real* const mask_p = ws.mask;
-      const real twopi = real(2) * mp.pi;
-      const real facta = mp.pwind1 * mp.pi * (mp.pwind9 * mp.pwind9) * (mp.pwind11 * mp.pwind11) / (mp.grav * mp.grav);
-      const real two_over_pi = real(2) / mp.pi;
-      const bool dirdis_pow = mp.dirdis_pow != 0;
+      const M1PosSlTask* const sl_ptr = v.sl_task ? &v.sl_task[itask] : nullptr;
+      const bool sl_active = (sl_ptr != nullptr && ldg_ro(&sl_ptr->active) != 0);
+      const bool dyndep_itfre = (mp.dyndep_itfre != 0);
 
-      // Hoist coslat only when spherical; construct only the chosen action struct inside its arm to cut register pressure!
-      const bool use_direct_transport_action = !kHasAdddis && mp.kspher == 0 && !cad_mat;
-      const real cl1 = mp.kspher ? ldg_ro(&v.coslat[kown]) : real(1);
-      const real cl2 = mp.kspher ? ldg_ro(&v.coslat[k2m]) : real(1);
-      const real cl3 = mp.kspher ? ldg_ro(&v.coslat[k3m]) : real(1);
-      const real cl6 = (mp.kspher && sordup) ? ldg_ro(&v.coslat[k6m]) : real(1);
-      const real cl7 = (mp.kspher && sordup) ? ldg_ro(&v.coslat[k7m]) : real(1);
-      const real pnh = ldg_ro(&p.pnh), pn1 = ldg_ro(&p.pn1), pn2 = ldg_ro(&p.pn2);
-
-      const real* const ca = ws.ca;
-      const real* const cx = ws.cx;
-      const real* const cy = ws.cy;
-      const real* const cttmp_c = w + o.cttmp;
-      const real* const cad_c = cad_mat ? (w + o.cad) : nullptr;
-      auto cad_at = [=](int32_t id, int32_t is) -> real {
-        if (cad_mat) return cad_c[static_cast<int64_t>(LayoutPolicy::off(id, is, mdc, msc))];
-        return sph_cad(cadzero, ca[is], cx[is], cy[is], esin[id], ecos[id], cg1[is], dspher, dspher ? cttmp_c[id] : real(0));
-      };
-
-      uint32_t out_counts_packed = 0u, min_out_tag = 0xFFFFFFFFu;
-      uint32_t src_cnt[2] = {0u, 0u};  // [0] = nonfinite, [1] = snl2_floor
-
-      lane.for_bins(nb, [&](int32_t bi) {
-        const int32_t is = bi / mdc, id = bi - is * mdc;
-        const int64_t bo = static_cast<int64_t>(LayoutPolicy::off(id, is, mdc, msc));
-        const real ac2cen = own_c(id, is);
-        const bool insec = t_in_sector(id + 1, idcmin, idcmax, mdc);
-
-        // ---- SOURCE (SWAN 41.51 swancom1.ftn:7293-7630) ----
-        real s_ra = real(0), s_da = real(0);
-        real d0s = real(0), d1s = real(0), d1b = real(0);
-        real g0 = real(0), g1 = real(0);
-        real r0q = real(0), r1q = real(0), r0t = real(0), r1t = real(0);
-        bool groww = false;
-
-        // 1. SBOT (IBOT=1)
-        if constexpr (kHasCoastalNl) {
-          if (insec && sbt) {
-            const SbotEntry e = sbt[is];
-            if (e.on) {
-              real f = sbot_cf ? math::detail::mul_f(cfbot, e.facb) : e.facb;
-              if constexpr (kMutants) {
-                if (mp.mutant == kM1MutSbotCoef) f = f * real(1.00000095367431640625);
-              }
-              sbot_bin(f, s_da, d1b);
-            }
-          }
-          // 2. SSURF (ISURF=1)
-          if (insec && mp.isurf >= 1) ssurf_bin(ss, ac2cen, s_ra, s_da, d0s, d1s);
-        }
-
-        // 3. WIND (IWIND=2 WNDPAR or IWIND=5 SWIND5)
-        if (iwind == 2) {
-          const real cosdif = ecos[id] * ctw + esin[id] * stw;
-          real alimw = real(0);
-          if (w_in_range(id, idwmin, idwmax, mdc)) {
-            const real dd = (dirdis_pow && dirdis) ? dirdis[id] : two_over_pi * (cosdif * cosdif);
-            alimw = alim1d_c[is] * dd;
-            groww = ac2cen <= alimw;
-          }
-          if (insec) {
-            const WndparBin r = wndpar_bin(groww, ac2cen, alimw, cosdif, spcsig[is], sigpkd, wind10, kw1[is], facta, twopi, mp.pwind2,
-                                           mp.pwind3, mp.pwind4, mp.pwind9, mp.grav);
-            s_ra = s_ra + r.exp_;
-            s_da = s_da + r.imp_;
-            g0 = g0 + r.exp_;
-            g1 = g1 - r.imp_;
-          }
-        } else if (iwind == 5) {
-          if (insec && w_in_range(id, idwmin, idwmax, mdc)) {
-            const real cosdif = ecos[id] * ctw + esin[id] * stw;
-            const real temp3 = swind5_temp3(ufric, kw1[is], spcsig[is], iwcap);
-            const real swineb = swind5_swineb(temp3, cosdif, spcsig[is], iwcap);
-            const real wterm = swineb * ac2cen;
-            s_ra = s_ra + wterm;
-            g0 = g0 + wterm;
-          }
-        }
-        if (o.groww >= 0) w[o.groww + bo] = groww ? real(1) : real(0);
-
-        // 4. SWCAP (IWCAP=7)
-        if (wcap_on && insec) s_da = s_da + wcap_c[is];
-
-        // 5. TRIADS (SWLTA / SWDCTA) + 6. SWSNL2 (DIA)
-        if constexpr (kHasCoastalNl) {
-          if (insec) {
-            if (lta_prep.active) {
-              lta_bin(mp.triad, lta_prep, mdc, id, is, spcsig[is], cg1[is], ac2cen, s_ra, s_da, r0t, r1t);
-            } else if (dcta_prep.active) {
-              dcta_bin(dcta_prep, mdc, id, is, cg1[is], ac2cen, s_ra, s_da, r0t, r1t);
-            }
-            if (snl2_prep.active) {
-              int32_t j_sec = 0;
-              if (snl2_sector_j(id, idcmin, idcmax, mdc, &j_sec)) {
-                bool fhit = false;
-                snl2_bin(mp.snl2, snl2_prep, is + 1, j_sec, spcsig[is], ac2cen, s_ra, s_da, r0q, r1q, &fhit);
-                if (fhit) ++src_cnt[1];
-              }
-            }
-          }
-        }
-
-        if (!m1_finite(s_ra) || !m1_finite(s_da)) ++src_cnt[0];
-
-        // ---- ACTION (exact SWAN order: SOURCE -> FXY -> STRSD) ----
-        real imatra = s_ra, imatda = s_da, imatla = real(0), imatua = real(0);
-        real t01 = real(0), t11 = real(0), t02 = real(0), t12 = real(0);
-        if (use_direct_transport_action) {
-          ActionScalars t_act{};
-          t_act.mdc = mdc;
-          t_act.msc = msc;
-          t_act.nb = nb;
-          t_act.idcmin = idcmin;
-          t_act.idcmax = idcmax;
-          t_act.fulcir = mp.fulcir;
-          t_act.nstatc = p.nstatc;
-          t_act.sordup = sordup;
-          t_act.cadzero = cadzero;
-          t_act.rdx0 = rdx0;
-          t_act.rdx1 = rdx1;
-          t_act.rdy0 = rdy0;
-          t_act.rdy1 = rdy1;
-          t_act.params = &p;
-          transport_action_bin<LayoutPolicy, FpProfile, Lane, kMutants>(
-              bi, id, is, t_act, own_c, u2, u3, u6, u7, v.ac1, 0, cg1, cg2, cg3, cg6, cg7, ecos, esin, w, lane, imatra, imatda, imatla,
-              imatua, out_counts_packed, min_out_tag, s_ra, s_da);
-        } else {
-          M1ActionScalars m_act{};
-          m_act.mdc = mdc;
-          m_act.msc = msc;
-          m_act.nb = nb;
-          m_act.idcmin = idcmin;
-          m_act.idcmax = idcmax;
-          m_act.fulcir = mp.fulcir;
-          m_act.sordup = sordup;
-          m_act.cadzero = cadzero;
-          m_act.kspher = mp.kspher != 0;
-          m_act.omit_coslat = kMutants && mp.mutant == kM1MutCoslatOmit;
-          m_act.mut_bsbt = kMutants && mp.mutant == kM1MutBsbtCoef;
-          m_act.rdx0 = rdx0;
-          m_act.rdx1 = rdx1;
-          m_act.rdy0 = rdy0;
-          m_act.rdy1 = rdy1;
-          m_act.cl1 = cl1;
-          m_act.cl2 = cl2;
-          m_act.cl3 = cl3;
-          m_act.cl6 = cl6;
-          m_act.cl7 = cl7;
-          m_act.pnh = pnh;
-          m_act.pn1 = pn1;
-          m_act.pn2 = pn2;
-          m1pos_action_bin<LayoutPolicy, kMutants>(bi, id, is, m_act, own_c, u2, u3, u6, u7, cg1, cg2, cg3, cg6, cg7, ecos, esin, mask_p,
-                                                   cad_at, lane, imatra, imatda, imatla, imatua, t01, t11, t02, t12, out_counts_packed,
-                                                   min_out_tag);
-        }
-
-        // ---- SOLPRE (swancom1.ftn:6182-6225: under-relaxation ALFA + non-FULCIR identity + AC2OLD) ----
-        if (mp.pn30 > real(0) && p.nstatc == 0 && insec) {
-          const real as = mp.pn30 * spcsig[is];
-          imatda = imatda + as;
-          imatra = imatra + as * ac2cen;
-        }
-        transport_solpre_bin(id, is, mp.fulcir, own_c, mask_p, lane, imatra, imatda, imatla, imatua);
-        if (o.aold >= 0) w[o.aold + bo] = ac2cen;
-
-        w[bo] = imatra;
-        w[nb + bo] = imatda;
-        w[2 * nb + bo] = imatla;
-        w[3 * nb + bo] = imatua;
-        if constexpr (kHasAdddis) {
-          if (mp.ladds) {
-            w[o.d0s + bo] = d0s;
-            w[o.d1s + bo] = d1s;
-            w[o.d1b + bo] = d1b;
-            w[o.g0 + bo] = g0;
-            w[o.g1 + bo] = g1;
-            w[o.r0q + bo] = r0q;
-            w[o.r1q + bo] = r1q;
-            w[o.r0t + bo] = r0t;
-            w[o.r1t + bo] = r1t;
-            w[o.t01 + bo] = t01;
-            w[o.t11 + bo] = t11;
-            w[o.t02 + bo] = t02;
-            w[o.t12 + bo] = t12;
-          }
-        }
-      });
-      lane.barrier();
+      // ---- Pass 3a: SOURCE (SWAN 41.51 swancom1.ftn:7293-7630) ----
       {
+        const SbotEntry* const sbt = (kHasCoastalNl && mp.ibot >= 1 && v.sbot) ? (v.sbot + kown * msc) : nullptr;
+        const bool sbot_cf = kHasCoastalNl && mp.ibot >= 2;
+        const real cfbot = sbot_cf ? scal[kMS_Cfbot] : real(0);
+        SurfScalars ss{};
+        if constexpr (kHasCoastalNl) {
+          if (mp.isurf >= 1) {
+            ss.temp1 = m1_load_f64(scal + kMS_SurfTemp1Lo);
+            ss.temp2 = m1_load_f64(scal + kMS_SurfTemp2Lo);
+          }
+        }
+        const int32_t idwmin = wpt ? ldg_ro(&wpt->idwmin) : 1;
+        const int32_t idwmax = wpt ? ldg_ro(&wpt->idwmax) : 0;
+        const real ctw = wpt ? ldg_ro(&wpt->ctw) : real(1);
+        const real stw = wpt ? ldg_ro(&wpt->stw) : real(0);
+        const real wind10 = wpt ? ldg_ro(&wpt->wind10[wvar]) : real(0);
+        const real sigpkd = wpt ? ldg_ro(&wpt->sigpkd) : real(0);
+        const real* const dirdis = (iwind == 2 && v.dirdis) ? (v.dirdis + (f_pt_off + kown) * mdc) : nullptr;
+        const real* const alim1d_c = w + o.alim1d;
+        const real* const wcap_c = w + o.wcap;
+        const real twopi = real(2) * mp.pi;
+        const real facta = mp.pwind1 * mp.pi * (mp.pwind9 * mp.pwind9) * (mp.pwind11 * mp.pwind11) / (mp.grav * mp.grav);
+        const real two_over_pi = real(2) / mp.pi;
+        const bool dirdis_pow = mp.dirdis_pow != 0;
+        uint32_t src_cnt[2] = {0u, 0u};
+
+        lane.for_bins(nb, [&](int32_t bi) {
+          const int32_t is = bi / mdc, id = bi - is * mdc;
+          const int64_t bo = static_cast<int64_t>(LayoutPolicy::off(id, is, mdc, msc));
+          const real ac2cen = own_c(id, is);
+          const bool insec = t_in_sector(id + 1, idcmin, idcmax, mdc);
+
+          real s_ra = real(0), s_da = real(0);
+          real d0s = real(0), d1s = real(0), d1b = real(0);
+          real g0 = real(0), g1 = real(0);
+          real r0q = real(0), r1q = real(0), r0t = real(0), r1t = real(0);
+          bool groww = false;
+
+          if constexpr (kHasCoastalNl) {
+            if (insec && sbt) {
+              const SbotEntry e = sbt[is];
+              if (e.on) {
+                real f = sbot_cf ? math::detail::mul_f(cfbot, e.facb) : e.facb;
+                if constexpr (kMutants) {
+                  if (mp.mutant == kM1MutSbotCoef) f = f * real(1.00000095367431640625);
+                }
+                sbot_bin(f, s_da, d1b);
+              }
+            }
+            if (insec && mp.isurf >= 1) ssurf_bin(ss, ac2cen, s_ra, s_da, d0s, d1s);
+          }
+
+          if (iwind == 2) {
+            const real cosdif = ecos[id] * ctw + esin[id] * stw;
+            real alimw = real(0);
+            if (w_in_range(id, idwmin, idwmax, mdc)) {
+              const real dd = (dirdis_pow && dirdis) ? dirdis[id] : two_over_pi * (cosdif * cosdif);
+              alimw = alim1d_c[is] * dd;
+              groww = ac2cen <= alimw;
+            }
+            if (insec) {
+              const WndparBin r = wndpar_bin(groww, ac2cen, alimw, cosdif, spcsig[is], sigpkd, wind10, kw1[is], facta, twopi, mp.pwind2,
+                                             mp.pwind3, mp.pwind4, mp.pwind9, mp.grav);
+              s_ra = s_ra + r.exp_;
+              s_da = s_da + r.imp_;
+              g0 = g0 + r.exp_;
+              g1 = g1 - r.imp_;
+            }
+          } else if (iwind == 5) {
+            if (insec && w_in_range(id, idwmin, idwmax, mdc)) {
+              const real cosdif = ecos[id] * ctw + esin[id] * stw;
+              const real temp3 = swind5_temp3(ufric, kw1[is], spcsig[is], iwcap);
+              const real swineb = swind5_swineb(temp3, cosdif, spcsig[is], iwcap);
+              const real wterm = swineb * ac2cen;
+              s_ra = s_ra + wterm;
+              g0 = g0 + wterm;
+            }
+          }
+          if (o.groww >= 0) w[o.groww + bo] = groww ? real(1) : real(0);
+          if (wcap_on && insec) s_da = s_da + wcap_c[is];
+
+          if constexpr (kHasCoastalNl) {
+            if (insec) {
+              if (lta_prep.active) {
+                lta_bin(mp.triad, lta_prep, mdc, id, is, spcsig[is], cg1[is], ac2cen, s_ra, s_da, r0t, r1t);
+              } else if (dcta_prep.active) {
+                dcta_bin(dcta_prep, mdc, id, is, cg1[is], ac2cen, s_ra, s_da, r0t, r1t);
+              }
+              if (snl2_prep.active) {
+                int32_t j_sec = 0;
+                if (snl2_sector_j(id, idcmin, idcmax, mdc, &j_sec)) {
+                  bool fhit = false;
+                  snl2_bin(mp.snl2, snl2_prep, is + 1, j_sec, spcsig[is], ac2cen, s_ra, s_da, r0q, r1q, &fhit);
+                  if (fhit) ++src_cnt[1];
+                }
+              }
+            }
+          }
+          if (!m1_finite(s_ra) || !m1_finite(s_da)) ++src_cnt[0];
+
+          w[bo] = s_ra;
+          w[nb + bo] = s_da;
+          if constexpr (kHasAdddis) {
+            if (mp.ladds) {
+              w[o.d0s + bo] = d0s;
+              w[o.d1s + bo] = d1s;
+              w[o.d1b + bo] = d1b;
+              w[o.g0 + bo] = g0;
+              w[o.g1 + bo] = g1;
+              w[o.r0q + bo] = r0q;
+              w[o.r1q + bo] = r1q;
+              w[o.r0t + bo] = r0t;
+              w[o.r1t + bo] = r1t;
+            }
+          }
+        });
         static constexpr int32_t kSrcIds[2] = {kM1CntNonFinite, kM1CntSnl2Floor};
         lane.flush_counts_and_diag(cs.counters, kSrcIds, src_cnt, &cs.first_diag_packed, kNoDiagPacked, kNoDiagPacked);
       }
-      if (!mp.fulcir) {
-        const uint32_t out_cnt[2] = {out_counts_packed & 0xFFFFu, out_counts_packed >> 16};
-        const uint64_t out_diag = (min_out_tag != 0xFFFFFFFFu)
-                                      ? ((static_cast<uint64_t>(static_cast<uint32_t>(srank >= 0 ? srank : 0)) << 32) |
-                                         (static_cast<uint64_t>(kPhaseAction) << 28) | static_cast<uint64_t>(min_out_tag))
-                                      : kNoDiagPacked;
-        static constexpr int32_t kOutIds[2] = {kTCntStrsdLowOut, kTCntStrsdUpOut};
-        lane.flush_counts_and_diag(cs.counters, kOutIds, out_cnt, &cs.first_diag_packed, out_diag, kNoDiagPacked);
+
+      // ---- Pass 3b: Spatial ACTION (SANDL / SORDUP / BSBT) + NSTATC=1 RDTIM ----
+      // Split sl_active vs BSBT/SORDUP into disjoint uniform branches so ptxas sm_61 never shares live ranges!
+      if (sl_active) {
+        const bool kspher = (mp.kspher != 0);
+        const bool omit_cl = kMutants && (mp.mutant == kM1MutCoslatOmit);
+        const real rdx0 = ldg_ro(&g.rdx[0]), rdx1 = ldg_ro(&g.rdx[1]);
+        const real rdy0 = ldg_ro(&g.rdy[0]), rdy1 = ldg_ro(&g.rdy[1]);
+        const real* const ac1_case = v.ac1 ? (v.ac1 + static_cast<int64_t>(slot) * np * nb) : nullptr;
+        const real* const cgo1_tbl = v.cgo_dep1 ? v.cgo_dep1 : v.cgo;
+        lane.for_bins(nb, [&](int32_t bi) {
+          const int32_t is = bi / mdc, id = bi - is * mdc;
+          const int64_t bo = static_cast<int64_t>(LayoutPolicy::off(id, is, mdc, msc));
+          if (!t_in_sector(id + 1, idcmin, idcmax, mdc)) {
+            if constexpr (kHasAdddis) {
+              if (mp.ladds) {
+                w[o.t01 + bo] = real(0);
+                w[o.t11 + bo] = real(0);
+              }
+            }
+            return;
+          }
+          real fxy1, fxy2;
+          m1fast_impl::m1pos_sandl_fxy<kMutants>(g, *sl_ptr, base + bo, ac1_case + bo, v.cgo, cgo1_tbl, v.coslat, msc, nb, is,
+                                                 ecos[id], esin[id], rdx0, rdx1, rdy0, rdy1, kspher, omit_cl, mp.wavage, mp.ddir,
+                                                 mp.mutant, fxy1, fxy2);
+          real imatra = w[bo], imatda = w[nb + bo];
+          real tr01 = real(0), tr11 = real(0);
+          if constexpr (kMode != kM1ModeWcapProd) {
+            const int32_t itermx_v = ldg_ro(&mp.itermx);
+            double rdtim_v = ldg_ro(&p.rdtim);
+            if constexpr (kMutants) {
+              if (mp.mutant == kM1MutNstatRdtim) rdtim_v = 0.0;
+            }
+            const real acold = (itermx_v == 1) ? own_c(id, is) : ldg_ro(&ac1_case[kown * nb + bo]);
+            const double acold_rd = static_cast<double>(acold) * rdtim_v;
+            imatra = static_cast<real>(static_cast<double>(imatra + fxy2) + acold_rd);
+            imatda = static_cast<real>(static_cast<double>(imatda + fxy1) + rdtim_v);
+            tr01 = static_cast<real>(static_cast<double>(tr01 - fxy2) - acold_rd);
+            tr11 = static_cast<real>(static_cast<double>(tr11 + fxy1) + rdtim_v);
+          }
+          w[bo] = imatra;
+          w[nb + bo] = imatda;
+          if constexpr (kHasAdddis) {
+            if (mp.ladds) {
+              w[o.t01 + bo] = tr01;
+              w[o.t11 + bo] = tr11;
+            }
+          }
+        });
+      } else {
+        const int64_t k2m = static_cast<int64_t>(ldg_ro(&g.k[1]) - 1);
+        const int64_t k3m = static_cast<int64_t>(ldg_ro(&g.k[2]) - 1);
+        const int64_t k6m = static_cast<int64_t>(ldg_ro(&g.k[5]) - 1);
+        const int64_t k7m = static_cast<int64_t>(ldg_ro(&g.k[6]) - 1);
+        const bool sordup = (st_flags & kTSordup) != 0;
+        const bool kspher = (mp.kspher != 0);
+        const bool omit_cl = kMutants && (mp.mutant == kM1MutCoslatOmit);
+        const bool mut_bsbt = kMutants && (mp.mutant == kM1MutBsbtCoef);
+        const real rdx0 = ldg_ro(&g.rdx[0]), rdx1 = ldg_ro(&g.rdx[1]);
+        const real rdy0 = ldg_ro(&g.rdy[0]), rdy1 = ldg_ro(&g.rdy[1]);
+        const real* const ac1_case = v.ac1 ? (v.ac1 + static_cast<int64_t>(slot) * np * nb) : nullptr;
+        lane.for_bins(nb, [&](int32_t bi) {
+          const int32_t is = bi / mdc, id = bi - is * mdc;
+          const int64_t bo = static_cast<int64_t>(LayoutPolicy::off(id, is, mdc, msc));
+          if (!t_in_sector(id + 1, idcmin, idcmax, mdc)) {
+            if constexpr (kHasAdddis) {
+              if (mp.ladds) {
+                w[o.t01 + bo] = real(0);
+                w[o.t11 + bo] = real(0);
+              }
+            }
+            return;
+          }
+          const real ec = ecos[id], es = esin[id];
+          real fxy1, fxy2;
+          if (sordup) {
+            const real cax1 = cg1[is] * ec, cay1 = cg1[is] * es;
+            const real cax2 = v.cgo[k2m * msc + is] * ec, cay2 = v.cgo[k2m * msc + is] * es;
+            const real cax3 = v.cgo[k3m * msc + is] * ec, cay3 = v.cgo[k3m * msc + is] * es;
+            const real cax6 = v.cgo[k6m * msc + is] * ec, cay6 = v.cgo[k6m * msc + is] * es;
+            const real cax7 = v.cgo[k7m * msc + is] * ec, cay7 = v.cgo[k7m * msc + is] * es;
+            const real xmu1 = rdx0 * cax1 + rdy0 * cay1, ymu1 = rdx1 * cax1 + rdy1 * cay1;
+            const real a2 = base[k2m * nb + bo], a3 = base[k3m * nb + bo];
+            const real a6 = base[k6m * nb + bo], a7 = base[k7m * nb + bo];
+            const bool y_gt_x = (ymu1 > xmu1);
+            fxy1 = y_gt_x ? (real(1.5) * xmu1 + real(1.5) * ymu1) : (real(1.5) * ymu1 + real(1.5) * xmu1);
+            if (kspher) {
+              fxy2 = sph_sordup_fxy2(rdx0, rdx1, rdy0, rdy1, a2, a3, a6, a7, cax2, cax3, cax6, cax7, cay2, cay3, cay6, cay7,
+                                     ldg_ro(&v.coslat[kown]), ldg_ro(&v.coslat[k2m]), ldg_ro(&v.coslat[k3m]), ldg_ro(&v.coslat[k6m]),
+                                     ldg_ro(&v.coslat[k7m]), omit_cl);
+            } else {
+              const real xmu2 = rdx0 * cax2 + rdy0 * cay2, ymu3 = rdx1 * cax3 + rdy1 * cay3;
+              const real xmu6 = rdx0 * cax6 + rdy0 * cay6, ymu7 = rdx1 * cax7 + rdy1 * cay7;
+              fxy2 = y_gt_x ? (a2 * real(2.0) * xmu2 - a6 * real(0.5) * xmu6 + a3 * real(2.0) * ymu3 - a7 * real(0.5) * ymu7)
+                            : (a3 * real(2.0) * ymu3 - a7 * real(0.5) * ymu7 + a2 * real(2.0) * xmu2 - a6 * real(0.5) * xmu6);
+            }
+            if constexpr (kMutants) {
+              if (mut_bsbt) fxy1 = fxy1 * real(1.0000002384185791);
+            }
+          } else {
+            const real cax1 = cg1[is] * ec, cay1 = cg1[is] * es;
+            const real cax2 = v.cgo[k2m * msc + is] * ec, cay2 = v.cgo[k2m * msc + is] * es;
+            const real cax3 = v.cgo[k3m * msc + is] * ec, cay3 = v.cgo[k3m * msc + is] * es;
+            fxy1 = (rdx0 + rdx1) * cax1 + (rdy0 + rdy1) * cay1;
+            const real a2 = base[k2m * nb + bo], a3 = base[k3m * nb + bo];
+            if (kspher) {
+              fxy2 = sph_bsbt_fxy2(rdx0, rdx1, rdy0, rdy1, cax2, cay2, a2, cax3, cay3, a3, ldg_ro(&v.coslat[kown]),
+                                   ldg_ro(&v.coslat[k2m]), ldg_ro(&v.coslat[k3m]), omit_cl);
+            } else {
+              fxy2 = rdx0 * cax2 * a2 + rdx1 * cax3 * a3 + rdy0 * cay2 * a2 + rdy1 * cay3 * a3;
+            }
+            if constexpr (kMutants) {
+              if (mut_bsbt) fxy1 = fxy1 * real(1.0000002384185791);
+            }
+          }
+          real imatra = w[bo], imatda = w[nb + bo];
+          real tr01 = real(0), tr11 = real(0);
+          if constexpr (kMode != kM1ModeWcapProd) {
+            if (p.nstatc == 1) {
+              const int32_t itermx_v = ldg_ro(&mp.itermx);
+              double rdtim_v = ldg_ro(&p.rdtim);
+              if constexpr (kMutants) {
+                if (mp.mutant == kM1MutNstatRdtim) rdtim_v = 0.0;
+              }
+              const real acold = (itermx_v == 1) ? own_c(id, is) : ldg_ro(&ac1_case[kown * nb + bo]);
+              const double acold_rd = static_cast<double>(acold) * rdtim_v;
+              imatra = static_cast<real>(static_cast<double>(imatra + fxy2) + acold_rd);
+              imatda = static_cast<real>(static_cast<double>(imatda + fxy1) + rdtim_v);
+              tr01 = static_cast<real>(static_cast<double>(tr01 - fxy2) - acold_rd);
+              tr11 = static_cast<real>(static_cast<double>(tr11 + fxy1) + rdtim_v);
+            } else {
+              imatra = imatra + fxy2;
+              imatda = imatda + fxy1;
+              tr01 = tr01 - fxy2;
+              tr11 = tr11 + fxy1;
+            }
+          } else {
+            imatra = imatra + fxy2;
+            imatda = imatda + fxy1;
+            tr01 = tr01 - fxy2;
+            tr11 = tr11 + fxy1;
+          }
+          w[bo] = imatra;
+          w[nb + bo] = imatda;
+          if constexpr (kHasAdddis) {
+            if (mp.ladds) {
+              w[o.t01 + bo] = tr01;
+              w[o.t11 + bo] = tr11;
+            }
+          }
+        });
       }
-      if (lead) lane.count_add_u64(cs.counters, kTCntSolved, 1ull);
+
+      // ---- Pass 3c: STRSSI frequency shift (ONLY when DYNDEP=1 && ITFRE=1, BEFORE STRSD per swancom1.ftn:5439-5478) ----
+      if (dyndep_itfre) {
+        const real* const cas_k = (v.cas != nullptr) ? (v.cas + kown * msc) : nullptr;
+        const bool zero_cas = cadzero || cas_k == nullptr || (kMutants && mp.mutant == kM1MutDyndepCas);
+        const real pn7 = ldg_ro(&mp.pn7);
+        lane.for_bins(nb, [&](int32_t bi) {
+          const int32_t is = bi / mdc, id = bi - is * mdc;
+          const int64_t bo = static_cast<int64_t>(LayoutPolicy::off(id, is, mdc, msc));
+          real imat5l = real(0), imat6u = real(0), tr03 = real(0), tr13 = real(0);
+          if (t_in_sector(id + 1, idcmin, idcmax, mdc) && mask_p[id] != real(0)) {
+            auto cas_at = [&](int32_t js) -> real { return zero_cas ? real(0) : ldg_ro(&cas_k[js]); };
+            const real c2 = cas_at(is);
+            real c1, c3, ds, s1, s3;
+            bool bin1, bin3;
+            if (is == 0) {
+              c1 = real(0); bin1 = false; c3 = cas_at(1); bin3 = true;
+              ds = spcsig[1] - spcsig[0]; s1 = real(0); s3 = spcsig[1];
+            } else if (is == msc - 1) {
+              c1 = cas_at(msc - 2); bin1 = true; c3 = c2; bin3 = false;
+              ds = spcsig[msc - 1] - spcsig[msc - 2]; s1 = spcsig[msc - 2]; s3 = real(0);
+            } else {
+              c1 = cas_at(is - 1); c3 = cas_at(is + 1); bin1 = true; bin3 = true;
+              ds = real(0.5) * (spcsig[is + 1] - spcsig[is - 1]); s1 = spcsig[is - 1]; s3 = spcsig[is + 1];
+            }
+            const real pnh_s = real(1) / (real(2) * ds);
+            const real pn1_s = (real(1) - pn7) * pnh_s;
+            const real pn2_s = (real(1) + pn7) * pnh_s;
+            real pcd1, pcd2, pcd3;
+            if (c1 > real(1.e-8) && c2 > real(1.e-8)) { pcd1 = pn2_s * c1; pcd2 = pn1_s * c2; }
+            else if (c1 < real(-1.e-8) && c2 < real(-1.e-8)) { pcd1 = pn1_s * c1; pcd2 = pn2_s * c2; }
+            else { pcd1 = pnh_s * c1; pcd2 = pnh_s * c2; }
+            real rhs12 = real(0), tc12 = real(0), diag12;
+            if (is == 0 && c2 < real(0)) {
+              diag12 = -pcd1 - pcd2;
+            } else {
+              diag12 = -pcd2;
+              if (bin1) imat5l = imat5l - pcd1;
+              else { rhs12 = real(0); tc12 = rhs12 * s1; }
+            }
+            if (c2 > real(1.e-8) && c3 > real(1.e-8)) { pcd2 = pn2_s * c2; pcd3 = pn1_s * c3; }
+            else if (c2 < real(-1.e-8) && c3 < real(-1.e-8)) { pcd2 = pn1_s * c2; pcd3 = pn2_s * c3; }
+            else { pcd2 = pnh_s * c2; pcd3 = pnh_s * c3; }
+            real rhs23 = real(0), tc23 = real(0), diag23;
+            if (is == msc - 1 && c2 > real(0)) {
+              diag23 = pcd2 + pcd3;
+            } else {
+              diag23 = pcd2;
+              if (bin3) imat6u = imat6u + pcd3;
+              else { rhs23 = real(0); tc23 = rhs23 * s3; }
+            }
+            w[nb + bo] = w[nb + bo] + diag12 + diag23;
+            w[bo] = w[bo] + rhs12 + rhs23;
+            tr03 = tr03 - tc12 - tc23;
+            tr13 = tr13 + diag12 + diag23;
+          }
+          if (o.imat5l >= 0 && o.imat6u >= 0) {
+            w[o.imat5l + bo] = imat5l;
+            w[o.imat6u + bo] = imat6u;
+          }
+          if constexpr (kHasAdddis) {
+            if (mp.ladds && o.t03 >= 0 && o.t13 >= 0) {
+              w[o.t03 + bo] = tr03;
+              w[o.t13 + bo] = tr13;
+            }
+          }
+        });
+      }
+
+      // ---- Pass 3d: STRSD refraction + SOLPRE (ALFA, non-FULCIR identity, AC2OLD) ----
+      {
+        const real pnh = ldg_ro(&p.pnh), pn1 = ldg_ro(&p.pn1), pn2 = ldg_ro(&p.pn2);
+        const real* const ca = ws.ca;
+        const real* const cx = ws.cx;
+        const real* const cy = ws.cy;
+        const real* const cttmp_c = w + o.cttmp;
+        const real* const cad_c = cad_mat ? (w + o.cad) : nullptr;
+        auto cad_at = [=](int32_t id, int32_t is) -> real {
+          if (cad_mat) return cad_c[static_cast<int64_t>(LayoutPolicy::off(id, is, mdc, msc))];
+          return sph_cad(cadzero, ca[is], cx[is], cy[is], esin[id], ecos[id], cg1[is], dspher, dspher ? cttmp_c[id] : real(0));
+        };
+        uint32_t out_counts_packed = 0u, min_out_tag = 0xFFFFFFFFu;
+
+        lane.for_bins(nb, [&](int32_t bi) {
+          const int32_t is = bi / mdc, id = bi - is * mdc;
+          const int64_t bo = static_cast<int64_t>(LayoutPolicy::off(id, is, mdc, msc));
+          const real ac2cen = own_c(id, is);
+          const bool insec = t_in_sector(id + 1, idcmin, idcmax, mdc);
+          real imatra = w[bo], imatda = w[nb + bo], imatla = real(0), imatua = real(0);
+          real t02 = real(0), t12 = real(0);
+
+          if (insec && mask_p[id] != real(0)) {
+            const real c2 = cad_at(id, is);
+            int32_t iidm, iidp;
+            real c1, c3, a1 = real(0), a3 = real(0);
+            bool bin1, bin3;
+            if (mp.fulcir || id > 0) {
+              iidm = id > 0 ? id : mdc;
+              c1 = cad_at(iidm - 1, is);
+              bin1 = mask_p[iidm - 1] != real(0);
+              if (!bin1) a1 = own_c(iidm - 1, is);
+            } else {
+              iidm = 0; c1 = c2; bin1 = false;
+            }
+            if (mp.fulcir || id < mdc - 1) {
+              iidp = id < mdc - 1 ? id + 2 : 1;
+              c3 = cad_at(iidp - 1, is);
+              bin3 = mask_p[iidp - 1] != real(0);
+              if (!bin3) a3 = own_c(iidp - 1, is);
+            } else {
+              iidp = 0; c3 = c2; bin3 = false;
+            }
+            real pcd1, pcd2, pcd3;
+            if (c1 > real(1.e-8) && c2 > real(1.e-8)) { pcd1 = pn2 * c1; pcd2 = pn1 * c2; }
+            else if (c1 < real(-1.e-8) && c2 < real(-1.e-8)) { pcd1 = pn1 * c1; pcd2 = pn2 * c2; }
+            else { pcd1 = pnh * c1; pcd2 = pnh * c2; }
+            real rhs12 = real(0), diag12;
+            if (iidm == 0 && c2 < real(0)) {
+              out_counts_packed += 1u;
+              const uint32_t tag = (static_cast<uint32_t>(kTCntStrsdLowOut) << 24) | static_cast<uint32_t>(bi & 0xFFFFFF);
+              if (tag < min_out_tag) min_out_tag = tag;
+              diag12 = -pcd1 - pcd2;
+            } else {
+              diag12 = -pcd2;
+              if (bin1) imatla = imatla - pcd1;
+              else rhs12 = pcd1 * a1;
+            }
+            if (c2 > real(1.e-8) && c3 > real(1.e-8)) { pcd2 = pn2 * c2; pcd3 = pn1 * c3; }
+            else if (c2 < real(-1.e-8) && c3 < real(-1.e-8)) { pcd2 = pn1 * c2; pcd3 = pn2 * c3; }
+            else { pcd2 = pnh * c2; pcd3 = pnh * c3; }
+            real rhs23 = real(0), diag23;
+            if (iidp == 0 && c2 > real(0)) {
+              out_counts_packed += (1u << 16);
+              const uint32_t tag = (static_cast<uint32_t>(kTCntStrsdUpOut) << 24) | static_cast<uint32_t>(bi & 0xFFFFFF);
+              if (tag < min_out_tag) min_out_tag = tag;
+              diag23 = pcd2 + pcd3;
+            } else {
+              diag23 = pcd2;
+              if (bin3) imatua = imatua + pcd3;
+              else rhs23 = -pcd3 * a3;
+            }
+            imatda = imatda + diag12 + diag23;
+            imatra = imatra + rhs12 + rhs23;
+            t02 = t02 - rhs12 - rhs23;
+            t12 = t12 + diag12 + diag23;
+          }
+
+          // SOLPRE (swancom1.ftn:6182-6225)
+          if (mp.pn30 > real(0) && p.nstatc == 0 && insec) {
+            const real as = mp.pn30 * spcsig[is];
+            imatda = imatda + as;
+            imatra = imatra + as * ac2cen;
+          }
+          transport_solpre_bin(id, is, mp.fulcir, own_c, mask_p, lane, imatra, imatda, imatla, imatua);
+          if (dyndep_itfre && !mp.fulcir && mask_p[id] == real(0) && o.imat5l >= 0 && o.imat6u >= 0) {
+            w[o.imat5l + bo] = real(0);
+            w[o.imat6u + bo] = real(0);
+          }
+          if (o.aold >= 0) w[o.aold + bo] = ac2cen;
+          w[bo] = imatra;
+          w[nb + bo] = imatda;
+          w[2 * nb + bo] = imatla;
+          w[3 * nb + bo] = imatua;
+          if constexpr (kHasAdddis) {
+            if (mp.ladds) {
+              w[o.t02 + bo] = t02;
+              w[o.t12 + bo] = t12;
+            }
+          }
+        });
+        if (!mp.fulcir) {
+          const uint32_t out_cnt[2] = {out_counts_packed & 0xFFFFu, out_counts_packed >> 16};
+          const uint64_t out_diag = (min_out_tag != 0xFFFFFFFFu)
+                                        ? ((static_cast<uint64_t>(static_cast<uint32_t>(srank >= 0 ? srank : 0)) << 32) |
+                                           (static_cast<uint64_t>(kPhaseAction) << 28) | static_cast<uint64_t>(min_out_tag))
+                                        : kNoDiagPacked;
+          static constexpr int32_t kOutIds[2] = {kTCntStrsdLowOut, kTCntStrsdUpOut};
+          lane.flush_counts_and_diag(cs.counters, kOutIds, out_cnt, &cs.first_diag_packed, out_diag, kNoDiagPacked);
+        }
+      }
+      lane.barrier();
+      if (lead) {
+        lane.count_add_u64(cs.counters, kTCntSolved, 1ull);
+        if (p.nstatc == 1) lane.count_add_u64(cs.counters, kM1CntNstatTime, 1ull);
+        if (sl_active) lane.count_add_u64(cs.counters, kM1CntSandlTasks, 1ull);
+        else if (mp.propsc == 3) lane.count_add_u64(cs.counters, kM1CntSandlDowngrade, 1ull);
+      }
     }
 
-    // ---- Phase 4: SOLMAT + RESCALE ----------------------------------------------------------------------
+    // ---- Phase 4: SWSIP (DYNDEP+ITFRE) or SOLMAT (tridiagonal) + RESCALE --------------------------------
     {
       const TBins ra{w, mdc, msc}, da{w + nb, mdc, msc}, la{w + 2 * nb, mdc, msc}, ua{w + 3 * nb, mdc, msc};
       uint32_t p4_cnt[3] = {0u, 0u, 0u};
       uint64_t p4_diag = kNoDiagPacked;
-      lane.for_bins(msc, [&](int32_t is) {
-        transport_solmat_freq(is, mdc, idcmin, idcmax, srank, own, ra, da, la, ua, p4_cnt[0], p4_diag);
-        transport_rescale_freq(is, mdc, idcmin, idcmax, srank, own, lane, p4_cnt[1], p4_cnt[2], p4_diag);
-      });
+      if (mp.dyndep_itfre != 0) {
+        if (lead) {
+          lane_lead_read(lane);
+          const uint64_t sip_pk =
+              m1pos_swsip_solve<LayoutPolicy>(mdc, msc, idcmin, idcmax, mp.sip_reps, mp.sip_maxit, own.p, w, &o);
+          const uint64_t sip_it = sip_pk & uint64_t{0xFFFFFFFFu};
+          const uint64_t sip_nc = sip_pk >> 32;
+          lane.count_add_u64(cs.counters, kM1CntDyndepCas, uint64_t{1});
+          lane.count_add_u64(cs.counters, kM1CntSwsipIter, sip_it);
+          if (sip_nc != 0u) lane.count_add_u64(cs.counters, kM1CntSwsipNoConv, uint64_t{1});
+          lane_lead_write(lane);
+        }
+        lane.barrier();
+        lane_lanes_read_lead(lane);
+        lane.for_bins(msc, [&](int32_t is) {
+          transport_rescale_freq(is, mdc, idcmin, idcmax, srank, own, lane, p4_cnt[1], p4_cnt[2], p4_diag);
+        });
+      } else {
+        lane.for_bins(msc, [&](int32_t is) {
+          transport_solmat_freq(is, mdc, idcmin, idcmax, srank, own, ra, da, la, ua, p4_cnt[0], p4_diag);
+          transport_rescale_freq(is, mdc, idcmin, idcmax, srank, own, lane, p4_cnt[1], p4_cnt[2], p4_diag);
+        });
+      }
       static constexpr int32_t kP4Ids[3] = {kTCntPivotGuard, kTCntNegBins, kTCntRescaledRows};
       lane.flush_counts_and_diag(cs.counters, kP4Ids, p4_cnt, &cs.first_diag_packed, p4_diag, kNoDiagPacked);
       lane.barrier();
@@ -1357,7 +1600,8 @@ struct M1PosPointFn {
         }
         lane.barrier();
         lane_lanes_read_lead(lane);
-        const bool use_serial = lane.any(zbad != 0u) || scal[kMS_AdddisSerial] != real(0) || mp.adddis_path == kM1AdddisPathForceSerial;
+        const bool use_serial = lane.any(zbad != 0u) || scal[kMS_AdddisSerial] != real(0) || mp.adddis_path == kM1AdddisPathForceSerial ||
+                                mp.dyndep_itfre != 0;
         if (use_serial) {
           if (lead) {
             lane_lead_read(lane);

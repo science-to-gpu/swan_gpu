@@ -29,6 +29,7 @@ PROGRAM swan4151_ref_driver
   INTEGER, PARAMETER :: NMCGRD = 4
   INTEGER, PARAMETER :: NBIN = NMDC * NMSC
   INTEGER, PARAMETER :: NPAIR = NMSC * (3 * NMSC - 1) / 2
+  INTEGER, PARAMETER :: NSW4HF = 8
 
   CHARACTER(LEN=512) :: in_path, out_path
   INTEGER :: narg, uin, uout, ios, i, j, is, id, iddum, itrf, naf
@@ -59,6 +60,17 @@ PROGRAM swan4151_ref_driver
   REAL(C_FLOAT) :: bot1_in, bot2_in, bot3_in
   REAL(C_FLOAT) :: rdx1_in, rdx2_in, rdy1_in, rdy2_in
   REAL(C_FLOAT) :: km_tanh_in, etot_tanh_in
+
+  ! HF-tail active SWIND4 stress fixture (hfix) + 8-point Newton sweep
+  REAL(C_FLOAT) :: h_spcsig(NMSC), h_th(NMDC), h_cos(NMDC), h_sin(NMDC)
+  REAL(C_FLOAT) :: h_kw1(NMSC), h_cg1(NMSC)
+  REAL(C_FLOAT) :: h_ac2(NMDC, NMSC), h_cas1(NMDC, NMSC)
+  INTEGER(C_INT32_T) :: h_idcmin(NMSC), h_idcmax(NMSC), h_idwmin, h_idwmax
+  REAL(C_FLOAT) :: h_ddir, h_xis, h_frintf, h_frinth, h_dep
+  REAL(C_FLOAT) :: h_etot, h_etot2, h_etot4, h_actot, h_edrk
+  REAL(C_FLOAT) :: h_km_wam, h_sigm10, h_sigm_wam, h_smebrk
+  REAL(C_FLOAT) :: h_thetaw, sw4_w10(NSW4HF), sw4_uf0(NSW4HF)
+  INTEGER :: k_hf
 
   ! SWAN subroutine work arrays
   REAL :: spcdir(NMDC, 6)
@@ -134,6 +146,14 @@ PROGRAM swan4151_ref_driver
   READ(uin) wind10_in, ufric0_in, thetaw_in, idwmin, idwmax, &
             bot1_in, bot2_in, bot3_in, rdx1_in, rdx2_in, rdy1_in, rdy2_in, &
             km_tanh_in, etot_tanh_in
+
+  ! hfix (SWIND4 HF-tail + 8-point Newton stress)
+  READ(uin) h_spcsig, h_th, h_cos, h_sin, h_kw1, h_cg1, h_ac2, h_cas1
+  READ(uin) h_idcmin, h_idcmax
+  READ(uin) h_ddir, h_xis, h_frintf, h_frinth, h_dep, &
+            h_etot, h_etot2, h_etot4, h_actot, h_edrk, &
+            h_km_wam, h_sigm10, h_sigm_wam, h_smebrk
+  READ(uin) h_thetaw, h_idwmin, h_idwmax, sw4_w10, sw4_uf0
   CLOSE(uin)
 
   ! -----------------------------------------------------------------------
@@ -626,6 +646,50 @@ PROGRAM swan4151_ref_driver
   WRITE(uout) qtl2, imatra, imatda
 
   DEALLOCATE(QTRI1, QTRI2, qtl1, qtl2)
+
+  ! =======================================================================
+  ! BLOCK 20 (D-M3-HF): SWIND4 HF-tail active + 8-point Newton stress suite
+  ! =======================================================================
+  DDIR   = h_ddir
+  FRINTF = h_frintf
+  FRINTH = h_frinth
+  spcdir(:,:) = 0.0
+  spcdir(:,1) = h_th(:)
+  spcdir(:,2) = h_cos(:)
+  spcdir(:,3) = h_sin(:)
+  ac2(:,:,:) = 0.0
+  ac2(:,:,2) = h_ac2(:,:)
+  dep2(:)    = h_dep
+  kwave(:,:) = 0.0
+  kwave(:,1) = h_kw1(:)
+  cgo(:,:)   = 0.0
+  cgo(:,1)   = h_cg1(:)
+  anywnd(:) = .FALSE.
+  DO iddum = h_idwmin, h_idwmax
+    id = MOD(iddum - 1 + MDC, MDC) + 1
+    anywnd(id) = .TRUE.
+  END DO
+  IWIND = 4
+  IWCAP = 2
+  PWIND(31) = 0.0
+  DO k_hf = 1, NSW4HF
+    ustar(:)  = sw4_uf0(k_hf)
+    zelen(:)  = 0.0
+    tauwv(:)  = 0.0
+    ufric_cur = sw4_uf0(k_hf)
+    imatra = 0.0; genc0 = 0.0
+    CALL SWIND4(h_idwmin, h_idwmax, h_spcsig, sw4_w10(k_hf), h_thetaw, h_xis, h_ddir, &
+                kwave, imatra, genc0, h_idcmin, h_idcmax, ac2, ufric_cur, plwnds, &
+                NMSC, 2, ustar, zelen, spcdir, anywnd, 1, tauwv, 0.0)
+    imatra = 0.0; genc0 = 0.0
+    ufric_cur = sw4_uf0(k_hf)
+    CALL SWIND4(h_idwmin, h_idwmax, h_spcsig, sw4_w10(k_hf), h_thetaw, h_xis, h_ddir, &
+                kwave, imatra, genc0, h_idcmin, h_idcmax, ac2, ufric_cur, plwnds, &
+                NMSC, 3, ustar, zelen, spcdir, anywnd, 1, tauwv, 0.0)
+    sc4 = (/ ustar(2), zelen(2), tauwv(2), ufric_cur /)
+    WRITE(uout) imatra, genc0(:,:,1), sc4
+  END DO
+
   WRITE(uout) K_OUT_MAGIC
   CLOSE(uout)
   WRITE (*, '(A,A)') '[swan4151_ref_driver] OK -> ', TRIM(out_path)

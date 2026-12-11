@@ -27,6 +27,18 @@
  !TIMG              CALL SWTSTO(8)                                              40.23
                IF (STPNOW()) RETURN                                        34.01
  !
+@@ -790,9 +796,11 @@
+      &                                 KGRPNT, COMPDA(1,JHS) )
+                  CALL SwanIEMncalc
+                  IF ( STPNOW() ) RETURN
++                 IF (SWGSRFB(AC1, COMPDA, CROSS, BGRIDP, IT)) THEN
+                  CALL SwanIEMsrfbeat ( COMPDA(1,JHS ), AC2,
+      &                                 COMPDA(1,JDP2),
+      &                                 SPCDIR, SPCSIG, KGRPNT )
++                 ENDIF
+                  !
+               ENDIF
+ !
 --- a/Makefile
 +++ b/Makefile
 @@ -41,6 +41,7 @@

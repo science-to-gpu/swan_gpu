@@ -107,6 +107,12 @@ SWG_API int32_t swg_destroy(swg_handle *h);
  * `iter` = 1..n */
 SWG_API int32_t swg_solve_iterations(const swg_handle *h);
 SWG_API int32_t swg_solve_iteration(const swg_handle *h, int32_t iter, float *accur);
+/* SETUP2D PRINT record of iteration `iter` = 1..n of a solve the core ran (swancom1.ftn:12104-12121): *ran = 1 when
+ * the SOR loop of SETUP2D ran in that iteration (then *nit = IT, *iconv = ICONV, *iamout = INT(PNUMS(24)), *resm0 =
+ * RESM0, *resm = RESM, *reps = REPS), 0 otherwise (all outputs zero). Added by lane stage2-s2-session-glue; no
+ * ABI version change (new symbol only). */
+SWG_API int32_t swg_solve_setup(const swg_handle *h, int32_t iter, int32_t *ran, int32_t *nit, int32_t *iconv,
+                                int32_t *iamout, float *resm0, float *resm, float *reps);
 
 /* human-readable reason of the last gate decision / error of this handle (NUL-terminated, truncated) */
 SWG_API int32_t swg_reason(const swg_handle *h, char *buf, int32_t len);

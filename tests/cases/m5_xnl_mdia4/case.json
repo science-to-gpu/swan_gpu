@@ -1,0 +1,182 @@
+{
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m5_xnl_mdia4.mat",
+  "m5_xnl_mdia4.tab",
+  "m5_xnl_mdia4.spc"
+ ],
+ "case": "m5_xnl_mdia4",
+ "deck": "INPUT.swn",
+ "deck_origin": {
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ],
+  "path": "tests/xnl/mk_fixtures.py",
+  "sha256": "552570ad61c322f098be1b03af9056622f147531a9debc4e5364ee52fe875198"
+ },
+ "deck_sha256": "cc0d16227419c88d73ab20821898a27855162bea5e8dfabfb5d201926bc33695",
+ "inputs": [
+  {
+   "name": "m5_xnl_dia.bot",
+   "sha256": "6c6c599219d8771e573596635f5ae6bfe00a3313e18f9f064f7fcd4db3551d2e",
+   "src": "tests/cases/m5_xnl_mdia4/m5_xnl_dia.bot"
+  },
+  {
+   "name": "m5_xnl_dia.wnd",
+   "sha256": "c2f731f8b3f23a384963c1f36530737cf576593be171ed858e388fbf9bd966b9",
+   "src": "tests/cases/m5_xnl_mdia4/m5_xnl_dia.wnd"
+  }
+ ],
+ "kind": "structured",
+ "source": "lane stage2-xnl-exact synthetic deck (tests/xnl/mk_fixtures.py): analytic bathymetry/forcing",
+ "stage2_xnl_exact": {
+  "branches_targeted": [
+   "FAC4WW per-IDIA",
+   "RANGE4 IQUAD=4",
+   "SWSNL4 MDIA 6-component",
+   "FILNL3"
+  ]
+ },
+ "timeout_s": 120,
+ "title": "IQUAD=4 Multiple DIA (Hashimoto 1999, 6-component SWSNL4 + FILNL3)",
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "grid": {
+  "mxc": 11,
+  "myc": 7,
+  "mcgrd": 78,
+  "msc": 21,
+  "mdc": 24,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 11,
+  "MYC": 7,
+  "MCGRD": 78,
+  "MSC": 21,
+  "MDC": 24,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 10,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 1,
+  "IWCAP": 1,
+  "IWIND": 3,
+  "ITRIAD": 0,
+  "IQUAD": 4,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 1000.0,
+  "DY": 1000.0,
+  "df/f": 0.1616,
+  "DDIR": 15.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 0.1,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "(CDS2):": 2.36e-05,
+  ":": 0.00302,
+  ":#2": 2.0,
+  ":#3": 1.0,
+  ":#4": 1.0,
+  "ALPHA": 1.0,
+  "GAMMA": 0.73,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Wind drag is Wu",
+  "Snyder/Komen wind input",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [
+  {
+   "IWIND": 2,
+   "IWCAP": 0,
+   "IQUAD": 0
+  },
+  {
+   "IWIND": 3,
+   "IWCAP": 1,
+   "IQUAD": 4
+  }
+ ],
+ "iterations": 9,
+ "accuracy_log_last": [
+  100.0,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 0.087,
+  "label": "[M] single run, nice 19, taskset 3,9, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T13:46:07Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m5_xnl_mdia4.mat": "bcd88f5d50cc3e2ceac4134feeb008610931567780ecafa776971273cb620500",
+   "m5_xnl_mdia4.spc": "a306209604ac0563c715ee862511e06a1afe7435769d719cfd22ff7b81b2effa",
+   "m5_xnl_mdia4.tab": "2d0b240051347edc5254d405d6e52317ec5580f8eeb21db8edca0b2b98633e0c",
+   "swg_final.hot": "5df372b8f6475392e88349472dc810ac2069240655d1ecbcd6f2d41ca4bc4462"
+  }
+ }
+}

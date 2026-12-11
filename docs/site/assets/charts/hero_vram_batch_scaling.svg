@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1120" height="640" viewBox="0 0 1120 640" role="img" aria-label="SWAN_GPU peak VRAM-saturated batch parallelism vs serial SWAN 41.51">
+  <title>SWAN_GPU peak VRAM-saturated batch parallelism vs serial SWAN 41.51</title>
+  <desc>Measured throughput speedup and VRAM fill as one GPU solves B independent copies of a real SWAN deck; every copy bit-checked against the serial-verified reference.</desc>
+  <defs>
+    <linearGradient id="gradSm61" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0369A1"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="gradSm120" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="gradIndigo" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4338CA"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="gradHsig" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0C1E3E"/>
+      <stop offset="22%" stop-color="#075985"/>
+      <stop offset="46%" stop-color="#0EA5E9"/>
+      <stop offset="70%" stop-color="#2DD4BF"/>
+      <stop offset="88%" stop-color="#FACC15"/>
+      <stop offset="100%" stop-color="#F97316"/>
+    </linearGradient>
+    <linearGradient id="gradDepth" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F5E6C4"/>
+      <stop offset="18%" stop-color="#99D5CA"/>
+      <stop offset="42%" stop-color="#38A3C7"/>
+      <stop offset="72%" stop-color="#13609E"/>
+      <stop offset="100%" stop-color="#0A2452"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="1119" height="639" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="1.0" y="1.0" width="1118.0" height="74.0" fill="#F8FAFC" rx="11"/>
+  <line x1="1.0" y1="75.0" x2="1119.0" y2="75.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="28.0" y="33.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="700" fill="#0F172A" text-anchor="start">Fill the GPU: batch parallelism vs serial SWAN 41.51 [M]</text>
+  <text x="28.0" y="56.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#475569" text-anchor="start">haringvliet01 (18 iterations, full GEN3 physics) · B independent copies per launch set · speedup = serial wall on 1 CPU core / (GPU solve wall / B)</text>
+  <rect x="28.0" y="90.0" width="344.0" height="86.0" fill="#F8FAFC" rx="10" stroke="#E2E8F0" stroke-width="1"/>
+  <rect x="42.0" y="104.0" width="10.0" height="10.0" fill="#0369A1" rx="2"/>
+  <text x="58.0" y="114.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#475569" text-anchor="start">GTX 1080 Ti (sm_61) peak, B=396 [M]</text>
+  <text x="42.0" y="148.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="28" font-weight="800" fill="#0F172A" text-anchor="start">96.5×</text>
+  <text x="42.0" y="168.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">B=1: 23.3× · VRAM 88% at B=396</text>
+  <rect x="388.0" y="90.0" width="344.0" height="86.0" fill="#F8FAFC" rx="10" stroke="#E2E8F0" stroke-width="1"/>
+  <rect x="402.0" y="104.0" width="10.0" height="10.0" fill="#C2410C" rx="2"/>
+  <text x="418.0" y="114.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#475569" text-anchor="start">RTX 5090 (sm_120) peak, B=1024 [M]</text>
+  <text x="402.0" y="148.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="28" font-weight="800" fill="#0F172A" text-anchor="start">1,079×</text>
+  <text x="402.0" y="168.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">B=1: 48.6× · VRAM 83% at B=1146</text>
+  <rect x="748.0" y="90.0" width="344.0" height="86.0" fill="#F8FAFC" rx="10" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="762.0" y="114.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#475569" text-anchor="start">CRC mismatches [M]</text>
+  <text x="762.0" y="148.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="28" font-weight="800" fill="#0F172A" text-anchor="start">0</text>
+  <text x="762.0" y="168.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">4,100 batched copies vs serial-verified state</text>
+  <rect x="24.0" y="192.0" width="524.0" height="360.0" fill="#FFFFFF" rx="10" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="40.0" y="216.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.4" font-weight="700" fill="#0F172A" text-anchor="start">A. Throughput speedup vs serial SWAN 41.51 (×, higher is faster)</text>
+  <line x1="82.0" y1="510.0" x2="526.0" y2="510.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="74.0" y="514.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">0×</text>
+  <line x1="82.0" y1="458.8" x2="526.0" y2="458.8" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="74.0" y="462.8" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">250×</text>
+  <line x1="82.0" y1="407.6" x2="526.0" y2="407.6" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="74.0" y="411.6" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">500×</text>
+  <line x1="82.0" y1="356.4" x2="526.0" y2="356.4" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="74.0" y="360.4" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">750×</text>
+  <line x1="82.0" y1="305.2" x2="526.0" y2="305.2" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="74.0" y="309.2" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">1000×</text>
+  <line x1="82.0" y1="254.0" x2="526.0" y2="254.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="74.0" y="258.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">1250×</text>
+  <text x="82.0" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">1</text>
+  <text x="125.7" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">2</text>
+  <text x="169.4" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">4</text>
+  <text x="213.1" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">8</text>
+  <text x="256.8" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">16</text>
+  <text x="300.5" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">32</text>
+  <text x="344.1" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">64</text>
+  <text x="387.8" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">128</text>
+  <text x="431.5" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">256</text>
+  <text x="475.2" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">512</text>
+  <text x="526.0" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">1146</text>
+  <text x="304.0" y="544.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">batch size B (independent cases per GPU, log2 scale)</text>
+  <polyline points="82.0,505.2 125.7,501.6 169.4,499.1 213.1,494.9 256.8,493.4 300.5,491.4 344.1,490.7 387.8,490.4 431.5,490.3 459.0,490.2" fill="none" stroke="#0369A1" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="82.0" cy="505.2" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="125.7" cy="501.6" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="169.4" cy="499.1" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="213.1" cy="494.9" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="256.8" cy="493.4" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="300.5" cy="491.4" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="344.1" cy="490.7" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="387.8" cy="490.4" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="431.5" cy="490.3" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="459.0" cy="490.2" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <text x="459.0" y="478.2" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#0F172A" text-anchor="middle">96.5× @ B=396</text>
+  <text x="182.0" y="486.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0369A1" text-anchor="start">B=1: 23.3×</text>
+  <polyline points="82.0,500.1 125.7,485.8 169.4,467.3 213.1,463.8 256.8,427.2 300.5,381.2 344.1,352.4 387.8,326.4 431.5,306.2 475.2,293.6 518.9,289.0 526.0,350.2" fill="none" stroke="#C2410C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="82.0" cy="500.1" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="125.7" cy="485.8" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="169.4" cy="467.3" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="213.1" cy="463.8" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="256.8" cy="427.2" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="300.5" cy="381.2" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="344.1" cy="352.4" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="387.8" cy="326.4" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="431.5" cy="306.2" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="475.2" cy="293.6" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="518.9" cy="289.0" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="526.0" cy="350.2" r="4.2" fill="#FFFFFF" stroke="#C2410C" stroke-width="2"/>
+  <text x="518.9" y="277.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#0F172A" text-anchor="end">1,079× @ B=1024</text>
+  <text x="86.0" y="474.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#C2410C" text-anchor="start">B=1: 48.6×</text>
+  <line x1="90.0" y1="230.0" x2="108.0" y2="230.0" stroke="#0369A1" stroke-width="2.4"/>
+  <circle cx="99.0" cy="230.0" r="3.6" fill="#0369A1"/>
+  <text x="114.0" y="234.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">GTX 1080 Ti (sm_61) [M]</text>
+  <line x1="320.0" y1="230.0" x2="338.0" y2="230.0" stroke="#C2410C" stroke-width="2.4"/>
+  <circle cx="329.0" cy="230.0" r="3.6" fill="#C2410C"/>
+  <text x="344.0" y="234.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">RTX 5090 (sm_120) [M]</text>
+  <rect x="572.0" y="192.0" width="524.0" height="360.0" fill="#FFFFFF" rx="10" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="588.0" y="216.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.4" font-weight="700" fill="#0F172A" text-anchor="start">B. GPU memory filled (% of card VRAM, process peak)</text>
+  <line x1="630.0" y1="510.0" x2="1074.0" y2="510.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="622.0" y="514.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">0%</text>
+  <line x1="630.0" y1="458.8" x2="1074.0" y2="458.8" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="622.0" y="462.8" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">20%</text>
+  <line x1="630.0" y1="407.6" x2="1074.0" y2="407.6" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="622.0" y="411.6" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">40%</text>
+  <line x1="630.0" y1="356.4" x2="1074.0" y2="356.4" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="622.0" y="360.4" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">60%</text>
+  <line x1="630.0" y1="305.2" x2="1074.0" y2="305.2" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="622.0" y="309.2" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">80%</text>
+  <line x1="630.0" y1="254.0" x2="1074.0" y2="254.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="622.0" y="258.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="end">100%</text>
+  <text x="630.0" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">1</text>
+  <text x="673.7" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">2</text>
+  <text x="717.4" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">4</text>
+  <text x="761.1" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">8</text>
+  <text x="804.8" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">16</text>
+  <text x="848.5" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">32</text>
+  <text x="892.1" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">64</text>
+  <text x="935.8" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">128</text>
+  <text x="979.5" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">256</text>
+  <text x="1023.2" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">512</text>
+  <text x="1074.0" y="526.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">1146</text>
+  <text x="852.0" y="544.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">batch size B (independent cases per GPU, log2 scale)</text>
+  <line x1="630.0" y1="284.7" x2="1074.0" y2="284.7" stroke="#64748B" stroke-width="1" stroke-dasharray="6,4"/>
+  <text x="636.0" y="278.7" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#64748B" text-anchor="start">88% fill target</text>
+  <polyline points="630.0,505.5 673.7,505.0 717.4,503.8 761.1,501.6 804.8,497.1 848.5,488.2 892.1,470.4 935.8,434.7 979.5,363.4 1007.0,285.4" fill="none" stroke="#0369A1" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="630.0" cy="505.5" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="673.7" cy="505.0" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="717.4" cy="503.8" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="761.1" cy="501.6" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="804.8" cy="497.1" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="848.5" cy="488.2" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="892.1" cy="470.4" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="935.8" cy="434.7" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="979.5" cy="363.4" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="1007.0" cy="285.4" r="4.2" fill="#0369A1" stroke="#FFFFFF" stroke-width="2"/>
+  <text x="993.0" y="301.4" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#0369A1" text-anchor="end">88% (9,884 MiB) @ B=396</text>
+  <polyline points="630.0,505.6 673.7,505.4 717.4,505.1 761.1,504.3 804.8,502.7 848.5,499.7 892.1,493.5 935.8,481.2 979.5,456.5 1023.2,407.3 1066.9,308.7 1074.0,297.8" fill="none" stroke="#C2410C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="630.0" cy="505.6" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="673.7" cy="505.4" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="717.4" cy="505.1" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="761.1" cy="504.3" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="804.8" cy="502.7" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="848.5" cy="499.7" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="892.1" cy="493.5" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="935.8" cy="481.2" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="979.5" cy="456.5" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="1023.2" cy="407.3" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="1066.9" cy="308.7" r="4.2" fill="#C2410C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="1074.0" cy="297.8" r="4.2" fill="#FFFFFF" stroke="#C2410C" stroke-width="2"/>
+  <text x="1074.0" y="276.7" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#C2410C" text-anchor="end">83% (27,028 MiB) @ B=1146</text>
+  <line x1="638.0" y1="230.0" x2="656.0" y2="230.0" stroke="#0369A1" stroke-width="2.4"/>
+  <circle cx="647.0" cy="230.0" r="3.6" fill="#0369A1"/>
+  <text x="662.0" y="234.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">GTX 1080 Ti (sm_61) [M]</text>
+  <line x1="868.0" y1="230.0" x2="886.0" y2="230.0" stroke="#C2410C" stroke-width="2.4"/>
+  <circle cx="877.0" cy="230.0" r="3.6" fill="#C2410C"/>
+  <text x="892.0" y="234.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">RTX 5090 (sm_120) [M]</text>
+  <line x1="24.0" y1="567.0" x2="1096.0" y2="567.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="28.0" y="581.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">Every point [M]: each of the B copies ended with the final-AC2 CRC-32 of the CUDA lockstep run that matched the pristine serial SWAN 41.51 savepoint after all 72 sweeps (0 diffs).</text>
+  <text x="28.0" y="596.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">Serial SWAN 41.51 (1 core) on each card's own host: sm_61 pinned build bbd804459840… 21.4 s; sm_120 cross-host attested build 013bcd2ff679… (53/53 outputs byte-identical to pinned) 24.7 s.</text>
+  <text x="28.0" y="611.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">Filled markers: graph/hybrid executor; hollow markers: queue/cta where graph/hybrid was refused at admission (arena above its budget) - larger batches trade per-case speed for VRAM capacity.</text>
+  <text x="28.0" y="626.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">Receipts: tools/bench_hero_vram.py (schema swg-hero-vram/1), ingested by render_v2_charts.py --ingest-hero; a card without a receipt is shown as awaiting receipt [U].</text>
+</svg>

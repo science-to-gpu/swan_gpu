@@ -4,7 +4,7 @@ Status: **accepted** 2026-12-05 (manager; owner instructions, ledger L0043/L0044
 `docs/KERNEL_DESIGN.md` v1.2 + ADR-0002 + this ADR = **v1.4**. Where they differ, the newer ADR wins.
 
 ## 1. Owner decisions
-- All development up to the full-physics version happens on **qa-host** (GTX 1080 Ti, sm_61, 11 GB, 28 SMs,
+- All development up to the full-physics version happens on **dev-host** (GTX 1080 Ti, sm_61, 11 GB, 28 SMs,
   48 KiB shared memory per block; Ryzen 5 5500). Speed, memory and start-up are **quantified here**.
 - The optimisations must be **fully transferable**, and every advantage of modern cards — in particular the
   faster floating-point variants — must be built into the kernel, not bolted on later.

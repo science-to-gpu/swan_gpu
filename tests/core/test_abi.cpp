@@ -101,7 +101,7 @@ int main() {
     CHECK(rec.find("\"gpu_admitted\":false") != std::string::npos);
     CHECK(rec.find("\"PROPSC\":2") != std::string::npos);     // effective options are echoed
     CHECK(rec.find("\"SLOT1.ZERO\"") == std::string::npos);   // derived, not a host option
-    CHECK(rec.find("cpu-only") != std::string::npos);
+    CHECK(rec.find("wind.iwind=4 is gpu-implemented") != std::string::npos);  // Stage-2 row since M-S2G (was cpu-only)
     CHECK(rec.find("\"state_crc_pre\":\"") != std::string::npos && rec.find("\"state_crc_post\":\"") != std::string::npos);
   }
 

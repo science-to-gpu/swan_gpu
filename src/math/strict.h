@@ -1,4 +1,4 @@
-// Bit-exact strict single-source CPU/CUDA math matching pinned serial SWAN 41.51 on qa-host
+// Bit-exact strict single-source CPU/CUDA math matching pinned serial SWAN 41.51 on dev-host
 // (glibc 2.44 x86_64 Zen 3 IFUNC targets, libgcc 14.3, lane m1b-math, ADR-0004 §3).
 //
 // Provenance of algorithms and tables:

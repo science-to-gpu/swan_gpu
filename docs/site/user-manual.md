@@ -23,6 +23,73 @@ At every `COMPUTE` solve (stationary or time step), SWAN's Fortran front end han
 
 ---
 
+## 1b. Scaling & Batch Planning Guide {#scaling-batch-planning}
+
+**A GPU is fast when it is full.** One small SWAN run cannot keep thousands of GPU cores busy: the Gauss–Seidel sweeps
+expose only a few hundred independent grid points per wavefront. The large speedups come from **giving the GPU more
+independent work at once** — larger grids and, above all, **many cases solved in one batch** — until the streaming
+multiprocessors are saturated and VRAM is the limit.
+
+Measured `[M]` on a GTX 1080 Ti (`sm_61`, 11 GiB) with `haringvliet01` (full GEN3 physics, `18` iterations); every batch
+member is bit-checked against the serial-verified state (receipt `tools/bench_hero_vram.py`):
+
+- **GTX 1080 Ti (`sm_61`) CRC verification:** each batch size is timed over `3` timed repeats (`runs=3`); the per-case CRCs are captured on the **final timed repeat** at each batch size: `907` CRC-verified copies across `2,721` timed solves on `sm_61`, `0` CRC mismatches (peak `96.5×` at `B=396`, receipt sha256 `b6e8837d8919…`).
+
+| B | executor | GPU solve wall | per case | cases / s | speedup vs serial | VRAM (process peak) | CRC = reference |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| `1` | `graph/hybrid` | `0.92 s` | `918 ms` | `1.09` | **`23.3×`** | `198 MiB` (`1.8 %`) | `1/1` |
+| `2` | `graph/hybrid` | `1.04 s` | `521 ms` | `1.92` | **`41.1×`** | `222 MiB` (`2.0 %`) | `2/2` |
+| `4` | `graph/hybrid` | `1.61 s` | `402 ms` | `2.49` | **`53.3×`** | `272 MiB` (`2.4 %`) | `4/4` |
+| `8` | `graph/hybrid` | `2.32 s` | `290 ms` | `3.44` | **`73.7×`** | `370 MiB` (`3.3 %`) | `8/8` |
+| `16` | `graph/hybrid` | `4.23 s` | `264 ms` | `3.79` | **`81.1×`** | `566 MiB` (`5.0 %`) | `16/16` |
+| `32` | `graph/hybrid` | `7.54 s` | `236 ms` | `4.24` | **`90.8×`** | `958 MiB` (`8.5 %`) | `32/32` |
+| `64` | `graph/hybrid` | `14.53 s` | `227 ms` | `4.41` | **`94.3×`** | `1,742 MiB` (`15.5 %`) | `64/64` |
+| `128` | `graph/hybrid` | `28.65 s` | `224 ms` | `4.47` | **`95.7×`** | `3,312 MiB` (`29.4 %`) | `128/128` |
+| `256` | `graph/hybrid` | `56.98 s` | `223 ms` | `4.49` | **`96.2×`** | `6,452 MiB` (`57.3 %`) | `256/256` |
+| `396` | `graph/hybrid` | `87.87 s` | `222 ms` | `4.51` | **`96.5×`** | `9,884 MiB` (`87.7 %`) | `396/396` |
+
+<sub>Serial reference: pinned pristine SWAN 41.51 (`gfortran -O`, sha256 `bbd804459840…`) on one core of the same host, `21.41 s` per full run (1-min load average `2.0` before / `1.7` after). Peak throughput and VRAM saturation coincide at `B=396` (`87.7 %`; no executor fallback). Receipt sha256 `b6e8837d8919…` (clean source commit `5d4c6b3`, GPU idle under the held lock).</sub>
+
+The same deck on an RTX 5090 (`sm_120`, 32 GB, 170 SMs), checked natively against the serial savepoints:
+
+- **RTX 5090 (`sm_120`) CRC verification:** each batch size is timed over `2` timed repeats (`runs=2`); the per-case CRCs are captured on the **final timed repeat** at each batch size: `3,193` CRC-verified copies across `6,386` timed solves on `sm_120`, `0` CRC mismatches (peak `1079.2×` at `B=1024`, receipt sha256 `c1d7728265d7…`).
+
+Combined over both cards: `4,100` CRC-verified copies across `9,107` timed solves, `0` CRC mismatches.
+
+| B | executor | GPU solve wall | per case | cases / s | speedup vs serial | VRAM (process peak) | CRC = reference |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| `1` | `graph/hybrid` | `0.51 s` | `508 ms` | `1.97` | **`48.6×`** | `556 MiB` (`1.7 %`) | `1/1` |
+| `2` | `graph/hybrid` | `0.42 s` | `209 ms` | `4.78` | **`118.0×`** | `580 MiB` (`1.8 %`) | `2/2` |
+| `4` | `graph/hybrid` | `0.47 s` | `118 ms` | `8.45` | **`208.6×`** | `630 MiB` (`1.9 %`) | `4/4` |
+| `8` | `graph/hybrid` | `0.88 s` | `109 ms` | `9.14` | **`225.7×`** | `728 MiB` (`2.2 %`) | `8/8` |
+| `16` | `graph/hybrid` | `0.98 s` | `61 ms` | `16.38` | **`404.4×`** | `924 MiB` (`2.8 %`) | `16/16` |
+| `32` | `graph/hybrid` | `1.26 s` | `39 ms` | `25.48` | **`629.1×`** | `1,316 MiB` (`4.0 %`) | `32/32` |
+| `64` | `graph/hybrid` | `2.05 s` | `32 ms` | `31.17` | **`769.6×`** | `2,100 MiB` (`6.4 %`) | `64/64` |
+| `128` | `graph/hybrid` | `3.53 s` | `28 ms` | `36.30` | **`896.3×`** | `3,670 MiB` (`11.3 %`) | `128/128` |
+| `256` | `graph/hybrid` | `6.35 s` | `25 ms` | `40.30` | **`995.2×`** | `6,810 MiB` (`20.9 %`) | `256/256` |
+| `512` | `graph/hybrid` | `11.97 s` | `23 ms` | `42.78` | **`1056.4×`** | `13,086 MiB` (`40.1 %`) | `512/512` |
+| `1024` | `graph/hybrid` | `23.43 s` | `23 ms` | `43.70` | **`1079.2×`** | `25,642 MiB` (`78.6 %`) | `1024/1024` |
+| `1146` | `queue/cta` | `36.27 s` | `32 ms` | `31.59` | **`780.2×`** | `27,028 MiB` (`82.9 %`) | `1146/1146` |
+
+<sub>Serial reference: pristine SWAN 41.51 built on that host from the same tarball and patches (sha256 `013bcd2ff679…`; a different ELF hash than the pin because of the toolchain prefix, `53/53` outputs byte-identical to the pinned build) on one core, `24.694 s` per full run, timed while the shared host was loaded (1-min load average `21.2` before / `28.2` after on 32 threads), so the `sm_120` speedups may be somewhat higher than against a quiet-host serial run. Last row: `graph/hybrid` was refused at admission (arena `29.48 GB` above its `28.24 GB` budget), `queue/cta` admits the larger batch at lower per-case speed. Receipt sha256 `c1d7728265d7…` (clean source commit `26d7b52`, GPU idle under the held lock; `26d7b52` differs from `5d4c6b3` only in the receipt tool's GPU-process name parsing).</sub>
+
+How to plan a workload:
+
+1. **Batch cases that share a grid.** Forcing, boundary, water-level, bathymetry or friction variants of one basin go into
+   one batch (`swg-serve` `run_stage21`/`run_p4`, `FullPhysEngine` for inverse loops). Each case keeps its own state; grid
+   tables are shared.
+2. **Size the batch from VRAM.** Measure B=1 and B=2 once (VRAM grows linearly per case), then
+   `B_max ≈ (0.85 × VRAM_total − fixed) / per_case`. Here: `≈ 24.5 MiB` per case → `B = 396` fills
+   `88 %` of an 11 GiB GTX 1080 Ti and `B = 1146` fills `83 %` of a 32 GB RTX 5090.
+3. **Expect throughput, not latency.** A batch of `B` takes longer than one case; cases per second rise until the SMs
+   saturate (here the gain flattens near `B = 128`). Bigger cards (more SMs) and bigger grids keep scaling further.
+4. **Keep one process alive.** A persistent `swg-serve` session amortizes start-up, table builds and file I/O across
+   hours/variants; many short CLI runs re-pay them every time.
+5. **Small grids saturate early, large grids late.** A `5k`-point basin needs `B ≥ 64` to fill a 28-SM GTX 1080 Ti; a
+   `50k`-point basin fills it at a much smaller `B`; a 170-SM RTX 5090 needs roughly 6× more parallel work than the 1080 Ti `[I]`.
+6. **Stay fail-closed.** Every member of a batch passes the same admission as a single run: options that are not
+   `gpu-validated` fall back to SWAN's Fortran solver (or refuse with `SWG_FALLBACK=none`), never approximated.
+
 ## 2. Environment Variables (`SWG_*`)
 
 ### Production / Release Variables (`libswg_host.so`)
@@ -127,7 +194,7 @@ Capture a capsule from `swangpu` (`SWG_CAPSULE=/tmp/cap swangpu`) and replay it 
 | Symptom / Message | Cause | Resolution |
 |---|---|---|
 | `status -4: no gpu-validated path and fallback=none` | You set `SWG_FALLBACK=none` and the deck uses an option or combination not yet `gpu-validated`. | Read the exact `reason=` string in `PRINT`/`Errfile` or `gate_rows` in `swg_run.jsonl`. Check [Feature Matrix](feature-matrix.md), or remove `SWG_FALLBACK=none` to let SWAN's embedded Fortran solver handle it cleanly. |
-| `12 of 12 reachable feature rows are not gpu-validated` on a newer GPU (`sm_80`–`sm_120`) | Release binary was compiled for a CUDA architecture outside `SWG_VALIDATED_CUDA_ARCHS` (default `"61"` in `v1.0.0`) or linked against the parked `prod` DSO (`libswg_host_prod.so`). | Use the strict `swangpu` binary (`libswg_host.so`). On unsealed architectures, verify with `val/host/swangpu` under `SWG_ADMIT=implemented` or pass `-DSWG_VALIDATED_CUDA_ARCHS="61;<your_sm>"` after running oracle parity tests on your GPU. |
+| `12 of 12 reachable feature rows are not gpu-validated` on another GPU (e.g. `sm_80`, `sm_86`, `sm_89`, `sm_90`) | Release binary was compiled for a CUDA architecture outside `SWG_VALIDATED_CUDA_ARCHS` (default `"61;120"` in `v2.0.0`) or linked against the parked `prod` DSO (`libswg_host_prod.so`). | Use the strict `swangpu` binary (`libswg_host.so`). On unsealed architectures, verify with `val/host/swangpu` under `SWG_ADMIT=implemented` or pass `-DSWG_VALIDATED_CUDA_ARCHS="61;120;<your_sm>"` after running oracle parity tests on your GPU. |
 | `m1pos: LADDS=1 (ADDDIS output) composed with ... has no oracle fixture` | `BLOCK` requested an energy dissipation output (`DISSURF`, `DISBOT`, `DISWCAP`, `DSPR` etc. setting `LADDS=1`) with a physics combination not yet registered in `kLaddsFixtures`. | Remove the unfixtured dissipation output column if not needed, or allow `SWG_FALLBACK=cpu`. |
 | `distributed host (reference is the serial build)` | MPI parallel host (`NPROC > 1`) is not admitted by the serial-exact GPU core. | Run single-process `swangpu` (one GPU already outperforms 16-rank CPU MPI by `13.2×` on operational P4). |
 | `permanent-dry slot 1 is not all +0 at solve entry` | Non-standard deck modified SWAN's compressed exception slot 1. | Runs safely on embedded Fortran fallback; verify input grid exception handling. |

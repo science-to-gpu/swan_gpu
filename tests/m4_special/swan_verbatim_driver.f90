@@ -6,7 +6,7 @@
 !   DIFPAR, SPROXY, SPROSD, TCROSS, SwanCrossObstacle, SWOBST, SWTRCF, REFLECT,
 !   STRSXY, SVEG, KSCIP1, KSCIP2 (calling NG), SMUD, SICE, SETUPP (calling SETUP2D).
 !
-! Output: 65 little-endian IEEE-754 float32 values written to <out_bin_path>,
+! Output: 158 little-endian IEEE-754 float32 values written to <out_bin_path>,
 ! compared at STRICT 0 BIT DIFFS (0 ULP) against both CPU and CUDA C++17 ports.
 program swan_verbatim_driver
   use OCPCOMM4
@@ -23,11 +23,11 @@ program swan_verbatim_driver
 
   logical, external :: TCROSS, SwanCrossObstacle
 
-  integer, parameter :: N_MDC = 12, N_MSC = 8
+  integer, parameter :: N_MDC = 12, N_MSC = 8, N_MSC_R19 = 31
   integer, parameter :: N_MXC = 7, N_MYC = 6
   integer, parameter :: N_MCGRD = N_MXC * N_MYC + 1
   integer, parameter :: N_MSTPDA = 23
-  integer, parameter :: MAX_OUT = 128
+  integer, parameter :: MAX_OUT = 256
 
   real :: out_vec(MAX_OUT)
   integer :: nout
@@ -74,6 +74,10 @@ program swan_verbatim_driver
   real :: k_tmp(N_MSC), cg_tmp(N_MSC), n_tmp(N_MSC), nd_tmp(N_MSC)
   real :: kmud_l(N_MSC, MICMAX), cgmud_l(N_MSC, MICMAX), dmw_l(N_MSC, MICMAX)
   real :: sig1(1), k1(1), cg1(1), n1(1), nd1(1), dmw1(1)
+  real :: spcsig_r19(N_MSC_R19), cgo_r19(N_MSC_R19, MICMAX)
+  real :: imatda_r19(N_MDC, N_MSC_R19), dissc1_r19(N_MDC, N_MSC_R19, MDISP), pl_r19(N_MDC, N_MSC_R19, 1)
+  integer :: idcmin_r19(N_MSC_R19), idcmax_r19(N_MSC_R19)
+  real :: f_low_r19, f_high_r19, ratio_r19
 
   ! Setup buffers
   real :: dep2_s1(N_MCGRD), depsav_s1(N_MCGRD), setup2_s1(N_MCGRD), setpda_s1(N_MCGRD, N_MSTPDA)
@@ -755,6 +759,53 @@ program swan_verbatim_driver
   call push(setpda_s2(p0, 1))    ! 62: set.wfrcx
   call push(setpda_s2(p0, 2))    ! 63: set.wfrcy
   call push(setpda_s2(p0, 15))   ! 64: set.rhs
+
+  ! 4c. D-M4-R19: Full 31-frequency verbatim SICE IICE=3 (R19) coverage across [0.05, 1.20] Hz
+  !     (full 7-term + isolated c5 + isolated c6 -> locks exact f5=f2*f3 and f6=f3*f3 powi chains)
+  f_low_r19 = 0.05
+  f_high_r19 = 1.20
+  ratio_r19 = (f_high_r19 / f_low_r19) ** (1.0 / real(N_MSC_R19 - 1))
+  do is = 1, N_MSC_R19
+    spcsig_r19(is) = PI2 * f_low_r19 * (ratio_r19 ** real(is - 1))
+  end do
+  cgo_r19 = 0.0
+  cgo_r19(:, 1) = cg1(1)
+  idcmin_r19 = 1
+  idcmax_r19 = N_MDC
+  pl_r19 = 0.0
+  MSC = N_MSC_R19
+  IICE = 3
+
+  PSICE = 0.0
+  PSICE(2) = 1.0e-5
+  PSICE(3) = 2.0e-4
+  PSICE(4) = 1.06e-3
+  PSICE(5) = 5.0e-4
+  PSICE(6) = 2.30e-2
+  PSICE(7) = 5.0e-2
+  PSICE(8) = 5.0e-2
+  imatda_r19 = 0.0; dissc1_r19 = 0.0
+  call SICE(imatda_r19, idcmin_r19, idcmax_r19, N_MSC_R19, dissc1_r19, pl_r19, 0.75, 0.6, spcsig_r19, cgo_r19)
+  do is = 1, N_MSC_R19
+    call push(imatda_r19(1, is)) ! 65..95: ice.r19_31[0..30]
+  end do
+
+  PSICE = 0.0
+  PSICE(7) = 1.0e-2
+  imatda_r19 = 0.0; dissc1_r19 = 0.0
+  call SICE(imatda_r19, idcmin_r19, idcmax_r19, N_MSC_R19, dissc1_r19, pl_r19, 0.75, 0.6, spcsig_r19, cgo_r19)
+  do is = 1, N_MSC_R19
+    call push(imatda_r19(1, is)) ! 96..126: ice.r19_c5[0..30]
+  end do
+
+  PSICE = 0.0
+  PSICE(8) = 1.0e-2
+  imatda_r19 = 0.0; dissc1_r19 = 0.0
+  call SICE(imatda_r19, idcmin_r19, idcmax_r19, N_MSC_R19, dissc1_r19, pl_r19, 0.75, 0.6, spcsig_r19, cgo_r19)
+  do is = 1, N_MSC_R19
+    call push(imatda_r19(1, is)) ! 127..157: ice.r19_c6[0..30]
+  end do
+  MSC = N_MSC
 
   ! Write IEEE-754 float32 stream
   u_out = 92

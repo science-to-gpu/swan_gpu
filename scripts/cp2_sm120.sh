@@ -54,7 +54,7 @@ while [[ $# -gt 0 ]]; do
 done
 for s in $STAGES; do [[ " $ALL_STAGES " == *" $s "* ]] || { echo "[cp2] unknown stage $s" >&2; exit 2; }; done
 
-# Pre-registered environment: before host.sh so its defaults (SWG_CUDA_ARCH=61 on qa-host) do not apply.
+# Pre-registered environment: before host.sh so its defaults (SWG_CUDA_ARCH=61 on dev-host) do not apply.
 export CUDA_DISABLE_PTX_JIT=1
 export SWG_CUDA_ARCH=120
 source "$ROOT/scripts/host.sh"

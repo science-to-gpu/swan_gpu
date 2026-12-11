@@ -1,0 +1,92 @@
+# Community Validation Suite
+
+Every figure and table on this page is a **live measured `[M]` verification** comparing **pristine serial SWAN 41.51** (`gfortran -O`, tarball SHA-256 `325c229f...`, serial oracle pin `bbd80445...`) against the **shipped release CUDA `host/swangpu` binary** (`SWG_BACKEND=cuda SWG_FALLBACK=none`, `SWG_ADMIT` unset — strictly limited to the `34` formally `gpu-validated` rows in `features.yaml`, verified via both `PRINT` and `swg_run.jsonl` on every solve dispatch).
+
+!!! info "Independent Validation Against Official TU Delft SWAN 41.51"
+    All reference outputs are produced directly by **SWAN 41.51** (*Copyright © 1993–2024 Delft University of Technology*, licensed under `GPL-3.0-or-later`). SWAN_GPU is an independent community GPU port and is not affiliated with or endorsed by TU Delft or the official SWAN team.
+
+---
+
+## 1. Real 2D Coastal Wavefields (Native Full-Resolution Parity)
+
+Comparing full-resolution 2D spatial grids cell-by-cell against serial SWAN 41.51 confirms **zero IEEE-754 float32 bit differences (`max |ΔHsig| = 0.000000 m`)** across both the classic **TU Delft Haringvliet Estuary** benchmark (`f31har01`, `99×89` Cartesian, full DIA + triads + breaking + friction + wind) and the **Atlantic Nearshore Island Shelf** operational nesting grid (`315×246` spherical, `BOUNDNEST1` + full coastal physics):
+
+![Real 2D Coastal Wavefields: Serial SWAN 41.51 vs Release CUDA SWAN_GPU](assets/charts/community_2d_wavefields.svg)
+
+| 2D Spatial Domain | Native Grid | Valid Wet / Dry Cells | Bathymetry Range | Peak `Hsig` | `max \|ΔHsig\|` | Bit Diffs (`Hsig`) | `.mat` SHA-256 (Serial == GPU) |
+|---|---|---:|---:|---:|---:|---:|---|
+| **Haringvliet Estuary (`haringvliet01`)** | `99×89` Cart (`km`) | `4,999` / `3,812` | `-4.5 – 27.0 m` | `3.270 m` | **`0.000000 m`** | **`0 / 8,811`** | `b1b477b12b00...` |
+| **Atlantic Nearshore Nest (`canairy_nest`)** | `315×246` Sph (`°E/°N`) | `49,235` / `28,255` | `0.06 – 2,217.2 m` | `3.450 m` | **`0.000000 m`** | **`0 / 77,490`** | `0b76d8419213...` |
+| **Coastal Surf Breaking (`m3_ladds_dissurf`, JONSWAP)** | `25×17` Cart (`km`) | `409` / `16` | `1.4 – 12.7 m` | `2.202 m` | **`0.000000 m`** (`0.0 m²/s` `DISSURF`) | **`0 / 425`** | `9c89032fecf6...` |
+
+<sub>Note: `DISSURF` (`Ssurf`) physical units follow SWAN 41.51 `swanmain.ftn:2567` (`m²/s`, max `0.000801 m²/s` on `m3_ladds_dissurf` JONSWAP; the Collins and Madsen `VARFR` variants also achieved `0 / 425` bit differences).</sub>
+
+---
+
+## 2. 14-Deck Community Testbank & Coastal Parity Scorecard
+
+Across **14 unmodified release-admitted SWAN 41.51 decks** (`15` authoritative release CUDA dispatches, including both steps of non-stationary `m1a_nonstat2`) spanning the TU Delft testbank, non-stationary transport, spherical grids, nonlinear quadruplet/triad interactions (`DIA`, `DCTA`, `LTA`), wind growth & whitecapping (`GEN3 WESTH`), spatially variable Collins & Madsen bottom friction (`IBOT=2/3`, `VARFR=1`), depth-induced surf breaking (`QB`, `DISSURF`, `DISBOT`), and parent→nest island grids, shipped release CUDA `swangpu` matched serial SWAN 41.51 across **`52 / 52` byte-identical output files**, **`144,417,640` float32 words** (`142,460,890` structured `AC2` spectral hotfile floats per `swanpre1.ftn:6898–6939` + `1,956,750` MAT-5 floats), and **`1,366` parsed table values** with **`0` bit differences**:
+
+![Community Validation Scorecard: 14 Real SWAN 41.51 Decks](assets/charts/community_testbank_parity.svg)
+
+| Deck | Category | Serial `swan.exe` | Release `swangpu` (`sm_61`) | Files Exact | `AC2` Float32 | `MAT` Float32 | Table Vals | Bit Diffs |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| **`haringvliet01`** | TU Delft Testbank | `21.687 s` | **`1.369 s`** | `6/6` | `5,948,928` | `52,866` | `120` | **`0`** |
+| **`refrac`** | TU Delft Testbank | `1.956 s` | **`0.385 s`** | `4/4` | `10,874,266` | `0` | `671` | **`0`** |
+| **`m1a_nonstat2`** (`2` steps) | Propagation & Grids | `5.078 s` | **`0.456 s`** | `7/7` | `5,948,928` | `52,866` | `184` | **`0`** |
+| **`m3_ibot2_sph_varfr`** | Propagation & Grids | `0.453 s` | **`0.494 s`** | `4/4` | `749,952` | `7,161` | `60` | **`0`** |
+| **`m1b_nl_triad`** (`DCTA`) | Coastal Physics | `4.881 s` | **`1.635 s`** | `4/4` | `1,821,312` | `17,391` | `60` | **`0`** |
+| **`m1b_nl_triad_lta`** (`LTA`) | Coastal Physics | `4.450 s` | **`2.115 s`** | `4/4` | `1,821,312` | `17,391` | `60` | **`0`** |
+| **`m1b_wind_cap`** | Coastal Physics | `3.112 s` | **`1.562 s`** | `4/4` | `1,464,192` | `15,252` | `65` | **`0`** |
+| **`m1b_sbot`** | Coastal Physics | `0.796 s` | **`0.467 s`** | `4/4` | `1,464,192` | `12,710` | `55` | **`0`** |
+| **`m1b_surf`** | Coastal Physics | `6.199 s` | **`1.541 s`** | `4/4` | `2,178,432` | `24,583` | `91` | **`0`** |
+| **`m3_ladds_jonswap`** | Variable Friction & Surf | `0.600 s` | **`0.538 s`** | `2/2` | `474,300` | `3,825` | `0` | **`0`** |
+| **`m3_ladds_collins`** | Variable Friction & Surf | `0.499 s` | **`0.500 s`** | `2/2` | `474,300` | `3,825` | `0` | **`0`** |
+| **`m3_ladds_madsen`** | Variable Friction & Surf | `0.248 s` | **`0.339 s`** | `2/2` | `474,300` | `3,825` | `0` | **`0`** |
+| **`canairy_parent`** | Operational Nesting | `29.428 s` | **`2.313 s`** | `3/3` | `53,545,680` | `737,685` | `0` | **`0`** |
+| **`canairy_nest`** | Operational Nesting | `31.934 s` | **`2.506 s`** | `2/2` | `55,220,796` | `1,007,370` | `0` | **`0`** |
+| **Total (14 Decks, 15 Dispatches)** | **All Categories** | **`111.321 s`** | **`16.220 s`** | **`52/52`** | **`142,460,890`** | **`1,956,750`** | **`1,366`** | **`0`** |
+
+<sub>Note: Single-process `swangpu` wall times above are fidelity-run observations that include full process startup, Fortran input/output, and CUDA context initialization (they are not paired idle-GPU timing benchmarks). For formally timed kernel, persistent `swg-serve`, and batched inverse benchmarks, see [Benchmarks & Fidelity](benchmarks.md).</sub>
+
+---
+
+## 3. Live Fail-Closed Safety Control (`m1b_spherical`)
+
+SWAN_GPU's feature gate never silently approximates an unvalidated option combination. During the same live validation run, the suite tests **`m1b_spherical`** (spherical coordinates `KSPHER=1` combined with default stationary `PROPSC=2` `SORDUP`, which does not yet have a promoted spherical `SORDUP` fixture — spherical grids are validated with `PROP BSBT`):
+
+| Mode | Environment | Authoritative Witness & Measured Result `[M]` |
+|---|---|---|
+| **Strict Fail-Closed** | `SWG_BACKEND=cuda SWG_FALLBACK=none` | Cleanly refused before GPU dispatch: `swg_run.jsonl` records `advance_status = -4`, `gpu_admitted = false`; `PRINT`/`Errfile` record terminating error (`no norm_end`, `0` scored outputs; SWAN Fortran terminates gracefully with shell `rc = 0`). |
+| **Seamless Fallback** | `SWG_BACKEND=cuda SWG_FALLBACK=cpu` | Cleanly routed to embedded SWAN 41.51 Fortran solver: `swg_run.jsonl` records `backend = "fortran"`, `advance_status = 1`, `norm_end` present, and **`4 / 4` output files byte-identical** to pristine serial SWAN 41.51. |
+
+See the full [Feature Coverage Matrix](feature-matrix.md) and [Release Policy](release-policy.md) for every admitted combination.
+
+---
+
+## 4. GPU Generation & Inverse Bathymetry Scaling
+
+For full measured comparisons between **GTX 1080 Ti (`sm_61`, release `gpu-validated`)** and **RTX 5090 (`sm_120`, 33.7 GB, release-validated; timings from the development validation build)** — including operational `12×` parent→nest (`11.05 s` = `64.7×` `[I]` on GTX 1080 Ti release vs `3.54 s` = `202.2×` `[I]` on the RTX 5090 development build, a `3.12×` cross-host GPU speedup; both `[I]` ratios vs the `714.88 s` `12×` single-pair serial equivalent), `5`-basin RTX 5090 hosted `swangpu` (`5/5` bit-exact hotfiles vs serial) and separate persistent `swg-serve` warm solve-only latency (`49×–164×` vs local host serial), and scope-separated kernel vs zero-disk-I/O inverse bathymetry workflows (`FIX-WD-5 B=64` `5.79 s`, `TNF-MART-5 B=100` `42.62 s`) — see [Benchmarks & Fidelity](benchmarks.md).
+
+---
+
+## 5. Reproducing the Validation Suite & Charts
+
+All validation data lives in [`docs/site/data/community_validation.json`](data/community_validation.json) and can be regenerated end-to-end using standard-library Python only (both relative and absolute paths are resolved cleanly before entering case directories):
+
+```bash
+# 0. Run built-in negative/positive self-tests (witness, payload, receipt, chart & PNG checks)
+python3 -I scripts/community_validation.py --selftest
+python3 -I docs/site/scripts/render_v2_charts.py --selftest
+
+# 1. Run all 14 release CUDA decks + 1 live fail-closed control vs pinned serial SWAN 41.51
+python3 -I scripts/community_validation.py \
+  --oracle oracle/build/serial/swan.exe \
+  --swangpu build/cuda/host/swangpu \
+  --data-root "$SWG_DATA" \
+  --rtx5090-dir "$RTX5090_RECEIPTS_DIR" \
+  --out docs/site/data/community_validation.json
+
+# 2. Render the 5 render_v2_charts.py charts (hero + 4 community validation; SVG + high-DPI PNG, full reconciliation & PNG checks)
+python3 -I docs/site/scripts/render_v2_charts.py
+```

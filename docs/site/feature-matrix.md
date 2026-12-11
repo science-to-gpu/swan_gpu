@@ -11,19 +11,26 @@ SWAN_GPU maintains a **machine-verified feature matrix** linking [`features.yaml
 
 ---
 
-## 1. Release Status Overview
+## 1. Release Status Overview (`v2.0.0`)
+
+**`v2.0.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
+- **`47` gpu-validated** (`34` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61` + `sm_120`).
+- **`74` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
+- **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
+- `gpu-implemented` is **not** `gpu-validated`: never quote `128` as "GPU-validated".
 
 | Status Class | Count (Census of 128 Values) | Meaning |
 |---|---:|---|
-| **`gpu-validated` (`v1.0.0`, `strict`, `sm_61`)** | **44** (`22` explicit `features.yaml` rows + `11` gate-off + `9` slice + `2` implied) | Critic-reviewed, bit-exact (`0` bit diffs vs serial SWAN 41.51), admitted in release `swangpu` & `swg-serve`. |
-| **`gpu-implemented` (staged for `v1.0.0` / `v1.x`)** | **3** (`IBOT=2` Collins, `IBOT=3` Madsen, `VARFR=1`) | Bit-exact on CPU & CUDA (`sm_61` + `sm_120`); admitted in validation builds (`SWG_ADMIT=implemented`), queued for `22→25` row promotion. |
+| **`gpu-validated` (`strict`, `sm_61` + `sm_120`)** | **47** (`34` explicit `features.yaml` rows + `11` gate-off + `2` implied) | Critic-reviewed, bit-exact (`0` bit diffs vs serial SWAN 41.51), admitted in release `swangpu` & `swg-serve`. |
+| **`gpu-implemented`** | **74** | Ported and bit-exact in validation (CPU & CUDA); admitted only by validation builds (`SWG_ADMIT=implemented`); release builds run them on the embedded Fortran solver. |
 | **`host-io`** | **7** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`) | Handled natively by SWAN 41.51's Fortran front end before/after solve dispatch. |
-| **`release-1-gap` (`v1.x`)** | **4** (`NSTATC=1` full physics: `PROPSC=3` S&L, `DYNDEP=1`, active `ITFRE=1`, hosted `ICOND=4`) | Final Release-1 nonstationary full-physics wave (already `31/31` + `4/4` bit-exact in active validation). |
-| **`release-2-full` (`v2.0.0`)** | **70** | Full SWAN 41.51 physics & grid pack: `173/173` physics subroutines (`0` diffs vs `.o` oracle), curvilinear (`OPTG=3`) + currents (`ICUR=1`) (`0/83.05M` diffs), and unstructured (`OPTG=5`) upwind DAG (`497/497`) are landed in `src/` and awaiting full end-to-end wiring & row promotion. |
+| **`release-1-gap` / `release-2-full`** | **0 / 0** | No unaccounted value remains (`docs/FULL_RELEASE_MATRIX.json`). |
+
+The detailed per-option tables below list the validated rows; the `features.yaml` file is the authority for every row (`108` rows = `34` gpu-validated + `74` gpu-implemented).
 
 ---
 
-## 2. Validated GPU Features in `v1.0.0` (`strict` FP, `sm_61`)
+## 2. Validated GPU Features in `v2.0.0` (`strict` FP, `sm_61` + `sm_120`)
 
 ### Grids & Coordinate Systems
 
@@ -40,7 +47,7 @@ SWAN_GPU maintains a **machine-verified feature matrix** linking [`features.yaml
 | SWAN Option | Value | Status | Notes |
 |---|---|---|---|
 | `MODE STATIONARY` (`NSTATC=0`) | `0` | **`gpu-validated`** | Full physics (`M1-POS`), coastal, and transport slices |
-| `MODE NONSTATIONARY` (`NSTATC=1`) | `1` | **`gpu-validated`** | Validated for pure transport (`BSBT`, device `SNEXTI` handoff); full-physics nonstationary in `v1.x` |
+| `MODE NONSTATIONARY` (`NSTATC=1`) | `1` | **`gpu-validated`** | Validated for pure transport (`BSBT`, device `SNEXTI` handoff); full-physics nonstationary is `gpu-implemented` in `v2.0.0` (§3) |
 | `PROP BSBT` (`PROPSC=1`) | `PROPSC=1` | **`gpu-validated`** | Stationary & nonstationary transport; stationary Cartesian & spherical full physics |
 | `PROP SORDUP` (`PROPSC=2`) | `PROPSC=2` | **`gpu-validated`** | Stationary Cartesian transport & full physics (with SWAN's exact boundary/dry downgrades) |
 | Depth refraction (`IREFR=1`) | `1` | **`gpu-validated`** | Exact SWAN refraction (`SPROSD`) |
@@ -57,24 +64,24 @@ SWAN_GPU maintains a **machine-verified feature matrix** linking [`features.yaml
 | `TRIAD` DCTA (`ITRIAD=5`) | `5` | **`gpu-validated`** | Collinear Decoupled Triad Approximation (`SWDCTA`, `TCOLL=T`, stored or on-the-fly `QTL2`) |
 | `BREAKING CONSTANT` (`ISURF=1`) | `1` | **`gpu-validated`** | Battjes–Janssen (`FRABRE`/`SSURF`, constant `gamma`, `IFRSRF=0`, `IDISRF=0`, `EMAX` rescale, `PHILIM`) |
 | `FRICTION JONSWAP` (`IBOT=1`) | `1` | **`gpu-validated`** | Uniform JONSWAP bottom friction (`SBOT`) |
-| `FRICTION COLLINS` (`IBOT=2`) | `2` | **`gpu-implemented`** | Bit-exact on `sm_61` & `sm_120`; staged for `v1.0.0` `22→25` row promotion |
-| `FRICTION MADSEN` (`IBOT=3`) | `3` | **`gpu-implemented`** | Bit-exact on `sm_61` & `sm_120`; staged for `v1.0.0` `22→25` row promotion |
-| Spatially variable friction (`VARFR=1`) | `1` | **`gpu-implemented`** | `INPGRID FRICTION` + `FullPhysEngine::update_friction()` (sand vs volcanic reef); staged for promotion |
+| `FRICTION COLLINS` (`IBOT=2`) | `2` | **`gpu-validated`** | Collins bottom friction; promoted (`strict`, `sm_61`; `sm_120` sealed by the `v2.0.0` release slot) |
+| `FRICTION MADSEN` (`IBOT=3`) | `3` | **`gpu-validated`** | Madsen bottom friction; promoted (`strict`, `sm_61`; `sm_120` sealed by the `v2.0.0` release slot) |
+| Spatially variable friction (`VARFR=1`) | `1` | **`gpu-validated`** | `INPGRID FRICTION` + `FullPhysEngine::update_friction()` (sand vs volcanic reef); promoted (`strict`, `sm_61`) |
 | Dissipation outputs (`LADDS=1`) | Exact fixture sets | **`gpu-validated`** | Registered term sets in `kLaddsFixtures` (`SBOT`, `SBOT+SURF+QUAD`, `WIND+WCAP`, `SURF+QUAD+LTA`, `SURF+QUAD+DCTA`, `SBOT+SURF+WIND+QUAD+DCTA` Cartesian, `SBOT+SURF+WIND+DCTA` spherical BSBT). Unlisted `LADDS=1` combinations fail closed to Fortran. |
 
 ---
 
-## 3. Roadmap Features (`v1.x` & `v2.0.0` — Automatically Fail Closed Today)
+## 3. `gpu-implemented` Features in `v2.0.0` (Validation Builds Only — Release Builds Fail Closed)
 
-Any SWAN deck requesting the features below runs **seamlessly on SWAN 41.51's embedded Fortran solver** (`SWG_FALLBACK=cpu`) until promoted to `gpu-validated`:
+All `74` rows below are ported and bit-exact in validation builds (CPU & CUDA, admitted only with `SWG_ADMIT=implemented`). A release build runs any deck requesting them **seamlessly on SWAN 41.51's embedded Fortran solver** (`SWG_FALLBACK=cpu`) until the row is promoted to `gpu-validated` (row by row, after critic-passed oracle evidence, post-`v2.0.0`):
 
-| Feature Group | SWAN Switches | Current Codebase State | Target Release |
+| Feature Group | SWAN Switches | Evidence in `v2.0.0` | Status |
 |---|---|---|---|
-| **Nonstationary Full Physics** | `NSTATC=1` + sources, `PROPSC=3` (S&L), `DYNDEP=1`, `ITFRE=1`, hosted `ICOND=4` | Active final validation (`31/31` + `4/4` bit-exact) | **`v1.x`** |
-| **Curvilinear Grids & Ambient Currents** | `OPTG=3`, `ICUR=1` | Prep & physics kernels landed (`0 / 83,046,352` bit diffs across 6 decks); full sweep wiring next | **`v2.0.0`** |
-| **Unstructured Triangular Meshes** | `OPTG=5` | Exact 1-ring RAW+WAR upwind DAG landed (`497/497` tests + `3/3` pinned capsules); GPU executor next | **`v2.0.0`** |
-| **Extended Wind / Wcap / Breaking / Triads / ST6** | `GEN1`/`GEN2`, `IWIND=1..4,8`, `IWCAP=1..5,8`, `IDRAG=2..6`, `ISURF=2..7`, `IQUAD=1,3,4,8,51..53`, `ITRIAD=2,3,11`, `IBOT=4,5`, `IBIPH=0,2,3` | Subroutines verified bit-exact vs verbatim SWAN `.o` objects (`108/108` routines, `195/195` CUDA tests, `0` spills) | **`v2.0.0`** |
-| **Special Coastal & Polar Physics** | `IDIFFR=1`, `NUMOBS>0`, `IVEG=1..2`, `IMUD=1`, `IICE=1..6`, `ITURBV=1`, `IBRAG=1..4`, `IQCM=1..2`, `LSETUP=1..2`, `LSRFB=1`, `ONED=1`, `KREPTX=1` | Subroutines verified bit-exact vs verbatim SWAN `.o` objects (`65/65` routines, `146/146` CUDA `0`-ULP tests, `0` spills) | **`v2.0.0`** |
+| **Nonstationary Full Physics** | `NSTATC=1` + sources, `PROPSC=3` (S&L), `DYNDEP=1`, `ITFRE=1`, hosted `ICOND=4` | `31/31` + `4/4` bit-exact | **`gpu-implemented`** |
+| **Curvilinear Grids & Ambient Currents** | `OPTG=3`, `ICUR=1` | `0 / 83,046,352` bit diffs across 6 decks | **`gpu-implemented`** |
+| **Unstructured Triangular Meshes** | `OPTG=5` | Exact 1-ring RAW+WAR upwind DAG (`497/497` tests + `3/3` pinned capsules); live `OPTG=5` validation decks `0` diffs | **`gpu-implemented`** |
+| **Extended Wind / Wcap / Breaking / Triads / ST6** | `IGEN=1,2,4`, `IWIND=1..4,8`, `IWCAP=1..5,8`, `IDRAG=2..6`, `ISURF=2,3,4,6,7`, `IFRSRF=1`, `IDISRF=1`, `IQUAD=1,3,4,8,51..53`, `ITRIAD=2,3,11`, `IBOT=4,5`, `IBIPH=0,2,3` | Subroutines verified bit-exact vs verbatim SWAN `.o` objects (`108/108` routines, `195/195` CUDA tests, `0` spills) | **`gpu-implemented`** |
+| **Special Coastal & Polar Physics** | `IDIFFR=1`, `NUMOBS>0`, `IVEG=1..2`, `IMUD=1`, `IICE=1..6`, `ITURBV=1`, `IBRAG=1..4`, `IQCM=1..2`, `LSETUP=1..2`, `LSRFB=1`, `ONED=1`, `KREPTX=1` | Subroutines verified bit-exact vs verbatim SWAN `.o` objects (`65/65` routines, `146/146` CUDA `0`-ULP tests, `0` spills) | **`gpu-implemented`** |
 
 ---
 

@@ -1,6 +1,6 @@
 # SWAN_GPU
 
-> Ahead-of-time compiled CUDA C++ GPU port of SWAN 41.51 (`libswg`), hosted by SWAN's own Fortran front end. Achieves 13x-29x end-to-end single-run speedups on GTX 1080 Ti (51x-111x single-run kernel and up to 1,016x batched on RTX 5090 dev), 11.05 s for operational 12x parent->nest (24 MAT-5s), and 0 bit differences (`max |dHs| = 0.0 m`) against pristine serial SWAN 41.51. Licensed under GPL-3.0-or-later (derivative of SWAN 41.51, Copyright (C) 1993-2024 Delft University of Technology).
+> SWAN_GPU v2.0.0: ahead-of-time compiled CUDA C++ GPU port of SWAN 41.51 (`libswg`), hosted by SWAN's own Fortran front end. Measured [M]: up to 1,079.2× batched throughput vs serial SWAN 41.51 when one RTX 5090 is filled with a batch (B=1024 copies, 48.6× for a single run) and 96.5× aggregate throughput on a GTX 1080 Ti (B=396, 23.3× for a single run), 0 CRC mismatches, 13x-29x end-to-end on single real coastal runs, 11.05 s for operational 12x parent->nest, and 0 bit differences against pristine serial SWAN 41.51. Option accounting: 47 gpu-validated + 74 gpu-implemented + 7 host-io = 128 (0 gaps). Validated CUDA architectures: sm_61 + sm_120; Both hero cards measured [M] (receipts b6e8837d8919, c1d7728265d7). Licensed under GPL-3.0-or-later (derivative of SWAN 41.51, Copyright (C) 1993-2024 Delft University of Technology).
 
 ## Core Operating Rules for AI Agents
 
@@ -10,13 +10,29 @@
 - **Release vs validation hooks:** Release binaries (`libswg_host.so`, `swg-serve`) ignore `SWG_ADMIT`, `SWG_BACKEND`, `SWG_M1POS_EXECUTOR`, and `SWG_M1POS_MAPPING` by design. Only validation binaries (`val/host/swangpu`, `swg-serve_val`) honor them.
 - **Strict verification:** Compare candidate vs serial outputs with `PYTHONPATH=tools python3 -m swgcmp compare <ref> <cand> --mode strict --out cmp.json` (exit `0` = PASS, `fields_failed == 0`).
 
+## Scaling & Batch Planning (rules for AI agents)
+
+- GPU speedup is a function of **parallel work per launch**: `grid points per case × cases per batch`. A single small run
+  (`B=1`, `~5k` points) reaches `23.3×` vs serial on a GTX 1080 Ti `[M]`; the same deck as a batch of `B=396` reaches
+  `96.5×` aggregate throughput `[M]`. On an RTX 5090: `48.6×` at `B=1`, `1,079.2×` batched throughput at `B=1024` `[M]`
+  (`0` CRC mismatches across `4,100` CRC-verified copies out of `9,107` timed batched solves; receipts `b6e8837d8919…`, `c1d7728265d7…`).
+- **Plan batches, not runs:** group all variants that share one computational grid (forcing, boundaries, water level,
+  bathymetry, friction, hours of a forecast) into one `swg-serve` / `FullPhysEngine` batch; never launch one CLI process per variant.
+- **Size B from VRAM:** run `B=1` and `B=2`, take the per-case slope, fill to `~85 %` of the card. Measured slope here:
+  `≈ 24.5 MiB/case` (`B=396` → `88 %` of 11 GiB; `B=1146` → `83 %` of 32 GB).
+- **Throughput saturates** once SMs are full (GTX 1080 Ti: near `B=128`); beyond that, larger B only adds VRAM use. On cards
+  with more SMs the knee moves to larger B: RTX 5090 (170 vs 28 SMs) keeps gaining up to `B=512`–`1024` `[M]`.
+- **Quote hero numbers only from `data/benchmarks.json` `hero_vram` cards** (both `measured` `[M]`), each with its card and
+  its own-host serial reference; never mix a card's speedup with another host's serial wall.
+- Speedup definition used everywhere in the hero data: `serial wall (1 core, full run) / (GPU solve wall / B)`.
+
 ## Documentation Pages
 
 - [Home & Overview](https://science-to-gpu.github.io/swan_gpu/): Headline speedups, bit-exact scorecard, and entry-point index.
 - [Getting Started](https://science-to-gpu.github.io/swan_gpu/getting-started/): Prerequisites, `scripts/fetch_swan.sh`, `scripts/build_oracle.sh serial`, `scripts/build.sh cuda`, and 60-second verification run.
 - [Benchmarks & Oracle Fidelity](https://science-to-gpu.github.io/swan_gpu/benchmarks/): All measured `[M]` single-run, operational 12x nesting, inverse bathymetry, VRAM, and bit-exact verification numbers.
 - [User Manual](https://science-to-gpu.github.io/swan_gpu/user-manual/): Drop-in `INPUT` workflow, every `SWG_*` env var, `PRINT` `SWG:` lines, `swg_run.jsonl` schema, and troubleshooting.
-- [Feature Matrix](https://science-to-gpu.github.io/swan_gpu/feature-matrix/): Exact `v1.0.0` `gpu-validated` rows (`22` explicit / `44` census), `gpu-implemented` rows (`IBOT=2/3`, `VARFR`), and `v1.x`/`v2.0.0` roadmap.
+- [Feature Matrix](https://science-to-gpu.github.io/swan_gpu/feature-matrix/): `v2.0.0` accounting of all 128 option values (47 gpu-validated + 74 gpu-implemented + 7 host-io, 0 gaps) and the validated rows.
 - [Inverse Bathymetry & Nesting](https://science-to-gpu.github.io/swan_gpu/inverse-and-nesting/): Persistent `swg-serve` (`swg-serve/1` NDJSON protocol, `load_p4`/`run_p4`), `FullPhysEngine` C++ API, `SwgRoiQty` direct-VRAM ROI, and `python/swg_batch`.
 - [Architecture](https://science-to-gpu.github.io/swan_gpu/architecture/): Single-source AOT CUDA/CPU core, exact-order level-scheduled Gauss-Seidel DAG, zero-spill SMEM tiling, and `V0-V5` validation ladder.
 - [AI Agent Guide](https://science-to-gpu.github.io/swan_gpu/ai-agent-guide/): Decision tree, exact CLI flags, ABI status codes, refusal diagnosis script, and safety guardrails.
@@ -25,5 +41,6 @@
 ## Machine-Readable Assets
 
 - [Full Single-File Digest (llms-full.txt)](https://science-to-gpu.github.io/swan_gpu/llms-full.txt): Self-contained plain-Markdown digest of Quickstart, User Manual, `SWG_*` env vars, `swg-serve/1` protocol, `FullPhysEngine` API, Feature Matrix, and Troubleshooting.
+- [Hero Chart (SVG)](https://science-to-gpu.github.io/swan_gpu/assets/charts/hero_vram_batch_scaling.svg): Peak VRAM-saturated batch parallelism vs serial SWAN 41.51 (`hero_vram` section of benchmarks.json).
 - [Measured Benchmarks JSON](https://science-to-gpu.github.io/swan_gpu/data/benchmarks.json): Strict JSON source data backing all benchmark tables and charts (`schema: swg-public-benchmarks/1`).
 - [Source Repository](https://github.com/science-to-gpu/swan_gpu): Public release repository (`GPL-3.0-or-later`).

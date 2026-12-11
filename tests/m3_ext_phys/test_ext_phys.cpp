@@ -41,6 +41,7 @@ namespace phys = swg::phys;
 constexpr int32_t kMdc = 36;
 constexpr int32_t kMsc = 25;
 constexpr int32_t kBins = kMdc * kMsc;
+constexpr int32_t kSw4HfCount = 8;
 constexpr real kPi = real(3.14159265358979323846f);
 constexpr real kPi2 = real(6.28318530717958647692f);
 constexpr real kGrav = real(9.81f);
@@ -137,12 +138,13 @@ void fixture_kscip1(real sig, real d, real grav, real* k_out, real* cg_out) {
   *cg_out = cg;
 }
 
-SpectralFixture make_fixture(real dep_m, real peak_hz, real hs_scale, real mean_dir_rad) {
+SpectralFixture make_fixture(real dep_m, real peak_hz, real hs_scale, real mean_dir_rad,
+                             real f_hi_hz = real(1.20f)) {
   SpectralFixture f{};
   f.dep = dep_m;
   f.ddir = kPi2 / static_cast<real>(kMdc);
   const real sig_lo = kPi2 * real(0.05f);
-  const real sig_hi = kPi2 * real(1.20f);  // reaches > 1 Hz to test SWIND0 FREQ1 > 1 Hz branch!
+  const real sig_hi = kPi2 * f_hi_hz;  // reaches > 1 Hz to test SWIND0 FREQ1 > 1 Hz & SWIND4 HF-tail!
   f.frintf = std::log(sig_hi / sig_lo) / static_cast<real>(kMsc - 1);
   f.xis = std::exp(f.frintf);
   f.frinth = std::sqrt(f.xis);
@@ -407,6 +409,15 @@ __global__ void k_test_spb(phys::SpbConst t, const real* ac2, const real* spcsig
       kMsc, idcmin, idcmax, scratch, imatra, imatda, redc0, redc1);
   if (threadIdx.x == 0) *ev_out = ev;
 }
+
+__global__ void k_test_tgpow(const double* xs, const double* ys, double* out, int32_t n) {
+  const int32_t tid = static_cast<int32_t>(blockIdx.x) * static_cast<int32_t>(blockDim.x) +
+                      static_cast<int32_t>(threadIdx.x);
+  const int32_t stride = static_cast<int32_t>(gridDim.x) * static_cast<int32_t>(blockDim.x);
+  for (int32_t i = tid; i < n; i += stride) {
+    out[i] = phys::detail::sext_pow_d(xs[i], ys[i]);
+  }
+}
 #endif
 
 struct TestSummary {
@@ -467,7 +478,9 @@ void write_fixture_bin(std::ofstream& ofs, const SpectralFixture& f) {
 bool dump_inputs_bin(const std::string& path, const SpectralFixture& fix, const SpectralFixture& sfix,
                      real wind10, real ufric0, real thetaw, int32_t idwmin, int32_t idwmax,
                      real bot1, real bot2, real bot3, real rdx1, real rdx2, real rdy1, real rdy2,
-                     real km_tanh, real etot_tanh) {
+                     real km_tanh, real etot_tanh, const SpectralFixture& hfix, real thetaw_hf,
+                     int32_t idwmin_hf, int32_t idwmax_hf, const real sw4_w10[kSw4HfCount],
+                     const real sw4_uf0[kSw4HfCount]) {
   std::ofstream ofs(path, std::ios::binary);
   if (!ofs) return false;
   const int32_t hdr[3] = {static_cast<int32_t>(kInMagic), kMdc, kMsc};
@@ -480,6 +493,12 @@ bool dump_inputs_bin(const std::string& path, const SpectralFixture& fix, const 
   write_raw(ofs, wsc, 3u);
   write_raw(ofs, idw, 2u);
   write_raw(ofs, bsc, 9u);
+  write_fixture_bin(ofs, hfix);
+  const int32_t hidw[2] = {idwmin_hf, idwmax_hf};
+  write_raw(ofs, &thetaw_hf, 1u);
+  write_raw(ofs, hidw, 2u);
+  write_raw(ofs, sw4_w10, static_cast<size_t>(kSw4HfCount));
+  write_raw(ofs, sw4_uf0, static_cast<size_t>(kSw4HfCount));
   return static_cast<bool>(ofs);
 }
 
@@ -528,6 +547,9 @@ struct FortranRefData {
   std::vector<int32_t> spb_q1_is3;
   std::vector<real> spb_q2, spb_ra, spb_da, spb_r0, spb_r1;
   std::vector<real> ftim_q2, ftim_ra, ftim_da;
+  std::vector<real> w_s4hf_ra[kSw4HfCount];
+  std::vector<real> w_s4hf_g0[kSw4HfCount];
+  real w_s4hf_sc[kSw4HfCount][4] = {};
 };
 
 bool load_fortran_ref(const std::string& path, FortranRefData* r) {
@@ -591,6 +613,12 @@ bool load_fortran_ref(const std::string& path, FortranRefData* r) {
       !rd_vec(r->spb_q2, 4u * np) || !rd_vec(r->spb_ra, nb) || !rd_vec(r->spb_da, nb) ||
       !rd_vec(r->spb_r0, nb) || !rd_vec(r->spb_r1, nb)) return false;
   if (!rd_vec(r->ftim_q2, 4u * np) || !rd_vec(r->ftim_ra, nb) || !rd_vec(r->ftim_da, nb)) return false;
+  for (int32_t k = 0; k < kSw4HfCount; ++k) {
+    if (!rd_vec(r->w_s4hf_ra[k], nb) || !rd_vec(r->w_s4hf_g0[k], nb) ||
+        !read_raw(ifs, r->w_s4hf_sc[k], 4u)) {
+      return false;
+    }
+  }
 
   int32_t end_magic = 0;
   if (!read_raw(ifs, &end_magic, 1u) || static_cast<uint32_t>(end_magic) != kOutMagic) return false;
@@ -723,6 +751,27 @@ int main(int argc, char** argv) {
   TestSummary s;
   const SpectralFixture fix = make_fixture(real(6.5f), real(0.16f), real(0.12f), real(0.35f));
   const SpectralFixture sfix = make_fixture(real(2.0f), real(0.11f), real(0.28f), real(0.25f));
+  // D-M3-HF: HF-tail active SWIND4 fixture with realistic Phillips sigma^-6 tail (f_hi=1.00 Hz ->
+  // (sigmax^3)^2 differs from ((sigmax^2)^2)*sigmax^2 by 1 ULP; thetaw=0.30 rad -> cos(theta(idwmin)-thetaw)=+0.049
+  // > 0.01 so Quirk B does not exit early on bin 0; ac_scale=4.5e-4 keeps tauw unclamped below 0.999*tautot).
+  SpectralFixture hfix = make_fixture(real(25.0f), real(0.35f), real(0.15f), real(0.30f), real(1.00f));
+  {
+    const real thetaw_p = real(0.30f);
+    for (int32_t is = 0; is < kMsc; ++is) {
+      const real sig = hfix.spcsig[is];
+      const real s2 = sig * sig;
+      const real s6 = (s2 * sig) * (s2 * sig);
+      const real r = real(1.2f) / sig;
+      const real r4 = (r * r) * (r * r);
+      const real e_f = real(0.00045f) * std::exp(-real(1.25f) * r4) / (s6 + real(0.1f));
+      for (int32_t id = 0; id < kMdc; ++id) {
+        const real th = static_cast<real>(id) * hfix.ddir;
+        const real cd = std::cos(th - thetaw_p);
+        const real dw = (cd > real(0.0f)) ? (cd * cd) : real(0.02f);
+        hfix.ac2[id + kMdc * is] = e_f * dw;
+      }
+    }
+  }
 
   // Common wind & surf setup
   const real wind10 = real(14.5f);
@@ -732,6 +781,19 @@ int main(int argc, char** argv) {
   phys::wind_ext_trig_host(thetaw, &ctw, &stw);
   const int32_t idwmin = 30;  // wraps across 36 -> 1..11
   const int32_t idwmax = 47;
+  const real thetaw_hf = real(0.30f);
+  real ctw_hf = real(0.0f), stw_hf = real(0.0f);
+  phys::wind_ext_trig_host(thetaw_hf, &ctw_hf, &stw_hf);
+  const int32_t idwmin_hf = 30;
+  const int32_t idwmax_hf = 47;
+  const real sw4_w10[kSw4HfCount] = {
+      real(8.35f), real(10.70f), real(12.50f), real(15.20f),
+      real(16.00f), real(16.90f), real(21.40f), real(24.20f),
+  };
+  const real sw4_uf0[kSw4HfCount] = {
+      real(0.055f) * real(8.35f), real(0.4494f), real(0.4000f), real(0.6384f),
+      real(0.070f) * real(16.00f), real(0.070f) * real(16.90f), real(0.032f) * real(21.40f), real(1.0164f),
+  };
   const real bot1 = real(2.0f), bot2 = real(2.6f), bot3 = real(2.15f);
   const real rdx1 = real(0.02f), rdx2 = real(0.0f), rdy1 = real(0.0f), rdy2 = real(0.02f);
   const real km_tanh = real(0.55f);
@@ -739,7 +801,8 @@ int main(int argc, char** argv) {
 
   if (!dump_inputs_path.empty()) {
     if (!dump_inputs_bin(dump_inputs_path, fix, sfix, wind10, ufric0, thetaw, idwmin, idwmax,
-                         bot1, bot2, bot3, rdx1, rdx2, rdy1, rdy2, km_tanh, etot_tanh)) {
+                         bot1, bot2, bot3, rdx1, rdx2, rdy1, rdy2, km_tanh, etot_tanh,
+                         hfix, thetaw_hf, idwmin_hf, idwmax_hf, sw4_w10, sw4_uf0)) {
       std::fprintf(stderr, "Failed to dump binary inputs to %s\n", dump_inputs_path.c_str());
       return 4;
     }
@@ -884,6 +947,83 @@ int main(int argc, char** argv) {
       check_ref_arrays(&s, "fortran_ref: SWIND4 iter genc0", w_g02.data(), fref.w_s4iter_g0.data(), kBins);
       check_ref_arrays(&s, "fortran_ref: SWIND4 iter scalars [ustar,zelen,tauwv,ufric]", sc_iter, fref.w_s4iter_sc, 4);
     }
+  }
+
+  // 1c-HF (D-M3-HF): SWIND4 HF-tail active + 8-point Newton sweep against verbatim swancom3.o
+  phys::WindExtConst c4_hf{};
+  c4_hf.iwind = 4;
+  c4_hf.iwcap = 2;
+  c4_hf.igen = 3;
+  c4_hf.pi = kPi;
+  c4_hf.pi2 = kPi2;
+  c4_hf.grav = kGrav;
+  c4_hf.ddir = hfix.ddir;
+  c4_hf.xis = hfix.xis;
+  c4_hf.frinth = hfix.frinth;
+  c4_hf.frintf = hfix.frintf;
+  c4_hf.pwtail6 = real(0.25f);
+  c4_hf.pwind31 = real(0.0f);
+  std::vector<real> hf_ra_ref[kSw4HfCount];
+#ifdef __CUDACC__
+  real hf_init_sc[kSw4HfCount][3] = {};
+#endif
+  real hf_iter_sc[kSw4HfCount][4] = {};
+  {
+    int32_t min_hf_steps = 1000;
+    int32_t max_nr_iters = 0;
+    bool all_hf_ok = true;
+    for (int32_t k = 0; k < kSw4HfCount; ++k) {
+      real us = sw4_uf0[k], ze = real(0.0f), tw = real(0.0f), uf_out = real(0.0f);
+      std::vector<real> hra(static_cast<size_t>(kBins), real(0.0f));
+      std::vector<real> hda(static_cast<size_t>(kBins), real(0.0f));
+      std::vector<real> hg0(static_cast<size_t>(kBins), real(0.0f));
+      std::vector<real> hg1(static_cast<size_t>(kBins), real(0.0f));
+      phys::Swind4State st_init{}, st_iter{};
+      (void)phys::swind_ext_dispatch<swg::math::Strict, false>(
+          c4_hf, kMdc, kMsc, kMsc, hfix.idcmin, hfix.idcmax, idwmin_hf, idwmax_hf, 0, 1, 0, 2,
+          hfix.ac2, hfix.spcsig, hfix.spcdir_cos, hfix.spcdir_sin, hfix.kwave1, hfix.cgo1, hfix.dep,
+          sw4_w10[k], ctw_hf, stw_hf, sw4_uf0[k], real(0.0f), us, ze, tw,
+          hra.data(), hda.data(), hg0.data(), hg1.data(), &st_init, &uf_out);
+#ifdef __CUDACC__
+      hf_init_sc[k][0] = us;
+      hf_init_sc[k][1] = ze;
+      hf_init_sc[k][2] = tw;
+#endif
+      hra.assign(static_cast<size_t>(kBins), real(0.0f));
+      hda.assign(static_cast<size_t>(kBins), real(0.0f));
+      hg0.assign(static_cast<size_t>(kBins), real(0.0f));
+      hg1.assign(static_cast<size_t>(kBins), real(0.0f));
+      const uint32_t ev_hf = phys::swind_ext_dispatch<swg::math::Strict, false>(
+          c4_hf, kMdc, kMsc, kMsc, hfix.idcmin, hfix.idcmax, idwmin_hf, idwmax_hf, 0, 1, 0, 3,
+          hfix.ac2, hfix.spcsig, hfix.spcdir_cos, hfix.spcdir_sin, hfix.kwave1, hfix.cgo1, hfix.dep,
+          sw4_w10[k], ctw_hf, stw_hf, sw4_uf0[k], real(0.0f), us, ze, tw,
+          hra.data(), hda.data(), hg0.data(), hg1.data(), &st_iter, &uf_out);
+      if (st_iter.hf_steps < min_hf_steps) min_hf_steps = st_iter.hf_steps;
+      if (st_iter.nr_iters > max_nr_iters) max_nr_iters = st_iter.nr_iters;
+      if ((ev_hf & phys::kWindEvSwind4Iter) == 0u || (ev_hf & phys::kWindEvSwind4TauwCap) != 0u ||
+          st_iter.hf_steps < 15 || !all_finite(hra.data(), kBins)) {
+        all_hf_ok = false;
+      }
+      hf_ra_ref[k] = hra;
+      hf_iter_sc[k][0] = us;
+      hf_iter_sc[k][1] = ze;
+      hf_iter_sc[k][2] = tw;
+      hf_iter_sc[k][3] = uf_out;
+      if (fref.loaded) {
+        char lbl[96];
+        std::snprintf(lbl, sizeof(lbl), "fortran_ref: SWIND4 HF-tail[%d] imatra", k);
+        check_ref_arrays(&s, lbl, hra.data(), fref.w_s4hf_ra[k].data(), kBins);
+        std::snprintf(lbl, sizeof(lbl), "fortran_ref: SWIND4 HF-tail[%d] genc0", k);
+        check_ref_arrays(&s, lbl, hg0.data(), fref.w_s4hf_g0[k].data(), kBins);
+        std::snprintf(lbl, sizeof(lbl), "fortran_ref: SWIND4 HF-tail[%d] scalars", k);
+        check_ref_arrays(&s, lbl, hf_iter_sc[k], fref.w_s4hf_sc[k], 4);
+      }
+    }
+    char hlbl[128];
+    std::snprintf(hlbl, sizeof(hlbl),
+                  "wind: SWIND4 HF-tail active 8-point Newton suite (min_hf_steps=%d, max_nr_iters=%d)",
+                  min_hf_steps, max_nr_iters);
+    s.check(all_hf_ok && min_hf_steps >= 5 && max_nr_iters >= 2, hlbl);
   }
 
   // 1d. IWIND=5 (SWIND5 Yan): standard (IWCAP=1) vs Westhuysen-adapted (IWCAP=7)
@@ -1109,6 +1249,44 @@ int main(int argc, char** argv) {
       const real sc_t[3] = {bp_t.brcoef, bp_t.kteta, qt};
       check_ref_arrays(&s, "fortran_ref: SSURF ISURF=6 BKD tanh scalars", sc_t, fref.sf_bkdt_sc, 3);
       check_ref_arrays(&s, "fortran_ref: SSURF ISURF=6 BKD tanh imatda", st_da.data(), fref.sf_bkdt_da.data(), kBins);
+    }
+
+    // 3b (D-M3-TGPOW): Verify sext_pow_d matches glibc 2.44 std::pow bit-for-bit in binary64
+    // across 10,000,000 samples (8M uniform (0,1)x[1.25,3.0] + 1M extreme subnormal/underflow + 1M near-1)
+    {
+      uint64_t rng = 0x123456789abcdef0ULL;
+      auto next_u64 = [&]() -> uint64_t {
+        rng ^= rng >> 12;
+        rng ^= rng << 25;
+        rng ^= rng >> 27;
+        return rng * 2685821657736338717ULL;
+      };
+      constexpr int64_t kSamples = 10000000;
+      int64_t pow_diffs = 0;
+      for (int64_t i = 0; i < kSamples; ++i) {
+        double x = 0.5;
+        const double y = 1.25 + static_cast<double>(next_u64() >> 11) * (1.75 / 9007199254740992.0);
+        if (i < 8000000) {
+          x = static_cast<double>((next_u64() >> 11) + 1u) * (1.0 / 9007199254740992.0);
+        } else if (i < 9000000) {
+          const uint64_t exp_bits = (1ULL + (next_u64() % 1022ULL)) << 52;
+          const uint64_t mant = next_u64() & 0x000fffffffffffffULL;
+          x = swg::math::detail::u64_to_f64(exp_bits | mant);
+        } else {
+          const int32_t kshift = 1 + static_cast<int32_t>(next_u64() % 52ULL);
+          const double d = static_cast<double>((next_u64() >> 11) + 1u) * (1.0 / 9007199254740992.0);
+          x = 1.0 - std::ldexp(d, -kshift);
+          if (x >= 1.0) x = swg::math::detail::u64_to_f64(0x3fefffffffffffffULL);
+        }
+        const double g = std::pow(x, y);
+        const double r = phys::detail::sext_pow_d(x, y);
+        if (swg::math::detail::f64_to_u64(g) != swg::math::detail::f64_to_u64(r)) ++pow_diffs;
+      }
+      char plbl[128];
+      std::snprintf(plbl, sizeof(plbl),
+                    "surf: sext_pow_d binary64 bit-exact vs glibc pow (diffs=%lld/10000000)",
+                    static_cast<long long>(pow_diffs));
+      s.check(pow_diffs == 0, plbl);
     }
   }
 
@@ -1671,6 +1849,97 @@ int main(int argc, char** argv) {
       s.check(dra.bit_diffs == 0 && dda.bit_diffs == 0, "cuda_parity: TCOEF+FAC3WW+SWFTIM (ITRIAD=3 FTIM, 64 threads)");
     }
 
+    // 6e (D-M3-HF): CUDA parity on all 8 HF-tail active SWIND4 stress points
+    real* d_hac2 = alloc_copy_f(hfix.ac2, static_cast<size_t>(kBins));
+    real* d_hsig = alloc_copy_f(hfix.spcsig, static_cast<size_t>(kMsc));
+    real* d_hkw = alloc_copy_f(hfix.kwave1, static_cast<size_t>(kMsc));
+    real* d_hcg = alloc_copy_f(hfix.cgo1, static_cast<size_t>(kMsc));
+    for (int32_t k = 0; k < kSw4HfCount; ++k) {
+      CUDA_CHECK(cudaMemcpy(d_scalars, hf_init_sc[k], 3 * sizeof(real), cudaMemcpyHostToDevice));
+      CUDA_CHECK(cudaMemset(d_ra, 0, static_cast<size_t>(kBins) * sizeof(real)));
+      CUDA_CHECK(cudaMemset(d_da, 0, static_cast<size_t>(kBins) * sizeof(real)));
+      CUDA_CHECK(cudaMemset(d_g0, 0, static_cast<size_t>(kBins) * sizeof(real)));
+      CUDA_CHECK(cudaMemset(d_g1, 0, static_cast<size_t>(kBins) * sizeof(real)));
+      k_test_wind<<<1, 32>>>(c4_hf, idwmin_hf, idwmax_hf, 0, 1, 0, 3, d_lo, d_hi, d_hac2, d_hsig,
+                             d_cos, d_sin, d_hkw, d_hcg, hfix.dep, sw4_w10[k], ctw_hf, stw_hf,
+                             sw4_uf0[k], real(0.0f), &d_scalars[0], &d_scalars[1], &d_scalars[2],
+                             d_ra, d_da, d_g0, d_g1, d_ev);
+      CUDA_CHECK(cudaGetLastError());
+      CUDA_CHECK(cudaDeviceSynchronize());
+      std::vector<real> g_ra(static_cast<size_t>(kBins));
+      real sc_out[3] = {};
+      CUDA_CHECK(cudaMemcpy(g_ra.data(), d_ra, static_cast<size_t>(kBins) * sizeof(real), cudaMemcpyDeviceToHost));
+      CUDA_CHECK(cudaMemcpy(sc_out, d_scalars, 3 * sizeof(real), cudaMemcpyDeviceToHost));
+      const DiffStats dra = compare_arrays(hf_ra_ref[k].data(), g_ra.data(), kBins);
+      const bool sc_eq = (fbits(hf_iter_sc[k][0]) == fbits(sc_out[0]) &&
+                          fbits(hf_iter_sc[k][1]) == fbits(sc_out[1]) &&
+                          fbits(hf_iter_sc[k][2]) == fbits(sc_out[2]));
+      s.cpu_gpu_bit_diffs += dra.bit_diffs + (sc_eq ? 0 : 1);
+      ++s.cuda_checks;
+      char clbl[64];
+      std::snprintf(clbl, sizeof(clbl), "cuda_parity: SWIND4 HF-tail[%d]", k);
+      s.check(dra.bit_diffs == 0 && sc_eq, clbl);
+    }
+
+    // 6f (D-M3-TGPOW): CUDA parity on 65,536 binary64 sext_pow_d samples (GPU vs CPU vs glibc pow)
+    {
+      constexpr int32_t kGpuPowN = 65536;
+      std::vector<double> hx(static_cast<size_t>(kGpuPowN));
+      std::vector<double> hy(static_cast<size_t>(kGpuPowN));
+      std::vector<double> href(static_cast<size_t>(kGpuPowN));
+      std::vector<double> hgpu(static_cast<size_t>(kGpuPowN));
+      uint64_t rng = 0xfeedfacecafebeefULL;
+      auto next_u64 = [&]() -> uint64_t {
+        rng ^= rng >> 12;
+        rng ^= rng << 25;
+        rng ^= rng >> 27;
+        return rng * 2685821657736338717ULL;
+      };
+      for (int32_t i = 0; i < kGpuPowN; ++i) {
+        hy[static_cast<size_t>(i)] = 1.25 + static_cast<double>(next_u64() >> 11) * (1.75 / 9007199254740992.0);
+        if (i < 49152) {
+          hx[static_cast<size_t>(i)] = static_cast<double>((next_u64() >> 11) + 1u) * (1.0 / 9007199254740992.0);
+        } else if (i < 57344) {
+          const uint64_t eb = (1ULL + (next_u64() % 1022ULL)) << 52;
+          hx[static_cast<size_t>(i)] = swg::math::detail::u64_to_f64(eb | (next_u64() & 0x000fffffffffffffULL));
+        } else {
+          const int32_t ks = 1 + static_cast<int32_t>(next_u64() % 52ULL);
+          const double d = static_cast<double>((next_u64() >> 11) + 1u) * (1.0 / 9007199254740992.0);
+          double x = 1.0 - std::ldexp(d, -ks);
+          if (x >= 1.0) x = swg::math::detail::u64_to_f64(0x3fefffffffffffffULL);
+          hx[static_cast<size_t>(i)] = x;
+        }
+        href[static_cast<size_t>(i)] = std::pow(hx[static_cast<size_t>(i)], hy[static_cast<size_t>(i)]);
+      }
+      double *d_px = nullptr, *d_py = nullptr, *d_po = nullptr;
+      CUDA_CHECK(cudaMalloc(&d_px, static_cast<size_t>(kGpuPowN) * sizeof(double)));
+      CUDA_CHECK(cudaMalloc(&d_py, static_cast<size_t>(kGpuPowN) * sizeof(double)));
+      CUDA_CHECK(cudaMalloc(&d_po, static_cast<size_t>(kGpuPowN) * sizeof(double)));
+      CUDA_CHECK(cudaMemcpy(d_px, hx.data(), static_cast<size_t>(kGpuPowN) * sizeof(double), cudaMemcpyHostToDevice));
+      CUDA_CHECK(cudaMemcpy(d_py, hy.data(), static_cast<size_t>(kGpuPowN) * sizeof(double), cudaMemcpyHostToDevice));
+      k_test_tgpow<<<256, 256>>>(d_px, d_py, d_po, kGpuPowN);
+      CUDA_CHECK(cudaGetLastError());
+      CUDA_CHECK(cudaDeviceSynchronize());
+      CUDA_CHECK(cudaMemcpy(hgpu.data(), d_po, static_cast<size_t>(kGpuPowN) * sizeof(double), cudaMemcpyDeviceToHost));
+      CUDA_CHECK(cudaFree(d_px));
+      CUDA_CHECK(cudaFree(d_py));
+      CUDA_CHECK(cudaFree(d_po));
+      int64_t gpu_pow_diffs = 0;
+      for (int32_t i = 0; i < kGpuPowN; ++i) {
+        if (swg::math::detail::f64_to_u64(hgpu[static_cast<size_t>(i)]) !=
+            swg::math::detail::f64_to_u64(href[static_cast<size_t>(i)])) {
+          ++gpu_pow_diffs;
+        }
+      }
+      s.cpu_gpu_bit_diffs += gpu_pow_diffs;
+      ++s.cuda_checks;
+      s.check(gpu_pow_diffs == 0, "cuda_parity: sext_pow_d binary64 vs glibc pow (65536 samples, 0 diffs)");
+    }
+
+    CUDA_CHECK(cudaFree(d_hac2));
+    CUDA_CHECK(cudaFree(d_hsig));
+    CUDA_CHECK(cudaFree(d_hkw));
+    CUDA_CHECK(cudaFree(d_hcg));
     CUDA_CHECK(cudaFree(d_ac2));
     CUDA_CHECK(cudaFree(d_cas1));
     CUDA_CHECK(cudaFree(d_sig));

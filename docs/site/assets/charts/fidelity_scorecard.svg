@@ -33,7 +33,7 @@
   <circle cx="50.0" cy="162.0" r="11" fill="#059669"/>
   <path d="M 45.0 162.0 L 48.5 165.5 L 55.5 158.0" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="72.0" y="156.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A" text-anchor="start">Standard SWAN &amp; Release Promotion Gate</text>
-  <text x="72.0" y="175.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#475569" text-anchor="start">Strict release swangpu byte-identical to serial SWAN 41.51; 22 validated rows on sm_61</text>
+  <text x="72.0" y="175.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#475569" text-anchor="start">Byte-identical to serial SWAN 41.51 at the first sm_61 promotion (22 rows; v2.0.0: 34 rows / 47 values)</text>
   <text x="640.0" y="166.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0369A1" text-anchor="middle">249 / 249 PASS</text>
   <rect x="768.0" y="147.0" width="224.0" height="30.0" fill="#ECFDF5" rx="15.0" stroke="#A7F3D0" stroke-width="1"/>
   <text x="880.0" y="166.2" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs</text>
@@ -81,5 +81,5 @@
   <text x="46.0" y="520.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#0369A1" text-anchor="start">Fail-Closed Guarantee:</text>
   <text x="192.0" y="520.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.8" font-weight="400" fill="#0F172A" text-anchor="start">No silent approximations, no masking clamps, no runtime PTX JIT. Any unvalidated option cleanly runs</text>
   <text x="46.0" y="537.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.8" font-weight="400" fill="#0F172A" text-anchor="start">SWAN 41.51's embedded Fortran solver (SWG_FALLBACK=cpu) or terminates explicitly (SWG_FALLBACK=none).</text>
-  <text x="32.0" y="555.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">* 5 child runs (3 basins) used no-DISSURF diagnostic copies pending 1-row kLaddsFixtures; + Madsen/Collins VARFR used val SWG_ADMIT=implemented (staged 22→25).</text>
+  <text x="32.0" y="555.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">* 5 child runs (3 basins) timed at 40fe94f on no-DISSURF copies; + Madsen/Collins VARFR timed on the validation build, now gpu-validated (v2.0.0).</text>
 </svg>

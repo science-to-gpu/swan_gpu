@@ -7,45 +7,54 @@
   "release-2-full"
  ],
  "counts": {
-  "gpu-implemented": 3,
-  "gpu-validated": 44,
+  "gpu-implemented": 74,
+  "gpu-validated": 47,
   "host-io": 7,
-  "release-1-gap": 4,
-  "release-2-full": 70
+  "release-1-gap": 0,
+  "release-2-full": 0
  },
- "features_yaml_rows": 25,
+ "features_yaml_rows": 108,
  "gate_audit": {
   "emitted_rows": [
    "bragg.ibrag",
+   "breaking.idisrf",
+   "breaking.ifrsrf",
    "breaking.isurf",
    "current.icur",
+   "depth.dyndep",
    "diffraction.idiffr",
    "friction.ibot",
    "friction.varfr",
+   "generation.igen",
    "grid.oned",
    "grid.repeating_x",
    "grid.spherical",
    "grid.type",
    "ice.iice",
+   "init.icond",
+   "limiter.brescl",
    "mode.nstatc",
    "mud.imud",
    "obstacles.numobs",
+   "propagation.irefr",
+   "propagation.itfre",
    "propagation.scheme",
    "qcm.iqcm",
    "quadruplets.iquad",
    "setup.lsetup",
    "surfbeat.lsrfb",
+   "triads.ibiph",
    "triads.itriad",
    "turbulence.iturbv",
    "vegetation.iveg",
    "whitecapping.iwcap",
+   "wind.idrag",
    "wind.iwind"
   ],
   "row_if_nonzero": [
    "bragg.ibrag",
    "current.icur",
    "diffraction.idiffr",
-   "friction.varfr",
    "ice.iice",
    "mud.imud",
    "obstacles.numobs",
@@ -60,10 +69,10 @@
   ]
  },
  "gpu_validated_by_basis": {
-  "features.yaml": 22,
+  "features.yaml": 34,
   "gate-off": 11,
   "implied": 2,
-  "slice": 9
+  "slice": 0
  },
  "options": [
   {
@@ -133,9 +142,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "curvilinear grid",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanQCM.ftn90:BDISS",
       "swancom4.ftn:SWBIPM",
@@ -156,8 +165,8 @@
      "set": [
       "swanpre1.ftn:1625"
      ],
-     "slice": "-",
-     "sprint": "SP-D",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanQCM.ftn90:2762",
       "SwanQCM.ftn90:2944",
@@ -190,9 +199,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "unstructured mesh",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanQCM.ftn90:BDISS",
       "SwanQCM.ftn90:QCSOURCE",
@@ -239,8 +248,8 @@
      "set": [
       "swanpre1.ftn:1648"
      ],
-     "slice": "-",
-     "sprint": "SP-E",
+     "slice": "stage2-unstruct-exec",
+     "sprint": "-",
      "test": [
       "SwanQCM.ftn90:310",
       "SwanQCM.ftn90:319",
@@ -469,9 +478,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "1-D mode",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SETUPP",
       "swancom1.ftn:SWCOMP",
@@ -498,8 +507,8 @@
      "set": [
       "swanpre1.ftn:759"
      ],
-     "slice": "-",
-     "sprint": "SP-H",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:1823",
       "swancom1.ftn:3937",
@@ -591,9 +600,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "repeating (circular) x direction",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swanpre1.ftn:SWREAD"
      ],
@@ -601,8 +610,8 @@
      "set": [
       "swanpre1.ftn:855"
      ],
-     "slice": "-",
-     "sprint": "SP-H",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swanpre1.ftn:1700"
      ],
@@ -854,7 +863,7 @@
   },
   {
    "aliases": [],
-   "gate": "none",
+   "gate": "row",
    "group": "mode",
    "kind": "int",
    "predicates": [
@@ -946,9 +955,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-1-gap",
-     "note": "HOTSTART: swancom1.ftn:1453,3460 disable PRECOR + SPREDT inside the solver; hosted stationary solves refuse it (src/point/tcase.cpp:425), only the FullPhysEngine inverse warm-start implements it",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "swancom1.ftn:SWCOMP",
@@ -962,8 +971,8 @@
       "swanmain.ftn:775",
       "swanpre1.ftn:6413"
      ],
-     "slice": "-",
-     "sprint": "SP-B",
+     "slice": "m1b-m1pos-integrate",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:665",
       "SwanCompUnstruc.ftn90:1011",
@@ -979,19 +988,20 @@
   },
   {
    "aliases": [],
-   "gate": "none",
+   "gate": "row",
    "group": "mode",
    "kind": "logical",
    "predicates": [
+    "src/point/m1pos_case.cpp",
     "src/point/tcase.cpp"
    ],
    "row": "depth.dyndep",
    "values": [
     {
      "alias": [],
-     "basis": "slice",
+     "basis": "features.yaml",
      "class": "gpu-validated",
-     "note": "depth constant in time (tcase.cpp)",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "SwanPropvelS.ftn90:SWANPROPVELS",
@@ -1002,7 +1012,7 @@
      "set": [
       "swanmain.ftn:1407"
      ],
-     "slice": "-",
+     "slice": "m1a-transport",
      "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:1236",
@@ -1013,9 +1023,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-1-gap",
-     "note": "time-dependent depth / water level",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "SwanPropvelS.ftn90:SWANPROPVELS",
@@ -1033,8 +1043,8 @@
      "set": [
       "swanmain.ftn:4014"
      ],
-     "slice": "-",
-     "sprint": "SP-B",
+     "slice": "m1b-m1pos-integrate",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:590",
       "SwanCompUnstruc.ftn90:1457",
@@ -1124,9 +1134,9 @@
      "alias": [
       "swanmain.ftn:1442"
      ],
-     "basis": "policy",
-     "class": "release-1-gap",
-     "note": "S&L third-order scheme (nonstationary default)",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWCOMP",
       "swancom1.ftn:SWOMPU",
@@ -1138,8 +1148,8 @@
      ],
      "row_value": "PROPSC=3",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-B",
+     "slice": "m1b-m1pos-integrate",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:996",
       "swancom1.ftn:3063",
@@ -1158,7 +1168,7 @@
   },
   {
    "aliases": [],
-   "gate": "none",
+   "gate": "row",
    "group": "propagation",
    "kind": "int",
    "predicates": [
@@ -1169,9 +1179,9 @@
    "values": [
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "refraction off (OFF REF): refused by every GPU slice, src/point/tcase.cpp:434 requires IREFR = 1",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "SwanGradDepthorK.ftn90:SWANGRADDEPTHORK",
@@ -1192,8 +1202,8 @@
       "swanpre1.ftn:1995",
       "swanpre1.ftn:3653"
      ],
-     "slice": "-",
-     "sprint": "SP-H",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:1211",
       "SwanGradDepthorK.ftn90:121",
@@ -1213,9 +1223,9 @@
     },
     {
      "alias": [],
-     "basis": "slice",
+     "basis": "features.yaml",
      "class": "gpu-validated",
-     "note": "refraction on",
+     "note": "features.yaml row",
      "routines": [
       "swanmain.ftn:SWINIT",
       "swanpre1.ftn:SWREAD"
@@ -1225,7 +1235,7 @@
       "swanmain.ftn:1366",
       "swanpre1.ftn:1993"
      ],
-     "slice": "-",
+     "slice": "m1a-transport",
      "sprint": "-",
      "test": [],
      "value": "1"
@@ -1235,19 +1245,20 @@
   },
   {
    "aliases": [],
-   "gate": "none",
+   "gate": "row",
    "group": "propagation",
    "kind": "int",
    "predicates": [
+    "src/point/m1pos_case.cpp",
     "src/point/tcase.cpp"
    ],
    "row": "propagation.itfre",
    "values": [
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "no frequency shift (OFF FSH): refused by every GPU slice, src/point/tcase.cpp:434 requires ITFRE = 1",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "SwanGradDepthorK.ftn90:SWANGRADDEPTHORK",
@@ -1267,8 +1278,8 @@
       "swanmain.ftn:6745",
       "swanpre1.ftn:3655"
      ],
-     "slice": "-",
-     "sprint": "SP-H",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:1211",
       "SwanGradDepthorK.ftn90:121",
@@ -1285,9 +1296,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-1-gap",
-     "note": "SWAN default; admitted as a no-op under DYNDEP=0, ICUR=0; active frequency shift (DYNDEP / currents) pending SP-B / SP-D",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swanmain.ftn:SWINIT"
      ],
@@ -1295,8 +1306,8 @@
      "set": [
       "swanmain.ftn:1367"
      ],
-     "slice": "-",
-     "sprint": "SP-B",
+     "slice": "m1b-m1pos-integrate",
+     "sprint": "-",
      "test": [],
      "value": "1"
     }
@@ -1347,9 +1358,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "phase-decoupled diffraction",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom5.ftn:SPROSD",
@@ -1359,8 +1370,8 @@
      ],
      "row_value": "1",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-H",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4388",
       "swancom5.ftn:1079",
@@ -1440,9 +1451,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "ambient currents",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanQCM.ftn90:QCSOURCE",
       "swancom1.ftn:ACTION",
@@ -1465,8 +1476,8 @@
      "set": [
       "swanpre1.ftn:4317"
      ],
-     "slice": "-",
-     "sprint": "SP-D",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanQCM.ftn90:1389",
       "swancom1.ftn:2310",
@@ -1541,9 +1552,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "obstacles / transmission",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "SwanInterpolateAc.ftn90:SWANINTERPOLATEAC",
@@ -1559,8 +1570,8 @@
      ],
      "row_value": ">0",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-H",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:1043",
       "SwanInterpolateAc.ftn90:233",
@@ -1586,7 +1597,7 @@
   },
   {
    "aliases": [],
-   "gate": "none",
+   "gate": "row",
    "group": "sources",
    "kind": "int",
    "predicates": [
@@ -1597,9 +1608,9 @@
    "values": [
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "GEN1",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swanpre1.ftn:SWREAD"
      ],
@@ -1608,16 +1619,16 @@
       "swanpre1.ftn:2814",
       "swanpre1.ftn:3226"
      ],
-     "slice": "-",
-     "sprint": "SP-C",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [],
      "value": "1"
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "GEN2",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swanpre1.ftn:SWREAD"
      ],
@@ -1626,16 +1637,16 @@
       "swanpre1.ftn:2849",
       "swanpre1.ftn:3245"
      ],
-     "slice": "-",
-     "sprint": "SP-C",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [],
      "value": "2"
     },
     {
      "alias": [],
-     "basis": "slice",
+     "basis": "features.yaml",
      "class": "gpu-validated",
-     "note": "GEN3 (m1pos_case.cpp)",
+     "note": "features.yaml row",
      "routines": [
       "swancom3.ftn:WNDPAR",
       "swanmain.ftn:SWINIT",
@@ -1647,7 +1658,7 @@
       "swanpre1.ftn:2910",
       "swanpre1.ftn:3263"
      ],
-     "slice": "-",
+     "slice": "m1b-m1pos-integrate",
      "sprint": "-",
      "test": [
       "swancom3.ftn:429"
@@ -1656,9 +1667,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "GEN4 (QC scattering)",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "SwanQCM.ftn90:FILQCM",
@@ -1675,8 +1686,8 @@
      "set": [
       "swanpre1.ftn:3088"
      ],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:397",
       "SwanCompUnstruc.ftn90:554",
@@ -1754,9 +1765,9 @@
       "swanpre1.ftn:2815",
       "swanpre1.ftn:3227"
      ],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "GEN1 wind",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "swancom1.ftn:SOURCE",
@@ -1766,8 +1777,8 @@
      ],
      "row_value": "1",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-C",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:1317",
       "swancom1.ftn:3815",
@@ -1782,9 +1793,9 @@
       "swanpre1.ftn:2850",
       "swanpre1.ftn:3246"
      ],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "GEN2 wind",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "swancom1.ftn:SOURCE",
@@ -1798,8 +1809,8 @@
       "SwanCompUnstruc.ftn90:746",
       "swancom1.ftn:1630"
      ],
-     "slice": "-",
-     "sprint": "SP-C",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:1317",
       "swancom1.ftn:3815",
@@ -1814,9 +1825,9 @@
       "swanpre1.ftn:3041",
       "swanpre1.ftn:3274"
      ],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "GEN3 Komen (Snyder)",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SOURCE",
       "swancom1.ftn:SWPRSET",
@@ -1824,8 +1835,8 @@
      ],
      "row_value": "3",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-C",
+     "slice": "stage2-unstruct-exec",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4330",
       "swancom1.ftn:7452",
@@ -1839,9 +1850,9 @@
       "swanpre1.ftn:2913",
       "swanpre1.ftn:3266"
      ],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "GEN3 Janssen",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "swancom1.ftn:SOURCE",
@@ -1854,8 +1865,8 @@
      "set": [
       "swanpre1.ftn:2796"
      ],
-     "slice": "-",
-     "sprint": "SP-C",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:1117",
       "swancom1.ftn:3432",
@@ -1900,9 +1911,9 @@
       "swanpre1.ftn:2951",
       "swanpre1.ftn:2991"
      ],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "ST6 wind input",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "swancom1.ftn:SOURCE",
@@ -1914,8 +1925,8 @@
      ],
      "row_value": "8",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:407",
       "SwanCompUnstruc.ftn90:680",
@@ -1941,7 +1952,7 @@
   },
   {
    "aliases": [],
-   "gate": "none",
+   "gate": "row",
    "group": "sources",
    "kind": "int",
    "predicates": [
@@ -1951,9 +1962,9 @@
    "values": [
     {
      "alias": [],
-     "basis": "slice",
+     "basis": "features.yaml",
      "class": "gpu-validated",
-     "note": "Wu drag (m1pos_case.cpp IDRAG=1)",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom3.ftn:WINDP1",
@@ -1965,7 +1976,7 @@
       "swanmain.ftn:4055",
       "swanpre1.ftn:3054"
      ],
-     "slice": "-",
+     "slice": "m1b-m1pos-integrate",
      "sprint": "-",
      "test": [
       "swancom1.ftn:4313",
@@ -1976,9 +1987,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "alternative drag formulation",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom3.ftn:WINDP1",
@@ -1990,8 +2001,8 @@
       "swanmain.ftn:4053",
       "swanpre1.ftn:3056"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4315",
       "swancom3.ftn:937",
@@ -2001,9 +2012,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "alternative drag formulation",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom3.ftn:WINDP1",
@@ -2013,8 +2024,8 @@
      "set": [
       "swanpre1.ftn:3058"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4317",
       "swancom3.ftn:883",
@@ -2025,9 +2036,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "alternative drag formulation",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom3.ftn:WINDP1",
@@ -2040,8 +2051,8 @@
       "swanpre1.ftn:2954",
       "swanpre1.ftn:3009"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4321",
       "swancom3.ftn:1082"
@@ -2050,9 +2061,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "alternative drag formulation",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom3.ftn:WINDP1",
@@ -2062,8 +2073,8 @@
      "set": [
       "swanpre1.ftn:3011"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4323",
       "swancom3.ftn:1099"
@@ -2072,9 +2083,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "alternative drag formulation",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom3.ftn:WINDP1",
@@ -2084,8 +2095,8 @@
      "set": [
       "swanpre1.ftn:3013"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4325",
       "swancom3.ftn:1103"
@@ -2140,9 +2151,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "Komen",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:SWCAP",
@@ -2155,8 +2166,8 @@
       "swanpre1.ftn:2470",
       "swanpre1.ftn:3044"
      ],
-     "slice": "-",
-     "sprint": "SP-C",
+     "slice": "stage2-unstruct-exec",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4254",
       "swancom2.ftn:2479",
@@ -2167,9 +2178,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "Janssen",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:SWCAP",
@@ -2181,8 +2192,8 @@
       "swanpre1.ftn:2479",
       "swanpre1.ftn:2916"
      ],
-     "slice": "-",
-     "sprint": "SP-C",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4265",
       "swancom2.ftn:2480",
@@ -2193,9 +2204,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "Longuet-Higgins",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:SWCAP",
@@ -2205,8 +2216,8 @@
      "set": [
       "swanpre1.ftn:2498"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4269",
       "swancom2.ftn:2516",
@@ -2216,9 +2227,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "Battjes-Janssen WCAP",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:SWCAP",
@@ -2228,8 +2239,8 @@
      "set": [
       "swanpre1.ftn:2502"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4272",
       "swancom2.ftn:2495",
@@ -2242,9 +2253,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "Komen + Battjes-Janssen",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:SWCAP",
@@ -2254,8 +2265,8 @@
      "set": [
       "swanpre1.ftn:2508"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4276",
       "swancom2.ftn:2481",
@@ -2302,9 +2313,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "ST6 whitecapping",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SOURCE",
       "swancom1.ftn:SWPRSET",
@@ -2319,8 +2330,8 @@
       "swanpre1.ftn:2959",
       "swanpre1.ftn:2995"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4288",
       "swancom1.ftn:7513",
@@ -2391,9 +2402,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "DIA semi-implicit",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "mod_xnl4v5.ftn90:Q_SETCONFIG",
@@ -2406,8 +2417,8 @@
      ],
      "row_value": "1",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-C",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:600",
       "mod_xnl4v5.ftn90:792",
@@ -2453,17 +2464,17 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "DIA fully explicit",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "mod_xnl4v5.ftn90:Q_SETCONFIG",
       "swancom1.ftn:SOURCE"
      ],
      "row_value": "3",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-C",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "mod_xnl4v5.ftn90:5708",
       "swancom1.ftn:7632"
@@ -2472,16 +2483,16 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "multi-DIA / XNL exact quadruplets",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SOURCE"
      ],
      "row_value": "4",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:7668"
      ],
@@ -2489,9 +2500,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "multi-DIA / XNL exact quadruplets",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SOURCE",
       "swancom1.ftn:SWPRSET",
@@ -2499,8 +2510,8 @@
      ],
      "row_value": "8",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4045",
       "swancom1.ftn:7697",
@@ -2510,17 +2521,17 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "multi-DIA / XNL exact quadruplets",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SOURCE",
       "swanmain.ftn:ERRCHK"
      ],
      "row_value": "51",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:7732",
       "swanmain.ftn:6938"
@@ -2529,17 +2540,17 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "multi-DIA / XNL exact quadruplets",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SOURCE",
       "swanmain.ftn:ERRCHK"
      ],
      "row_value": "52",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:7732",
       "swanmain.ftn:6938"
@@ -2548,9 +2559,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "multi-DIA / XNL exact quadruplets",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SOURCE",
       "swancom1.ftn:SWCOMP",
@@ -2558,8 +2569,8 @@
      ],
      "row_value": "53",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:1466",
       "swancom1.ftn:7732",
@@ -2644,9 +2655,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "SPB triads",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "swancom1.ftn:SOURCE",
@@ -2663,8 +2674,8 @@
      "set": [
       "swanpre1.ftn:3378"
      ],
-     "slice": "-",
-     "sprint": "SP-C",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:635",
       "SwanCompUnstruc.ftn90:1124",
@@ -2686,9 +2697,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "FTIM triads",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "swancom1.ftn:SOURCE",
@@ -2705,8 +2716,8 @@
      "set": [
       "swanpre1.ftn:3392"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:635",
       "SwanCompUnstruc.ftn90:1124",
@@ -2771,9 +2782,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "LTA variant (group velocity)",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "swancom1.ftn:SOURCE",
@@ -2788,8 +2799,8 @@
      ],
      "row_value": "11",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:632",
       "SwanCompUnstruc.ftn90:1121",
@@ -2816,7 +2827,7 @@
   },
   {
    "aliases": [],
-   "gate": "none",
+   "gate": "row",
    "group": "sources",
    "kind": "int",
    "predicates": [
@@ -2827,9 +2838,9 @@
    "values": [
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "alternative biphase",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swanmain.ftn:SWINIT"
      ],
@@ -2837,16 +2848,16 @@
      "set": [
       "swanmain.ftn:1378"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [],
      "value": "0"
     },
     {
      "alias": [],
-     "basis": "slice",
+     "basis": "features.yaml",
      "class": "gpu-validated",
-     "note": "Eldeberky biphase (m1pos_case.cpp)",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SINTGRL",
       "swancom1.ftn:SWPRSET",
@@ -2857,7 +2868,7 @@
       "swanpre1.ftn:3441",
       "swanpre1.ftn:3460"
      ],
-     "slice": "-",
+     "slice": "m1b-m1pos-integrate",
      "sprint": "-",
      "test": [
       "swancom1.ftn:4064",
@@ -2868,9 +2879,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "alternative biphase",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SINTGRL",
       "swancom1.ftn:SWPRSET",
@@ -2882,8 +2893,8 @@
       "swanmain.ftn:4515",
       "swanpre1.ftn:3446"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4134",
       "swancom1.ftn:5920"
@@ -2892,9 +2903,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "alternative biphase",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "swancom1.ftn:SINTGRL",
@@ -2907,8 +2918,8 @@
      "set": [
       "swanpre1.ftn:3451"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:786",
       "swancom1.ftn:1681",
@@ -2981,9 +2992,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "Thornton-Guza",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:BRKPAR",
@@ -2993,8 +3004,8 @@
      "set": [
       "swanpre1.ftn:2387"
      ],
-     "slice": "-",
-     "sprint": "SP-C",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4344",
       "swancom2.ftn:3126"
@@ -3003,9 +3014,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "Battjes-Janssen variable gamma",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:BRKPAR",
@@ -3015,8 +3026,8 @@
      "set": [
       "swanpre1.ftn:2395"
      ],
-     "slice": "-",
-     "sprint": "SP-C",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4350",
       "swancom2.ftn:3173"
@@ -3025,9 +3036,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "alternative breaking model",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SINTGRL",
       "swancom1.ftn:SWPRSET",
@@ -3039,8 +3050,8 @@
      "set": [
       "swanpre1.ftn:2400"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4356",
       "swancom1.ftn:5999",
@@ -3052,9 +3063,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "alternative breaking model",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SINTGRL",
       "swancom1.ftn:SWPRSET",
@@ -3066,8 +3077,8 @@
      "set": [
       "swanpre1.ftn:2405"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4362",
       "swancom1.ftn:5951",
@@ -3080,9 +3091,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "alternative breaking model",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "swancom1.ftn:SINTGRL",
@@ -3098,8 +3109,8 @@
      "set": [
       "swanpre1.ftn:2418"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:684",
       "swancom1.ftn:1527",
@@ -3118,7 +3129,7 @@
   },
   {
    "aliases": [],
-   "gate": "none",
+   "gate": "row",
    "group": "sources",
    "kind": "int",
    "predicates": [
@@ -3129,9 +3140,9 @@
    "values": [
     {
      "alias": [],
-     "basis": "slice",
+     "basis": "features.yaml",
      "class": "gpu-validated",
-     "note": "frequency-independent breaking",
+     "note": "features.yaml row",
      "routines": [
       "swanmain.ftn:SWINIT"
      ],
@@ -3139,16 +3150,16 @@
      "set": [
       "swanmain.ftn:1467"
      ],
-     "slice": "-",
+     "slice": "m1b-coastal-core",
      "sprint": "-",
      "test": [],
      "value": "0"
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "frequency-dependent",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom2.ftn:SSURF",
       "swanpre1.ftn:SWREAD"
@@ -3157,8 +3168,8 @@
      "set": [
       "swanpre1.ftn:2435"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom2.ftn:2161"
      ],
@@ -3169,7 +3180,7 @@
   },
   {
    "aliases": [],
-   "gate": "none",
+   "gate": "row",
    "group": "sources",
    "kind": "int",
    "predicates": [
@@ -3180,9 +3191,9 @@
    "values": [
     {
      "alias": [],
-     "basis": "slice",
+     "basis": "features.yaml",
      "class": "gpu-validated",
-     "note": "isotropic breaking",
+     "note": "features.yaml row",
      "routines": [
       "swanmain.ftn:SWINIT"
      ],
@@ -3190,16 +3201,16 @@
      "set": [
       "swanmain.ftn:1471"
      ],
-     "slice": "-",
+     "slice": "m1b-coastal-core",
      "sprint": "-",
      "test": [],
      "value": "0"
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "directional breaking",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom2.ftn:BRKPAR",
       "swanpre1.ftn:SWREAD"
@@ -3208,8 +3219,8 @@
      "set": [
       "swanpre1.ftn:2429"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom2.ftn:3298"
      ],
@@ -3280,7 +3291,7 @@
     {
      "alias": [],
      "basis": "features.yaml",
-     "class": "gpu-implemented",
+     "class": "gpu-validated",
      "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
@@ -3305,7 +3316,7 @@
     {
      "alias": [],
      "basis": "features.yaml",
-     "class": "gpu-implemented",
+     "class": "gpu-validated",
      "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
@@ -3328,9 +3339,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "JONSWAP variable (depth-dependent cf)",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:SBOT",
@@ -3340,8 +3351,8 @@
      "set": [
       "swanpre1.ftn:2554"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4195",
       "swancom2.ftn:386"
@@ -3350,9 +3361,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "ripples (41.51)",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:SBOT",
@@ -3364,8 +3375,8 @@
      "set": [
       "swanpre1.ftn:2572"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4200",
       "swancom2.ftn:418",
@@ -3380,7 +3391,7 @@
   },
   {
    "aliases": [],
-   "gate": "row-if-nonzero",
+   "gate": "row",
    "group": "sources",
    "kind": "logical",
    "predicates": [
@@ -3391,9 +3402,9 @@
    "values": [
     {
      "alias": [],
-     "basis": "slice",
+     "basis": "features.yaml",
      "class": "gpu-validated",
-     "note": "uniform friction coefficient",
+     "note": "features.yaml row",
      "routines": [
       "swanmain.ftn:SWINIT",
       "swanmain.ftn:SWPREP"
@@ -3403,7 +3414,7 @@
       "swanmain.ftn:1387",
       "swanmain.ftn:3999"
      ],
-     "slice": "-",
+     "slice": "m1b-coastal-core",
      "sprint": "-",
      "test": [],
      "value": "0"
@@ -3411,7 +3422,7 @@
     {
      "alias": [],
      "basis": "features.yaml",
-     "class": "gpu-implemented",
+     "class": "gpu-validated",
      "note": "features.yaml row",
      "routines": [
       "swancom2.ftn:SBOT",
@@ -3470,9 +3481,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "vegetation",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:SVEG",
@@ -3480,8 +3491,8 @@
      ],
      "row_value": "1",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4207",
       "swancom2.ftn:851",
@@ -3491,9 +3502,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "vegetation v2",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:SVEG",
@@ -3501,8 +3512,8 @@
      ],
      "row_value": "2",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4210",
       "swancom2.ftn:933",
@@ -3542,9 +3553,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "turbulent viscosity",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:STURBV",
@@ -3554,8 +3565,8 @@
      "set": [
       "swanpre1.ftn:2745"
      ],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4217",
       "swancom2.ftn:1156"
@@ -3594,9 +3605,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "fluid mud",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanBraggScat.ftn90:SWFBXY",
       "SwanDispParm.ftn90:SWANDISPPARM",
@@ -3611,8 +3622,8 @@
       "swanpre1.ftn:2591",
       "swanpre1.ftn:4499"
      ],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanBraggScat.ftn90:706",
       "SwanDispParm.ftn90:98",
@@ -3656,9 +3667,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "sea ice model",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swanpre1.ftn:SWREAD"
@@ -3667,8 +3678,8 @@
      "set": [
       "swanpre1.ftn:2347"
      ],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4231"
      ],
@@ -3676,9 +3687,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "sea ice model",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swanpre1.ftn:SWREAD"
@@ -3687,8 +3698,8 @@
      "set": [
       "swanpre1.ftn:2350"
      ],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4233"
      ],
@@ -3696,9 +3707,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "sea ice model",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:SICE",
@@ -3709,8 +3720,8 @@
       "swanpre1.ftn:2610",
       "swanpre1.ftn:2644"
      ],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4235",
       "swancom2.ftn:1519",
@@ -3720,9 +3731,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "sea ice model",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:SICE",
@@ -3732,8 +3743,8 @@
      "set": [
       "swanpre1.ftn:2655"
      ],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4240",
       "swancom2.ftn:1528",
@@ -3743,9 +3754,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "sea ice model",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:SICE",
@@ -3755,8 +3766,8 @@
      "set": [
       "swanpre1.ftn:2658"
      ],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4243",
       "swancom2.ftn:1530",
@@ -3766,9 +3777,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "sea ice model",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom2.ftn:SICE",
@@ -3778,8 +3789,8 @@
      "set": [
       "swanpre1.ftn:2661"
      ],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4246",
       "swancom2.ftn:1532",
@@ -3828,17 +3839,17 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "Bragg scattering (IBRAG=4 empty arm, round1_astra)",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SOURCE",
       "swanmain.ftn:(file scope)"
      ],
      "row_value": "1",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:7782",
       "swanmain.ftn:556"
@@ -3847,16 +3858,16 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "Bragg scattering (IBRAG=4 empty arm, round1_astra)",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SOURCE"
      ],
      "row_value": "2",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:7792"
      ],
@@ -3864,9 +3875,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "Bragg scattering (IBRAG=4 empty arm, round1_astra)",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "swancom1.ftn:SOURCE",
@@ -3874,8 +3885,8 @@
      ],
      "row_value": "3",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:377",
       "SwanCompUnstruc.ftn90:678",
@@ -3888,16 +3899,16 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "Bragg scattering (IBRAG=4 empty arm, round1_astra)",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SOURCE"
      ],
      "row_value": "4",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:7832"
      ],
@@ -3968,9 +3979,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "QC scattering",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "SwanQCM.ftn90:QCSOURCE",
       "swancom1.ftn:SWPRSET",
@@ -3983,8 +3994,8 @@
       "swanmain.ftn:6715",
       "swanpre1.ftn:3094"
      ],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "SwanQCM.ftn90:1388",
       "swancom1.ftn:4163",
@@ -3995,16 +4006,16 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "QC scattering v2",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET"
      ],
      "row_value": "2",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-G",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:4165"
      ],
@@ -4066,7 +4077,7 @@
   },
   {
    "aliases": [],
-   "gate": "none",
+   "gate": "row",
    "group": "sources",
    "kind": "logical",
    "predicates": [
@@ -4076,9 +4087,9 @@
    "values": [
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "OFF RESCALE",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swanmain.ftn:ERRCHK",
       "swanmain.ftn:SWPREP",
@@ -4090,16 +4101,16 @@
       "swanmain.ftn:6808",
       "swanpre1.ftn:3669"
      ],
-     "slice": "-",
-     "sprint": "SP-F",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [],
      "value": "0"
     },
     {
      "alias": [],
-     "basis": "slice",
+     "basis": "features.yaml",
      "class": "gpu-validated",
-     "note": "rescale on (tcase.cpp)",
+     "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
       "swancom1.ftn:SWOMPU",
@@ -4110,7 +4121,7 @@
      "set": [
       "swanmain.ftn:1430"
      ],
-     "slice": "-",
+     "slice": "m1a-transport",
      "sprint": "-",
      "test": [
       "SwanCompUnstruc.ftn90:1281",
@@ -4154,9 +4165,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "wave-induced set-up",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SETUPP",
       "swanpre1.ftn:SWREAD"
@@ -4165,8 +4176,8 @@
      "set": [
       "swanpre1.ftn:2098"
      ],
-     "slice": "-",
-     "sprint": "SP-H",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:10410"
      ],
@@ -4174,16 +4185,16 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "set-up with nest boundary",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SETUP2D"
      ],
      "row_value": "2",
      "set": [],
-     "slice": "-",
-     "sprint": "SP-H",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:11783"
      ],
@@ -4226,9 +4237,9 @@
     },
     {
      "alias": [],
-     "basis": "policy",
-     "class": "release-2-full",
-     "note": "surf beat",
+     "basis": "features.yaml",
+     "class": "gpu-implemented",
+     "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
       "swancom5.ftn:SPROSD",
@@ -4243,8 +4254,8 @@
      "set": [
       "swanpre1.ftn:2147"
      ],
-     "slice": "-",
-     "sprint": "SP-H",
+     "slice": "stage2-s2-structured",
+     "sprint": "-",
      "test": [
       "swancom1.ftn:3972",
       "swancom1.ftn:4174",
@@ -4433,32 +4444,9 @@
    "model": "gemini-4-neon high",
    "owns": "src/phys/transport_sl.h (new), src/phys/transport_fshift.h (new), src/point/m1pos_case.cpp NSTATC arm",
    "regs": "S&L stencil +2 AC1 planes, <= 96 regs target [I]",
-   "rows": [
-    "depth.dyndep=1",
-    "init.icond=4",
-    "propagation.itfre=1",
-    "propagation.scheme=3"
-   ],
-   "swan_loc_touched": 1947,
-   "swan_routines": [
-    "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
-    "SwanPropvelS.ftn90:SWANPROPVELS",
-    "SwanTranspAc.ftn90:SWANTRANSPAC",
-    "swancom1.ftn:ACTION",
-    "swancom1.ftn:SOLPRE",
-    "swancom1.ftn:SWCOMP",
-    "swancom1.ftn:SWOMPU",
-    "swancom1.ftn:SWPRSET",
-    "swancom3.ftn:SWIND4",
-    "swancom5.ftn:SPROSD",
-    "swanmain.ftn:ERRCHK",
-    "swanmain.ftn:SNEXTI",
-    "swanmain.ftn:SWINIT",
-    "swanmain.ftn:SWPREP",
-    "swanpre1.ftn:INITVA",
-    "swanpre1.ftn:SWREAD",
-    "swanpre2.ftn:SWREPS"
-   ],
+   "rows": [],
+   "swan_loc_touched": 0,
+   "swan_routines": [],
    "title": "m3-nstat-fullphys: NSTATC=1 full physics, S&L, time-varying depth, frequency shift"
   },
   "SP-C": {
@@ -4467,42 +4455,9 @@
    "model": "gemini-4-neon high",
    "owns": "src/phys/swind_gen12.h, src/phys/swind_komen.h, src/phys/swcap_kj.h, src/phys/ssurf_ext.h, src/phys/snl_dia_ext.h, src/phys/triad_spb.h (all new)",
    "regs": "per-term template arms, no growth of default kernel [I]",
-   "rows": [
-    "breaking.isurf=2",
-    "breaking.isurf=3",
-    "generation.igen=1",
-    "generation.igen=2",
-    "quadruplets.iquad=1",
-    "quadruplets.iquad=3",
-    "triads.itriad=2",
-    "whitecapping.iwcap=1",
-    "whitecapping.iwcap=2",
-    "wind.iwind=1",
-    "wind.iwind=2",
-    "wind.iwind=3",
-    "wind.iwind=4"
-   ],
-   "swan_loc_touched": 4296,
-   "swan_routines": [
-    "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
-    "mod_xnl4v5.ftn90:Q_SETCONFIG",
-    "mod_xnl4v5.ftn90:XNL_INIT",
-    "mod_xnl4v5.ftn90:XNL_MAIN",
-    "swancom1.ftn:SOURCE",
-    "swancom1.ftn:SWCOMP",
-    "swancom1.ftn:SWOMPU",
-    "swancom1.ftn:SWPRSET",
-    "swancom2.ftn:BRKPAR",
-    "swancom2.ftn:PLTSRC",
-    "swancom2.ftn:SWCAP",
-    "swancom3.ftn:WINDP1",
-    "swancom3.ftn:WNDPAR",
-    "swancom4.ftn:FAC3WW",
-    "swancom4.ftn:SWFTIM",
-    "swanmain.ftn:ERRCHK",
-    "swanmain.ftn:SWPREP",
-    "swanpre1.ftn:SWREAD"
-   ],
+   "rows": [],
+   "swan_loc_touched": 0,
+   "swan_routines": [],
    "title": "m3-ext-phys-pack: GEN1/GEN2, GEN3 Komen/Janssen, extra breaking/quad/triad models"
   },
   "SP-D": {
@@ -4511,42 +4466,9 @@
    "model": "claude-opus-5-5 high",
    "owns": "src/phys/curvilinear.h, src/phys/currents.h (m4-curv-currents-prep), src/sched curvilinear levels",
    "regs": "+4 regs for current velocities in propagation [I]",
-   "rows": [
-    "current.icur=1",
-    "grid.type=3"
-   ],
-   "swan_loc_touched": 4488,
-   "swan_routines": [
-    "SwanQCM.ftn90:BDISS",
-    "SwanQCM.ftn90:QCSOURCE",
-    "swancom1.ftn:ACTION",
-    "swancom1.ftn:SOLPRE",
-    "swancom1.ftn:SWCOMP",
-    "swancom1.ftn:SWOMPU",
-    "swancom1.ftn:SWPRSET",
-    "swancom2.ftn:SBOT",
-    "swancom2.ftn:SWCAP",
-    "swancom4.ftn:SWBIPM",
-    "swancom5.ftn:DIFPAR",
-    "swancom5.ftn:SPREDT",
-    "swancom5.ftn:SPROSD",
-    "swancom5.ftn:SPROXY",
-    "swancom5.ftn:SWPSEL",
-    "swanmain.ftn:ERRCHK",
-    "swanmain.ftn:SINCMP",
-    "swanmain.ftn:SWRBC",
-    "swanout1.ftn:SWOEXA",
-    "swanout1.ftn:SWOEXC",
-    "swanout1.ftn:SWOEXD",
-    "swanpre1.ftn:SINPGR",
-    "swanpre1.ftn:SREDEP",
-    "swanpre1.ftn:SWDIM",
-    "swanpre1.ftn:SWREAD",
-    "swanpre2.ftn:SWBOUN",
-    "swanpre2.ftn:SWREPS",
-    "swanser.ftn:READXY",
-    "swanser.ftn:REFIXY"
-   ],
+   "rows": [],
+   "swan_loc_touched": 0,
+   "swan_routines": [],
    "title": "m4-curv-currents: curvilinear grid + ambient currents"
   },
   "SP-E": {
@@ -4555,51 +4477,9 @@
    "model": "claude-opus-5-5 high (months-scale [I])",
    "owns": "src/unstruct/** (new executor), ADR-0007",
    "regs": "new executor",
-   "rows": [
-    "grid.type=5"
-   ],
-   "swan_loc_touched": 2491,
-   "swan_routines": [
-    "SwanQCM.ftn90:BDISS",
-    "SwanQCM.ftn90:QCSOURCE",
-    "SwanQCM.ftn90:SWQCDFT",
-    "SwanQCM.ftn90:SWQCINIT",
-    "SwanQCM.ftn90:SWQCUFT",
-    "SwanQCM.ftn90:VARCHK",
-    "swancom1.ftn:SOURCE",
-    "swancom1.ftn:SWPRSET",
-    "swancom2.ftn:PLTSRC",
-    "swancom4.ftn:SWBIPM",
-    "swanmain.ftn:ERRCHK",
-    "swanmain.ftn:SINCMP",
-    "swanmain.ftn:SNEXTI",
-    "swanmain.ftn:SPRCON",
-    "swanmain.ftn:SWPREP",
-    "swanout1.ftn:SWOEXA",
-    "swanout1.ftn:SWOEXD",
-    "swanout1.ftn:SWOUTP",
-    "swanout2.ftn:SWBLKV",
-    "swanout2.ftn:SWCMSP",
-    "swanout2.ftn:SWSPEC",
-    "swanparll.ftn:SWCOLBLK",
-    "swanparll.ftn:SWCOLOUT",
-    "swanparll.ftn:SWCOLSPC",
-    "swanparll.ftn:SWCOLTAB",
-    "swanpre1.ftn:BACKUP",
-    "swanpre1.ftn:INITVA",
-    "swanpre1.ftn:SINPGR",
-    "swanpre1.ftn:SWREAD",
-    "swanpre2.ftn:RETSTP",
-    "swanpre2.ftn:SWBCPT",
-    "swanpre2.ftn:SWBOUN",
-    "swanpre2.ftn:SWREPS",
-    "swanser.ftn:AC2TST",
-    "swanser.ftn:SWTRCF",
-    "swn_outnc.ftn90:SWN_OUTNC_COLSPC",
-    "swn_outnc.ftn90:SWN_OUTNC_OPENSPECFILE",
-    "swn_outnc.ftn90:SWN_OUTNC_SPCAUX",
-    "swn_outnc.ftn90:SWN_OUTNC_SPCFLAGS"
-   ],
+   "rows": [],
+   "swan_loc_touched": 0,
+   "swan_routines": [],
    "title": "m4-unstruct: unstructured mesh (OPTG=5) executor"
   },
   "SP-F": {
@@ -4608,61 +4488,9 @@
    "model": "gemini-4-neon high (XNL) + claude-opus-5-5 high",
    "owns": "src/phys/st6.h, src/phys/xnl.h, src/phys/drag_ext.h, src/phys/ssurf_ext2.h, src/phys/triad_ext.h, src/phys/sbot_ext.h (all new)",
    "regs": "XNL needs a separate kernel (large tables) [I]",
-   "rows": [
-    "breaking.idisrf=1",
-    "breaking.ifrsrf=1",
-    "breaking.isurf=4",
-    "breaking.isurf=6",
-    "breaking.isurf=7",
-    "friction.ibot=4",
-    "friction.ibot=5",
-    "limiter.brescl=0",
-    "quadruplets.iquad=4",
-    "quadruplets.iquad=51",
-    "quadruplets.iquad=52",
-    "quadruplets.iquad=53",
-    "quadruplets.iquad=8",
-    "triads.ibiph=0",
-    "triads.ibiph=2",
-    "triads.ibiph=3",
-    "triads.itriad=11",
-    "triads.itriad=3",
-    "whitecapping.iwcap=3",
-    "whitecapping.iwcap=4",
-    "whitecapping.iwcap=5",
-    "whitecapping.iwcap=8",
-    "wind.idrag=2",
-    "wind.idrag=3",
-    "wind.idrag=4",
-    "wind.idrag=5",
-    "wind.idrag=6",
-    "wind.iwind=8"
-   ],
-   "swan_loc_touched": 4524,
-   "swan_routines": [
-    "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
-    "swancom1.ftn:SINTGRL",
-    "swancom1.ftn:SOURCE",
-    "swancom1.ftn:SWCOMP",
-    "swancom1.ftn:SWOMPU",
-    "swancom1.ftn:SWPRSET",
-    "swancom2.ftn:BRKPAR",
-    "swancom2.ftn:SBOT",
-    "swancom2.ftn:SSURF",
-    "swancom2.ftn:SWCAP",
-    "swancom2.ftn:SWCAP8",
-    "swancom3.ftn:WINDP1",
-    "swancom4.ftn:FAC3WW",
-    "swancom4.ftn:SWFTIM",
-    "swancom4.ftn:SWLTA",
-    "swanmain.ftn:ERRCHK",
-    "swanmain.ftn:SWINIT",
-    "swanmain.ftn:SWPREP",
-    "swanmain.ftn:SWRBC",
-    "swanout1.ftn:SWOEXD",
-    "swanpre1.ftn:SWREAD",
-    "swanpre2.ftn:RETSTP"
-   ],
+   "rows": [],
+   "swan_loc_touched": 0,
+   "swan_routines": [],
    "title": "m5-src-ext: ST6, XNL exact quadruplets, drag / breaking / triad / friction variants"
   },
   "SP-G": {
@@ -4671,48 +4499,9 @@
    "model": "claude-opus-5-5 high",
    "owns": "src/phys/veg.h, src/phys/mud.h, src/phys/ice.h, src/phys/turb.h, src/phys/bragg.h, src/phys/qcm/** (new)",
    "regs": "separate source arms, gated off by default [I]",
-   "rows": [
-    "bragg.ibrag=1",
-    "bragg.ibrag=2",
-    "bragg.ibrag=3",
-    "bragg.ibrag=4",
-    "generation.igen=4",
-    "ice.iice=1",
-    "ice.iice=2",
-    "ice.iice=3",
-    "ice.iice=4",
-    "ice.iice=5",
-    "ice.iice=6",
-    "mud.imud=1",
-    "qcm.iqcm=1",
-    "qcm.iqcm=2",
-    "turbulence.iturbv=1",
-    "vegetation.iveg=1",
-    "vegetation.iveg=2"
-   ],
-   "swan_loc_touched": 3243,
-   "swan_routines": [
-    "SwanBraggScat.ftn90:SWFBXY",
-    "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
-    "SwanDispParm.ftn90:SWANDISPPARM",
-    "SwanGradDepthorK.ftn90:SWANGRADDEPTHORK",
-    "SwanQCM.ftn90:FILQCM",
-    "SwanQCM.ftn90:QCSOURCE",
-    "SwanQCM.ftn90:SWQCINIT",
-    "swancom1.ftn:SOURCE",
-    "swancom1.ftn:SWCOMP",
-    "swancom1.ftn:SWOMPU",
-    "swancom1.ftn:SWPRSET",
-    "swancom2.ftn:SICE",
-    "swancom2.ftn:SSURF",
-    "swancom2.ftn:STURBV",
-    "swancom2.ftn:SVEG",
-    "swancom5.ftn:SWAPAR",
-    "swanmain.ftn:ERRCHK",
-    "swanmain.ftn:SWPREP",
-    "swanpre1.ftn:SREDEP",
-    "swanpre1.ftn:SWREAD"
-   ],
+   "rows": [],
+   "swan_loc_touched": 0,
+   "swan_routines": [],
    "title": "m5-dissip-pack: vegetation, mud, sea ice, turbulence, Bragg, QC scattering"
   },
   "SP-H": {
@@ -4721,61 +4510,9 @@
    "model": "claude-opus-5-5 high",
    "owns": "src/phys/setup.h, src/phys/diffr.h, src/phys/obstacle.h, src/sched (repeating x / 1-D), src/phys/surfbeat.h (new)",
    "regs": "diffraction +1 coefficient plane [I]",
-   "rows": [
-    "diffraction.idiffr=1",
-    "grid.oned=1",
-    "grid.repeating_x=1",
-    "obstacles.numobs=>0",
-    "propagation.irefr=0",
-    "propagation.itfre=0",
-    "setup.lsetup=1",
-    "setup.lsetup=2",
-    "surfbeat.lsrfb=1"
-   ],
-   "swan_loc_touched": 5776,
-   "swan_routines": [
-    "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
-    "SwanGradDepthorK.ftn90:SWANGRADDEPTHORK",
-    "SwanGradVel.ftn90:SWANGRADVEL",
-    "SwanInterpolateAc.ftn90:SWANINTERPOLATEAC",
-    "SwanInterpolateOutput.ftn90:SWANINTERPOLATEOUTPUT",
-    "SwanPrepComp.ftn90:SWANPREPCOMP",
-    "SwanPropvelS.ftn90:SWANPROPVELS",
-    "SwanTranspAc.ftn90:SWANTRANSPAC",
-    "swancom1.ftn:ACTION",
-    "swancom1.ftn:SETUP2D",
-    "swancom1.ftn:SETUPP",
-    "swancom1.ftn:SOURCE",
-    "swancom1.ftn:SWCOMP",
-    "swancom1.ftn:SWOMPU",
-    "swancom1.ftn:SWPRSET",
-    "swancom5.ftn:SPREDT",
-    "swancom5.ftn:SPROSD",
-    "swancom5.ftn:SPROXY",
-    "swancom5.ftn:STRSXY",
-    "swancom5.ftn:SWGEOM",
-    "swanmain.ftn:ERRCHK",
-    "swanmain.ftn:SPRCON",
-    "swanmain.ftn:SWINCO",
-    "swanmain.ftn:SWPREP",
-    "swanout1.ftn:SWIPOL",
-    "swanout1.ftn:SWOEXA",
-    "swanout1.ftn:SWOEXC",
-    "swanout1.ftn:SWOEXD",
-    "swanout1.ftn:SWOEXF",
-    "swanout1.ftn:SWOINA",
-    "swanout1.ftn:SWOUTP",
-    "swanpre1.ftn:CGBOUN",
-    "swanpre1.ftn:CGINIT",
-    "swanpre1.ftn:SINPGR",
-    "swanpre1.ftn:SWREAD",
-    "swanpre2.ftn:SWBOUN",
-    "swanpre2.ftn:SWREOQ",
-    "swanpre2.ftn:SWREPS",
-    "swanser.ftn:CVMESH",
-    "swanser.ftn:SWOBST",
-    "swanser.ftn:SWTRCF"
-   ],
+   "rows": [],
+   "swan_loc_touched": 0,
+   "swan_routines": [],
    "title": "m5-geo-coupled: set-up, surf beat, diffraction, obstacles, repeating x, 1-D mode"
   }
  },

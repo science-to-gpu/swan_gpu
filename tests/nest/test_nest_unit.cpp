@@ -13,11 +13,16 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "abi/swg.h"
+#include "capsule/capsule.h"
 #include "nest/confined_fs.h"
 #include "nest/json.h"
 #include "nest/nest_bnd.h"
 #include "nest/nest_cuda.h"
 #include "nest/nest_handoff.h"
+#include "nest/serve.h"
+#include "point/m1pos_case.h"
+#include "sched/sched.h"
 
 using namespace swg::nest;
 
@@ -642,6 +647,177 @@ static void test_confined_fs() {
   CHECK(::rmdir(B.c_str()) == 0);
 }
 
+// ---------------------------------------------------------------- lane m3-nstat-fullphys (critic Pass-1 A1):
+// Release swg::nest::Server (swgnest, zero validation hooks) MUST refuse a complete NSTATC=1 ITERMX=1 BSBT full-physics
+// capsule on BOTH load_m1pos and load_p4, even when SWG_ADMIT=implemented is in env (never "admission":"gpu-validated")!
+static void test_serve_spb_release_refusal() {
+  char tmpl[] = "/dev/shm/swg-nest-spb-XXXXXX";
+  const char* base = ::mkdtemp(tmpl);
+  CHECK(base != nullptr);
+  if (!base) return;
+  const std::string dir(base);
+  const std::string cap_path = dir + "/spb_nstat_itermx1.swgc";
+  {
+    swg::FileSink sink(cap_path);
+    swg::CapsuleWriter w(sink);
+    std::string err;
+    bool ok = sink.ok() && w.begin();
+    auto put_i = [&](const char* k, int32_t v) {
+      swg::EntryMeta m; m.name = k; m.klass = SWG_CASE; m.dtype = SWG_I32;
+      ok = ok && w.put(m, &v, &err);
+    };
+    auto put_l = [&](const char* k, int32_t v) {
+      swg::EntryMeta m; m.name = k; m.klass = SWG_CASE; m.dtype = SWG_LOGICAL;
+      ok = ok && w.put(m, &v, &err);
+    };
+    auto put_f = [&](const char* k, float v) {
+      swg::EntryMeta m; m.name = k; m.klass = SWG_CASE; m.dtype = SWG_F32;
+      ok = ok && w.put(m, &v, &err);
+    };
+    auto put_d = [&](const char* k, double v) {
+      swg::EntryMeta m; m.name = k; m.klass = SWG_STEP; m.dtype = SWG_F64;
+      ok = ok && w.put(m, &v, &err);
+    };
+    auto put_arr = [&](const char* k, int32_t cls, int32_t dt, std::initializer_list<int64_t> sh, const void* p) {
+      swg::EntryMeta m; m.name = k; m.klass = cls; m.dtype = dt; m.rank = static_cast<int32_t>(sh.size());
+      size_t i = 0; for (int64_t d : sh) { m.shape[i] = d; m.lbound[i] = 1; ++i; }
+      ok = ok && w.put(m, p, &err);
+    };
+    const int32_t mxc = 6, myc = 5, mdc = 36, msc = 12, mcmvar = 60;
+    std::vector<int32_t> kgrpnt(static_cast<size_t>(mxc * myc), 1);
+    std::vector<float> xc(static_cast<size_t>(mxc * myc)), yc(static_cast<size_t>(mxc * myc));
+    int32_t k = 1;
+    for (int32_t iy = 0; iy < myc; ++iy)
+      for (int32_t ix = 0; ix < mxc; ++ix) {
+        const size_t idx = static_cast<size_t>(ix + iy * mxc);
+        kgrpnt[idx] = ++k;
+        xc[idx] = static_cast<float>(ix) * 200.f;
+        yc[idx] = static_cast<float>(iy) * 200.f;
+      }
+    const int32_t mcgrd = k;
+    const float pi = 3.14159265f, fr = 1.1f, ddir = 2.f * pi / static_cast<float>(mdc);
+    std::vector<float> spcsig(static_cast<size_t>(msc)), sigpow(static_cast<size_t>(6 * msc));
+    for (int32_t is = 0; is < msc; ++is) {
+      const float s = 0.25f * std::pow(fr, static_cast<float>(is));
+      spcsig[static_cast<size_t>(is)] = s;
+      for (int32_t p = 0; p < 6; ++p) sigpow[static_cast<size_t>(p * msc + is)] = std::pow(s, static_cast<float>(p + 1));
+    }
+    std::vector<float> spcdir(static_cast<size_t>(6 * mdc), 0.f);
+    for (int32_t id = 0; id < mdc; ++id) {
+      const float th = (static_cast<float>(id) + 0.5f) * ddir;
+      const float c = std::cos(th), s = std::sin(th);
+      spcdir[static_cast<size_t>(id)] = th;
+      spcdir[static_cast<size_t>(mdc + id)] = c;
+      spcdir[static_cast<size_t>(2 * mdc + id)] = s;
+      spcdir[static_cast<size_t>(3 * mdc + id)] = c * c;
+      spcdir[static_cast<size_t>(4 * mdc + id)] = c * s;
+      spcdir[static_cast<size_t>(5 * mdc + id)] = s * s;
+    }
+    const int32_t jdp1 = 2, jdp2 = 5, jdp3 = 7, jbotlv = 8, jubot = 3, jqb = 4, jdhs = 6, jdtm = 20, jhs = 26, jursel = 27, jbiph = 29;
+    std::vector<float> compda(static_cast<size_t>(mcgrd * mcmvar), 0.f);
+    for (int32_t i = 1; i < mcgrd; ++i) {
+      compda[static_cast<size_t>((jdp1 - 1) * mcgrd + i)] = 15.f;
+      compda[static_cast<size_t>((jdp2 - 1) * mcgrd + i)] = 15.f;
+      compda[static_cast<size_t>((jdp3 - 1) * mcgrd + i)] = 15.f;
+      compda[static_cast<size_t>((jbotlv - 1) * mcgrd + i)] = 15.f;
+    }
+    std::vector<float> ac2(static_cast<size_t>(mcgrd * mdc * msc), 0.f);
+    std::vector<float> pn(40, 0.f);
+    pn[0] = 0.02f; pn[1] = 0.02f; pn[2] = 0.02f; pn[3] = 98.f; pn[19] = 0.1f; pn[20] = 1.f; pn[27] = 1.f; pn[31] = 1.f;
+    std::vector<float> pw(10, 0.f);
+    pw[0] = 4.f; pw[3] = 1.f / 3.f; pw[4] = 0.25f; pw[5] = 0.2f; pw[6] = 1.f / 3.f; pw[7] = 0.5f;
+    std::vector<float> pbot = {0.f, 0.f, 0.038f}, psurf = {1.f, 0.73f};
+    std::vector<float> pwind(40, 0.f);
+    pwind[0] = 188.f; pwind[1] = 0.59f; pwind[2] = 0.12f; pwind[3] = 250.f; pwind[4] = 0.0023f; pwind[5] = -0.2233f;
+    pwind[8] = 0.5f; pwind[9] = -0.56f; pwind[10] = 0.0035f; pwind[11] = 0.0012f; pwind[12] = 0.0001f;
+    std::vector<float> pwcap(15, 0.f);
+    pwcap[0] = 5.e-5f; pwcap[11] = 1.75e-3f;
+    std::vector<float> pquad = {0.25f, 3.e7f, 5.5f, 0.8333333f, -1.25f};
+    std::vector<float> ptriad = {0.1f, 2.2f, 10.f, 0.2f, 0.01f, 0.f, 0.f, -1.f, 0.f, 1.f};
+    int32_t sw_ix1[4], sw_ix2[4], sw_iy1[4], sw_iy2[4], sw_ksx[4], sw_ksy[4], sw_iystep[4];
+    for (int s = 0; s < 4; ++s) {
+      const auto b = swg::sched::serial_sweep_bounds(mxc, myc, false, false, s + 1);
+      sw_ix1[s] = b.ix1; sw_ix2[s] = b.ix2; sw_iy1[s] = b.iy1; sw_iy2[s] = b.iy2;
+      sw_ksx[s] = b.ksx; sw_ksy[s] = b.ksy; sw_iystep[s] = b.iystep;
+    }
+    put_i("OPTG", 1); put_i("MXC", mxc); put_i("MYC", myc); put_i("MCGRD", mcgrd);
+    put_i("MDC", mdc); put_i("MSC", msc); put_i("MCMVAR", mcmvar);
+    put_l("ONED", 0); put_i("KREPTX", 0); put_i("KSPHER", 0); put_l("PARLL", 0); put_i("NPROC", 1);
+    put_i("PROPSC", 1); put_i("PROPFL", 0); put_i("NSTATC", 1); put_i("ITERMX", 1);
+    put_i("ICOND", 0); put_i("IGEN", 3); put_i("IWIND", 5); put_i("IWCAP", 7); put_i("IQUAD", 2);
+    put_i("ITRIAD", 5); put_i("IBOT", 1); put_i("ISURF", 1); put_i("ICUR", 0); put_l("LSETUP", 0);
+    put_i("IDIFFR", 0); put_i("NUMOBS", 0); put_i("IVEG", 0); put_i("IMUD", 0); put_i("IICE", 0);
+    put_i("ITURBV", 0); put_i("IBRAG", 0); put_i("IQCM", 0); put_l("LSRFB", 0); put_i("IREFR", 1);
+    put_i("ITFRE", 1); put_l("DYNDEP", 0); put_l("ACUPDA", 1); put_l("BRESCL", 1); put_l("LADDS", 0);
+    put_l("FULCIR", 1); put_l("CSETUP", 1); put_i("NPTST", 0); put_i("ITEST", 1); put_i("IT", 1);
+    put_i("MTC", 1); put_i("OUTREQ.QB", 0); put_i("IBIPH", 1); put_i("ITRACE", 0);
+    put_i("JDP1", jdp1); put_i("JDP2", jdp2); put_i("JDP3", jdp3); put_i("JBOTLV", jbotlv);
+    put_i("JHS", jhs); put_i("JUBOT", jubot); put_i("JPBOT", 1); put_i("JQB", jqb);
+    put_i("JURSEL", jursel); put_i("JBIPH", jbiph); put_i("JDHS", jdhs); put_i("JDTM", jdtm);
+    put_i("IDRAG", 1); put_i("IWCCUR", 0); put_l("VARWI", 0); put_l("VARWLV", 0);
+    put_i("IFRSRF", 0); put_i("IDISRF", 0); put_l("VARFR", 0); put_i("JWX2", 1); put_i("JWY2", 1); put_i("JAICE2", 1);
+    const char* const* tnames = swg::m1pos_target_names();
+    for (int i = 0; i < swg::kM1NumTargets; ++i) put_i(tnames[i], 1);
+    put_f("DEPMIN", 0.05f); put_f("DDIR", ddir); put_f("FRINTF", std::log(fr)); put_f("GRAV", 9.81f);
+    put_f("PI", pi); put_f("RHO", 1025.f); put_f("DNORTH", 90.f); put_f("U10", 12.f); put_f("WDIC", 0.15f);
+    put_f("ALPC", 0.f); put_f("FRINTH", std::sqrt(fr) - 1.f / std::sqrt(fr)); put_f("REARTH", 6366197.7f);
+    put_f("CDCAP", 99999.f); put_f("XOFFS", 0.f); put_f("YOFFS", 0.f); put_f("WAVAGE", 0.f);
+    put_l("TCOLL", 1); put_i("MSC4D", msc * (msc - 1) / 2); put_i("NBSPEC", 0); put_l("BNAUT", 0);
+    put_i("NBGRPT", 0);
+    put_d("RDTIM", 1.0 / 60.0);
+    put_arr("KGRPNT", SWG_CASE, SWG_I32, {mxc, myc}, kgrpnt.data());
+    put_arr("XCGRID", SWG_CASE, SWG_F32, {mxc, myc}, xc.data());
+    put_arr("YCGRID", SWG_CASE, SWG_F32, {mxc, myc}, yc.data());
+    put_arr("SPCSIG", SWG_CASE, SWG_F32, {msc}, spcsig.data());
+    put_arr("SPCDIR", SWG_CASE, SWG_F32, {mdc, 6}, spcdir.data());
+    put_arr("SIGPOW", SWG_CASE, SWG_F32, {msc, 6}, sigpow.data());
+    put_arr("COMPDA", SWG_STATE, SWG_F32, {mcgrd, mcmvar}, compda.data());
+    put_arr("AC2", SWG_STATE, SWG_F32, {mdc, msc, mcgrd}, ac2.data());
+    put_arr("PNUMS", SWG_CASE, SWG_F32, {40}, pn.data());
+    put_arr("PWTAIL", SWG_CASE, SWG_F32, {10}, pw.data());
+    put_arr("PBOT", SWG_CASE, SWG_F32, {3}, pbot.data());
+    put_arr("PSURF", SWG_CASE, SWG_F32, {2}, psurf.data());
+    put_arr("PWIND", SWG_CASE, SWG_F32, {40}, pwind.data());
+    put_arr("PWCAP", SWG_CASE, SWG_F32, {15}, pwcap.data());
+    put_arr("PQUAD", SWG_CASE, SWG_F32, {5}, pquad.data());
+    put_arr("PTRIAD", SWG_CASE, SWG_F32, {10}, ptriad.data());
+    put_i("SWEEP.COUNT", 4);
+    put_arr("SWEEP.IX1", SWG_CASE, SWG_I32, {4}, sw_ix1);
+    put_arr("SWEEP.IX2", SWG_CASE, SWG_I32, {4}, sw_ix2);
+    put_arr("SWEEP.IY1", SWG_CASE, SWG_I32, {4}, sw_iy1);
+    put_arr("SWEEP.IY2", SWG_CASE, SWG_I32, {4}, sw_iy2);
+    put_arr("SWEEP.KSX", SWG_CASE, SWG_I32, {4}, sw_ksx);
+    put_arr("SWEEP.KSY", SWG_CASE, SWG_I32, {4}, sw_ksy);
+    put_arr("SWEEP.IYSTEP", SWG_CASE, SWG_I32, {4}, sw_iystep);
+    ok = ok && w.finish() && sink.close();
+    CHECK(ok);
+  }
+  ServeOptions opt;
+  opt.backend = "cpu";
+  opt.allow_roots = {dir};
+  Server srv(opt);
+  CHECK(srv.init().empty());
+  const bool capped = swg::validated_cap() != swg::FeatureStatus::GpuValidated;
+  const char* want_sub = capped ? "feature gate" : "gpu-implemented only";
+  for (const char* admit : {"", "implemented"}) {
+    if (*admit) ::setenv("SWG_ADMIT", admit, 1);
+    else ::unsetenv("SWG_ADMIT");
+    const std::string r1 = srv.handle("{\"op\":\"load_m1pos\",\"name\":\"spb\",\"capsule\":\"" + cap_path + "\"}");
+    CHECK(r1.find("\"ok\":false") != std::string::npos);
+    CHECK(r1.find(want_sub) != std::string::npos);
+    CHECK(r1.find("\"admission\":\"gpu-validated\"") == std::string::npos);
+    const std::string r2 =
+        srv.handle("{\"op\":\"load_p4\",\"name\":\"spb_p4\",\"parents\":[\"" + cap_path + "\"],\"nests\":[\"" + cap_path +
+                   "\"],\"ngrid\":{\"xpn\":200,\"ypn\":200,\"alpn\":0,\"xlenn\":400,\"ylenn\":400,\"mxn\":2,\"myn\":2}}");
+    CHECK(r2.find("\"ok\":false") != std::string::npos);
+    CHECK(r2.find(want_sub) != std::string::npos);
+    CHECK(r2.find("\"admission\":\"gpu-validated\"") == std::string::npos);
+  }
+  ::unsetenv("SWG_ADMIT");
+  ::unlink(cap_path.c_str());
+  CHECK(::rmdir(dir.c_str()) == 0);
+}
+
 int main() {
   test_formats();
   test_branches();
@@ -651,6 +827,7 @@ int main() {
   test_ascii();
   test_hotfile_binding();
   test_confined_fs();
+  test_serve_spb_release_refusal();
   std::printf("test_nest_unit: %d passed, %d failed\n", g_pass, g_fail);
   return g_fail == 0 ? 0 : 1;
 }

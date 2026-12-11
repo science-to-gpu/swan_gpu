@@ -5,6 +5,6 @@ SWG_1 {
     swg_spec_new; swg_spec_free; swg_spec_put_i32; swg_spec_put_logical; swg_spec_put_f32;
     swg_spec_put_f64; swg_spec_put_text; swg_spec_put_array; swg_spec_put_predecessor;
     swg_create; swg_admitted; swg_advance; swg_snapshot; swg_restore; swg_sync; swg_destroy; swg_reason;
-    swg_solve_iterations; swg_solve_iteration; swg_state_token;
+    swg_solve_iterations; swg_solve_iteration; swg_solve_setup; swg_state_token;
   local: *;
 };

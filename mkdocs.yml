@@ -59,6 +59,7 @@ plugins:
 nav:
   - Home: index.md
   - Getting Started: getting-started.md
+  - Validation Suite: validation.md
   - Benchmarks & Fidelity: benchmarks.md
   - User Manual: user-manual.md
   - Feature Matrix: feature-matrix.md

@@ -74,6 +74,9 @@ int32_t parse_mutant(const std::string& m, bool* known) {
   if (m == "lta") return swg::kM1MutLtaUrsell;
   if (m == "nolim") return swg::kM1MutNoLimiter;
   if (m == "bsbt") return swg::kM1MutBsbtCoef;
+  if (m == "nstat-rdtim") return swg::kM1MutNstatRdtim;
+  if (m == "dyndep-cas") return swg::kM1MutDyndepCas;
+  if (m == "sandl") return swg::kM1MutSandlCoef;
   *known = false;
   return swg::kM1MutNone;
 }
@@ -107,7 +110,7 @@ int main(int argc, char** argv) {
   bool has_yoffs_ov = false, has_cdcap_ov = false, has_tcoll_ov = false;
   float yoffs_ov = 0.f, cdcap_ov = 0.f;
   int32_t tcoll_ov = 1;
-  int32_t canary = swg::kM1CanaryNone, batch = 0, force_iters = 0;
+  int32_t canary = swg::kM1CanaryNone, batch = 0, force_iters = 0, isolve = 1;
 
   for (; argi < argc; ++argi) {
     const std::string a = argv[argi];
@@ -123,6 +126,7 @@ int main(int argc, char** argv) {
     else if (a == "--seed" && argi + 1 < argc) seed = static_cast<uint32_t>(std::strtoul(argv[++argi], nullptr, 10));
     else if (a == "--batch" && argi + 1 < argc) batch = std::atoi(argv[++argi]);
     else if (a == "--iters" && argi + 1 < argc) force_iters = std::atoi(argv[++argi]);
+    else if (a == "--isolve" && argi + 1 < argc) isolve = std::atoi(argv[++argi]);
     else if (a == "--resync") resync = true;
     else if (a == "--force-serial-adddis") force_serial_adddis = true;
     else if (a == "--active-odd") active_odd = true;
@@ -160,7 +164,7 @@ int main(int argc, char** argv) {
   if (has_tcoll_ov) { in.have_tcoll = true; in.tcoll = tcoll_ov; }
 
   std::string adm_reason;
-  const bool admitted = swg::m1pos_admissible(in, &adm_reason);
+  const bool admitted = swg::m1pos_admissible_for_status(in, swg::FeatureStatus::GpuImplemented, &adm_reason);
   if (!admitted) {
     std::fprintf(stderr, "m1pos_admissible refused: %s\n", adm_reason.c_str());
     return 2;
@@ -198,12 +202,13 @@ int main(int argc, char** argv) {
   spec.ncase = ncase;
   spec.tab = &tab.t;
   spec.spcsig = in.t.spcsig;
+  spec.ac1 = (in.t.nstatc == 1) && (in.t.itermx > 1 || in.t.propsc == 3);
   spec.executor = executor;
   spec.mapping = mapping;
   spec.budget_bytes = swg::m1pos_budget_bytes(
       ncase, 1, in.t.mcgrd, in.t.mdc, in.t.msc, tab.base.ncols_dev, tab.ws_reals, tab.t.max_width, !tab.sbot.empty(),
       !tab.coslat.empty(), tab.base.iwind != 0, tab.forcing.frozen_p_ok, tab.base.itriad, tab.base.triad.msc4d,
-      static_cast<int32_t>(tab.af11.size()));
+      static_cast<int32_t>(tab.af11.size()), spec.ac1, tab.has_dyndep_itfre, tab.has_sl);
   swg::M1Qtl2Mode qtl2_mode = swg::M1Qtl2Mode::Auto;
   if (qtl2_str == "stored") qtl2_mode = swg::M1Qtl2Mode::ForceStored;
   else if (qtl2_str == "otf") qtl2_mode = swg::M1Qtl2Mode::ForceOtf;
@@ -250,11 +255,16 @@ int main(int argc, char** argv) {
   std::vector<swg::real> cols(static_cast<size_t>(tab.base.ncols_dev) * np);
   solver.pack_m1cols(in.t.compda, cols.data());
   std::vector<float> scaled_ac2(n_ac2);
+  std::vector<float> scaled_ac1(spec.ac1 ? n_ac2 : 0);
   static const float kFac[8] = {1.0f, 0.9f, 1.1f, 0.8f, 1.2f, 0.95f, 1.05f, 0.7f};
   for (int32_t c = 0; c < ncase; ++c) {
     const float f = (batch > 0) ? kFac[c % 8] : 1.0f;
     for (size_t i = 0; i < n_ac2; ++i) scaled_ac2[i] = in.t.ac2[i] * f;
-    if (!ex->upload_state(c, scaled_ac2.data(), nullptr, &err) || !ex->upload_m1cols(c, cols.data(), &err)) {
+    if (spec.ac1) {
+      for (size_t i = 0; i < n_ac2; ++i) scaled_ac1[i] = in.t.ac1[i] * f;
+    }
+    if (!ex->upload_state(c, scaled_ac2.data(), spec.ac1 ? scaled_ac1.data() : nullptr, &err) ||
+        !ex->upload_m1cols(c, cols.data(), &err)) {
       std::fprintf(stderr, "upload failed: %s\n", err.c_str());
       return 2;
     }
@@ -280,12 +290,12 @@ int main(int argc, char** argv) {
       std::fprintf(stderr, "open savepoint failed: %s\n", err.c_str());
       return 2;
     }
-    // Index sweep & iter records of solve 1
+    // Index sweep & iter records of selected solve (--isolve, default 1)
     std::map<std::tuple<int32_t, int32_t, std::string>, const swg::SpRecord*> sw_rec;
     std::map<std::pair<int32_t, std::string>, const swg::SpRecord*> it_rec;
     int32_t max_sp_iter = 0;
     for (const swg::SpRecord& r : sp.records()) {
-      if (r.isolve != 1) continue;
+      if (r.isolve != isolve) continue;
       if (r.name == "sweep.AC2" || r.name == "sweep.COMPDA") {
         sw_rec[{r.iter, r.sweep, r.name}] = &r;
         if (r.iter > max_sp_iter) max_sp_iter = r.iter;
@@ -313,7 +323,7 @@ int main(int argc, char** argv) {
           if (ia != sw_rec.end() && ic != sw_rec.end()) {
             sp.read_f32(*ia->second, &ref_ac2, &err);
             sp.read_f32(*ic->second, &ref_compda, &err);
-            ex->upload_state(0, ref_ac2.data(), nullptr, &err);
+            ex->upload_state(0, ref_ac2.data(), spec.ac1 ? in.t.ac1 : nullptr, &err);
             // If s == 0, SWCOMP has already zeroed zero_cols & JURSEL/JBIPH for the new iteration!
             if (s == 0) {
               for (int32_t z : in.t.zero_cols)
@@ -475,7 +485,10 @@ int main(int argc, char** argv) {
         swg::M1PosSolver ssol(in, tab, sex.get(), scfg, 1);
         const float f = kFac[c % 8];
         for (size_t i = 0; i < n_ac2; ++i) scaled_ac2[i] = in.t.ac2[i] * f;
-        sex->upload_state(0, scaled_ac2.data(), nullptr, &err);
+        if (spec.ac1) {
+          for (size_t i = 0; i < n_ac2; ++i) scaled_ac1[i] = in.t.ac1[i] * f;
+        }
+        sex->upload_state(0, scaled_ac2.data(), spec.ac1 ? scaled_ac1.data() : nullptr, &err);
         sex->upload_m1cols(0, cols.data(), &err);
         sex->reset_counters(&err);
         ssol.begin(&err);
@@ -510,7 +523,9 @@ int main(int argc, char** argv) {
   out += ",\"admissible_refused\":" + std::string(admitted ? "false" : "true");
   out += ",\"admissible_reason\":\"" + esc(adm_reason) + "\"";
   out += ",\"ibot\":" + std::to_string(in.t.ibot) + ",\"varfr\":" + std::to_string(in.varfr) + ",\"kspher\":" +
-         std::to_string(in.t.kspher) + ",\"jfrc2\":" + std::to_string(in.jfrc2);
+         std::to_string(in.t.kspher) + ",\"jfrc2\":" + std::to_string(in.jfrc2) + ",\"nstatc\":" + std::to_string(in.t.nstatc) +
+         ",\"icond\":" + std::to_string(in.t.icond) + ",\"dyndep\":" + std::to_string(in.t.dyndep) + ",\"propsc\":" +
+         std::to_string(in.t.propsc) + ",\"isolve\":" + std::to_string(isolve);
   out += ",\"mutant\":\"" + esc(mutant_str.empty() ? "none" : mutant_str) + "\"";
   out += ",\"canary\":" + std::to_string(canary);
   out += ",\"batch\":" + std::to_string(ncase);

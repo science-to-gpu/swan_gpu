@@ -8,9 +8,9 @@ SWAN_GPU follows **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** anchored to upst
 
 | Milestone | Scope | Key Guarantees |
 |---|---|---|
-| **`v1.0.0`** *(Stage-1 Operational & Inverse Release)* | Regular Cartesian & spherical grids, `BSBT`/`SORDUP`, stationary full physics (`M1-POS`: `SWIND5`, `IWCAP=7`, `IQUAD=2` DIA, `ITRIAD=1/5` LTA/DCTA, `ISURF=1`, `IBOT=1`), nonstationary transport (`NSTATC=1`), persistent `swg-serve` `12×` nesting, `FullPhysEngine` inverse bathymetry & `swanout1`-exact ROI extraction. | `0` bit differences vs pristine serial SWAN 41.51 (`strict` FP on `sm_61`), `0` spills, `0` PTX, `0` loop allocations, `100%` fail-closed fallback. |
-| **`v1.x`** *(Incremental Validated Expansions)* | Spatially variable friction (`IBOT=2` Collins, `IBOT=3` Madsen, `VARFR=1`) row promotion (`22→25`), nonstationary full physics (`PROPSC=3` S&L, `DYNDEP=1`, hosted `ICOND=4`, `ITFRE=1`), and formal `sm_120` (RTX 5090) architectural sealing (`SWG_VALIDATED_CUDA_ARCHS`). | Backwards-compatible CLI, `swg_run.jsonl`, and `swg-serve/1` protocol; every newly promoted row passes full `V0–V5` oracle parity and independent review. |
-| **`v2.0.0`** *(Full Feature-Complete SWAN 41.51)* | End-to-end GPU admission of curvilinear grids (`OPTG=3`), ambient currents (`ICUR=1`), unstructured triangular meshes (`OPTG=5`), `ST6`, `GEN1–4`, `XNL`, diffraction, obstacles, wave-induced set-up, vegetation, mud, sea ice, Bragg & QC scattering (`173/173` subroutines already `.o`-verified in `src/`). | Complete SWAN 41.51 feature matrix parity under strict oracle verification. |
+| `v1.0.0` *(initial Stage-1 public release; superseded by `v2.0.0`)* | First `strict` `sm_61` row promotion (`22` rows): regular Cartesian & spherical grids, `BSBT`/`SORDUP`, stationary full physics (`M1-POS`), nonstationary transport, `swg-serve` `12×` nesting, `FullPhysEngine` inverse bathymetry. | Historical; every guarantee is carried and extended by `v2.0.0`. |
+| **`v2.0.0`** *(Full Option Accounting & Batch Serving)* | All `128` SWAN 41.51 option values accounted for (`47` gpu-validated + `74` gpu-implemented + `7` host-io, `0` gaps), `swg-serve` v2 batched hourly serving with dynamic per-hour `wet_mask`, hero batch-parallelism benchmark, `sm_120` promotion via one-shot release slot (`SWG_VALIDATED_CUDA_ARCHS` = `61;120`; `sm_120` hero card measured on the release slot `[M]`: `1,079.2×` peak batched throughput), `prod` FP profile parked. | `34` explicit `features.yaml` rows (`47` census values) `gpu-validated` with `0` bit differences vs pristine serial SWAN 41.51 (`strict` FP, `sm_61` + `sm_120`), `0` spills, `0` loop allocations; `74` `gpu-implemented` rows bit-exact in validation builds and fail-closed (embedded Fortran solver) in release builds. |
+| **post-`v2.0.0`** *(Incremental Validated Expansions)* | Row-by-row promotion of `gpu-implemented` rows to `gpu-validated` after critic-passed oracle evidence; promotion of additional CUDA architectures (e.g., `sm_80`/`sm_89`/`sm_90`) into `SWG_VALIDATED_CUDA_ARCHS` after native release-slot receipts and independent review. | Backwards-compatible CLI, `swg_run.jsonl`, and `swg-serve` protocols; every newly promoted row passes full `V0–V5` oracle parity and independent review. |
 
 ---
 
@@ -33,6 +33,7 @@ No feature row is promoted to `gpu-validated` and no public version is tagged un
 - **Oracle Parity (`V0–V3`):** `0` bit differences vs pristine serial SWAN 41.51 (`swgcmp --mode strict`, `gate_m1b_admit_promote.sh`, `gate_fast.sh`).
 - **Build & Sanitizer Hygiene:** Clean `-Werror` builds (`cpu`, `cpu-asan`, `cuda`, `debug`), `0` register spills / `0 B` stack / `0 B` lmem (`-Xptxas=-warn-spills,-warn-lmem-usage,-Werror`), `0` embedded PTX (`cuobjdump -lptx`), `0` `compute-sanitizer` `memcheck`/`racecheck` errors.
 - **Fail-Closed Negative Proofs:** Release binaries must refuse every unvalidated row, unfixtured combination, unsealed CUDA arch, and parked `prod` DSO.
+- **Validated CUDA Architectures (`SWG_VALIDATED_CUDA_ARCHS` = `61;120`):** `gpu-validated` evidence is architecture-scoped. `sm_61` (GTX 1080 Ti) and `sm_120` (RTX 5090) are validated; `sm_120` was added for `v2.0.0` only after the full promotion gate ran natively on the RTX 5090 in a one-shot release slot and an independent review accepted it. A strict build for any other CUDA architecture caps every `gpu-validated` row at `gpu-implemented` (release builds then run the embedded Fortran solver). Adding an architecture requires the same native gate evidence and review.
 - **Documentation & Link Integrity:** `python3 -I docs/site/scripts/check_docs.py` (`0` broken links, valid XML SVGs, cross-checked against `benchmarks.json`) and `mkdocs build --strict`.
 
 ---
@@ -73,10 +74,10 @@ When publishing results generated with SWAN_GPU, please cite **both** the upstre
   doi     = {10.1029/98JC02622}
 }
 
-@software{swan_gpu_v1,
+@software{swan_gpu_v2,
   title   = {SWAN\_GPU: Bit-Exact Ahead-of-Time CUDA GPU Port of SWAN 41.51},
   author  = {{science-to-gpu contributors}},
-  version = {1.0.0},
+  version = {2.0.0},
   year    = {2026},
   url     = {https://github.com/science-to-gpu/swan_gpu},
   license = {GPL-3.0-or-later}

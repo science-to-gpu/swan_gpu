@@ -11,7 +11,7 @@ scripts/gate_m1a_exec.sh sources: nothing here names a host path, a core or an a
 Restartable (owner pause rule): `--resume` continues an interrupted run of the SAME commit after its
 last finished section / timing series (state in <out>/gate_state.json); a fresh run starts from zero.
 
-Round on qa-host (contract, manager order L0036/L0041/L0044): the §4.5 verdict of this gate is
+Round on dev-host (contract, manager order L0036/L0041/L0044): the §4.5 verdict of this gate is
 PROVISIONAL — probe cost model, no promotion and no P credit; the series are indicative numbers of
 the host's card. The gate additionally records, for every executor, the host launches per iteration
 and the per-level ordering cost (ADR-0003: input for lane m0-roof's t_sync* and for lane m1a-perf).
@@ -1018,7 +1018,7 @@ def main():
         return min(cands, key=lambda c: sum(math.log(c[1][p][b]["ratio"]) for p in PROFILES for b in ("B1", "B8")))[0] if cands else None
 
     decision = {"status": "PROVISIONAL — indicative numbers of this host's card with the probe cost model (not physics). Nothing is promoted and no P credit is taken in "
-                          "this lane (contract, round on qa-host): the reference executor stays the default; the controlled promotion series on real kernels is owed by "
+                          "this lane (contract, round on dev-host): the reference executor stays the default; the controlled promotion series on real kernels is owed by "
                           "lane m1a-perf. 'rule_verdict_on_probe' is what the pre-registered rule says for these series, not a selection.",
                 "promoted": False, "default_stays": "levels + cta + dir",
                 "rule": "ratio = paired per-round wall(candidate)/wall(reference), setup charged over %d iterations; passes a profile if the 95 %% interval is <= 0.95 "

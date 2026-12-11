@@ -1,0 +1,197 @@
+{
+ "case": "m3_nstat_dyndep_hotstart",
+ "title": "DYNDEP=1 + ITFRE=1 (time-varying WLEV, rising & falling tide -> CAS > 0 & CAS < 0, STRSSI + SWSIP) + ICOND=4 hotstart full physics",
+ "kind": "structured",
+ "source": "lane m3-nstat-fullphys (SP-B) synthetic compact coastal deck, no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "6b4b36b774827825bb5d1b3e90978791ce728fae04c05359f6aa14d39422a665",
+ "inputs": [
+  {
+   "name": "m3_nstat.bot",
+   "src": "tests/cases/m3_nstat_dyndep_hotstart/m3_nstat.bot",
+   "sha256": "78f0167521bb9d05d217169d27f496c62dfd9bdc4c9a2523a06dc9250caf980c"
+  },
+  {
+   "name": "m3_nstat.tpar",
+   "src": "tests/cases/m3_nstat_dyndep_hotstart/m3_nstat.tpar",
+   "sha256": "a8ede71b78188634cd16515ec1ce79e1fdea657b071151a1deada60c1022cde9"
+  },
+  {
+   "name": "m3_nstat_wlev.dat",
+   "src": "tests/cases/m3_nstat_dyndep_hotstart/m3_nstat_wlev.dat",
+   "sha256": "ac417e719e702963c519d8eb956eee2da2d0de8617f57e1860b0ad5c864cea09"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m3_final.mat",
+  "m3_final.spc",
+  "m3_steps.tab"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "grid": {
+  "mxc": 25,
+  "myc": 17,
+  "mcgrd": 426,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "sp_b": {
+  "branches_targeted": [
+   "DYNDEP=1 + ITFRE=1 SPROSD CAST2=(DEP2-DEP1)*RDTIM (both rising CAS>0 and falling CAS<0)",
+   "STRSSI frequency-space discretization (IMAT5L/IMAT6U) before STRSD",
+   "SWSIP penta-diagonal Stone SIP solver (INT(PNUMS(8))==1)",
+   "Hosted ICOND=4 hotstart from COMPUTE STAT into COMPUTE NONSTAT"
+  ],
+  "effective_hint": {
+   "NSTATC": "0 then 1",
+   "PROPSC": 1,
+   "DYNDEP": 1,
+   "ITFRE": 1,
+   "ICOND": "0 then 4"
+  }
+ },
+ "effective_options": {
+  "MXC": 25,
+  "MYC": 17,
+  "MCGRD": 426,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 6,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 1,
+  "ISURF": 1,
+  "IWCAP": 7,
+  "IWIND": 5,
+  "ITRIAD": 5,
+  "IQUAD": 2,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 200.0,
+  "DY": 200.0,
+  "df/f": 0.1,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 11.0,
+  "DIR": 15.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 0.1,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 1,
+  "ICMAX": 5,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "EPS2": 0.0001,
+  "OUTPUT": 0,
+  "NITER": 20,
+  "LAMBDA": 0.25,
+  "CNL4": 30000000.0,
+  "CSH1": 5.5,
+  "CSH2": 0.833,
+  "CSH3": -1.25,
+  "TRFAC": 4.4,
+  "POWER": 1.333,
+  "URCRI": 0.63,
+  "GAMMA": 0.038,
+  "CDS2": 2.36e-05,
+  "BR": 0.00175,
+  "ALPHA": 1.0,
+  "GAMMA#2": 0.73,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is BSBT",
+  "Solver is SIP",
+  "Current is off",
+  "DCTA (Booij et al, 2009) is employed",
+  "Biphase based on Eldeberky (1996)",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Wind drag is Wu",
+  "Yan/Westhuysen wind input",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [
+  {
+   "IWIND": 2,
+   "IWCAP": 0,
+   "IQUAD": 0
+  },
+  {
+   "IWIND": 5,
+   "IWCAP": 7,
+   "IQUAD": 2
+  }
+ ],
+ "iterations": 6,
+ "accuracy_log_last": [
+  87.29,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 1.933,
+  "label": "[M] single run, nice 19, taskset 3,9, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T11:23:14Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m3_final.mat": "f8c3ca8cb7183e990e89d075897bb10ea35e0d175b9cb26ddef838b8404caafd",
+   "m3_final.spc": "0b5a35ae53975a5fe39666fa603085eee4f8953512fd0576600a6494cac254c6",
+   "m3_steps.tab": "e7a9b46183e6186cfdb55293942935706dd9efb2dbd71c126d57309177094957",
+   "swg_final.hot": "d0d619ccbc88bf766a60c6864b6c0e3fd10ad4321aca88431e4b3beeb51ab115"
+  }
+ }
+}

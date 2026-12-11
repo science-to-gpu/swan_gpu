@@ -65,7 +65,7 @@ M1PosSolver::M1PosSolver(const M1PosInput& in, const M1PosTables& tab, M1PosExec
       topo_at_.assign(np, -1);
       topo_indeg_.assign(nmax, 0);
       topo_ready_.assign(nmax, 0);
-      topo_succ_.assign(4 * nmax, 0);
+      topo_succ_.assign(6 * nmax, 0);  // upwind_depth <= 3 (PROPSC=3 S&L reads up to 6 upwind AC2 points)
       topo_sptr_.assign(nmax + 1, 0);
     }
   }
@@ -157,8 +157,12 @@ bool M1PosSolver::make_orders(std::string* err) {
         for (int32_t i = 0; i < n; ++i) {
           const TTask& t = tk[static_cast<size_t>(i)];
           if (t.flags & (kTDry | kTNoUpwind | kTNoBins)) continue;
-          const int32_t nread = (t.flags & kTSordup) ? 4 : 2;
-          const int32_t src[4] = {t.k[1], t.k[2], t.k[5], t.k[6]};
+          const bool is_sl = tab_.has_sl && i < static_cast<int32_t>(tab_.sl_tasks[s].size()) &&
+                             tab_.sl_tasks[s][static_cast<size_t>(i)].active != 0;
+          const int32_t nread = is_sl ? 6 : ((t.flags & kTSordup) ? 4 : 2);
+          const int32_t k8 = is_sl ? tab_.sl_tasks[s][static_cast<size_t>(i)].k[0] : 1;
+          const int32_t k9 = is_sl ? tab_.sl_tasks[s][static_cast<size_t>(i)].k[1] : 1;
+          const int32_t src[6] = {t.k[1], t.k[2], t.k[5], t.k[6], k8, k9};
           for (int32_t j = 0; j < nread; ++j) {
             const int32_t w = src[j] > 1 ? at[static_cast<size_t>(src[j] - 1)] : -1;
             if (w < 0 || w == i) continue;

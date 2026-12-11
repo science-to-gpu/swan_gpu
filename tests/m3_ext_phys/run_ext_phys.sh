@@ -115,17 +115,78 @@ python3 -I "${ROOT}/tests/m3_ext_phys/verify_cases.py" \
   --cpus "${CPUS}" \
   --json "${OUT_DIR}/oracle_frozen.json"
 
-echo "=== [${LANE}] Step 6: Execute CPU standalone + 69-check verbatim SWAN 41.51 0-bit-diff + 17-mutant suite ==="
+echo "=== [${LANE}] Step 6: Execute CPU standalone + 93-check verbatim SWAN 41.51 0-bit-diff + 10M sext_pow_d + 17-mutant suite ==="
 timeout 120 nice -n 19 taskset -c "${CPUS}" \
   "${BUILD_DIR}/test_ext_phys_cpu" \
   --fortran-ref "${BUILD_DIR}/ref_outputs.bin" \
   --json "${OUT_DIR}/gate_cpu.json"
 
-echo "=== [${LANE}] Step 7: Execute CUDA standalone + verbatim SWAN 41.51 + 19-check CPU-vs-GPU 0-bit-diff via gpu_run.sh ==="
+echo "=== [${LANE}] Step 7: Execute CUDA standalone + verbatim SWAN 41.51 + 28-check CPU-vs-GPU 0-bit-diff via gpu_run.sh ==="
 "${ROOT}/scripts/gpu_run.sh" --label "${GPU_LABEL}" --timeout 120 -- \
   "${BUILD_DIR}/test_ext_phys_cuda" \
   --fortran-ref "${BUILD_DIR}/ref_outputs.bin" \
   --json "${OUT_DIR}/gate_cuda.json"
+
+echo "=== [${LANE}] Step 7b: Live production-path D-M3-HF & D-M3-TGPOW mutant kills on isolated header copies (5/5 RED) ==="
+LIVE_MUT_KILLED=0
+LIVE_MUT_TOTAL=5
+run_live_m3_mutant() {
+  local name="$1"
+  local header="$2"
+  local old_str="$3"
+  local new_str="$4"
+  local mdir="${BUILD_DIR}/mut_${name}"
+  mkdir -p "${mdir}/phys"
+  cp "${ROOT}/src/phys/swind_ext.h" "${ROOT}/src/phys/swcap_ext.h" \
+     "${ROOT}/src/phys/ssurf_ext.h" "${ROOT}/src/phys/nl_ext.h" "${mdir}/phys/"
+  python3 -c '
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+txt = p.read_text(encoding="utf-8")
+old, new = sys.argv[2], sys.argv[3]
+assert old in txt, f"mutant target not found in {p}: {old!r}"
+p.write_text(txt.replace(old, new, 1), encoding="utf-8")
+' "${mdir}/phys/${header}" "${old_str}" "${new_str}"
+  nice -n 19 taskset -c "${CPUS}" g++ \
+    -std=c++17 -O2 -I"${mdir}" -I"${ROOT}/src" \
+    -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Werror \
+    -ffp-contract=off -fno-fast-math \
+    "${ROOT}/tests/m3_ext_phys/test_ext_phys.cpp" \
+    -o "${mdir}/test_mut"
+  local rc=0
+  timeout 120 nice -n 19 taskset -c "${CPUS}" \
+    "${mdir}/test_mut" --fortran-ref "${BUILD_DIR}/ref_outputs.bin" >"${mdir}/out.log" 2>&1 || rc=$?
+  if [[ "${rc}" -eq 0 ]]; then
+    echo "[FAIL] LIVE MUTANT SURVIVED: ${name} (${header})" >&2
+    exit 1
+  fi
+  LIVE_MUT_KILLED=$((LIVE_MUT_KILLED + 1))
+  local diff_line
+  diff_line="$(grep -m1 -E "FAIL|DIFF" "${mdir}/out.log" || true)"
+  echo "[PASS] live mutant killed (${LIVE_MUT_KILLED}/${LIVE_MUT_TOTAL}): ${name} (${header}, rc=${rc}) ${diff_line}"
+}
+
+run_live_m3_mutant "swind4_a2_pow15_revert" "swind_ext.h" \
+  "const real ff3 = mul_f(Profile::powf(tautot, real(1.5f)), add_f(fc, fa));" \
+  "const real ff3 = mul_f(mul_f(tautot, fd), add_f(fc, fa));"
+
+run_live_m3_mutant "swind4_a3_sigmax6_order" "swind_ext.h" \
+  "const real sm3 = mul_f(mul_f(sigmax, sigmax), sigmax);
+  const real sigmax6 = mul_f(sm3, sm3);" \
+  "const real sm2 = mul_f(sigmax, sigmax);
+  const real sigmax6 = mul_f(mul_f(sm2, sm2), sm2);"
+
+run_live_m3_mutant "swind4_sigmax6_1ulp" "swind_ext.h" \
+  "const real sigmax6 = mul_f(sm3, sm3);" \
+  "const real sigmax6 = math::detail::u32_to_f32(math::detail::f32_to_u32(mul_f(sm3, sm3)) + 1u);"
+
+run_live_m3_mutant "swind4_txhfr_x2" "swind_ext.h" \
+  "tauwx = add_f(tauwx, mul_f(txhfr, ufric2));" \
+  "tauwx = add_f(tauwx, mul_f(mul_f(txhfr, real(2.0f)), ufric2));"
+
+run_live_m3_mutant "ssurf_tgpow_fma" "ssurf_ext.h" \
+  "return fma_d(scale, poly, scale);" \
+  "return add_d(scale, mul_d(scale, poly));"
 
 echo "=== [${LANE}] Step 8: Clean scratch & verify disk budget ==="
 rm -rf "${BUILD_DIR}" "${ORACLE_DIR}"

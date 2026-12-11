@@ -233,9 +233,9 @@ def build_speedup_single_run(data):
                  size=11, weight="700", fill=C_SM120_DARK)
 
     # Footnotes
-    svg.text(32, 634, "* Tenerife child runs timed on no-DISSURF diagnostic copies pending 1-row kLaddsFixtures entry before v1.0.0 tag (h01 parent ran verbatim).",
+    svg.text(32, 634, "* Tenerife child runs timed at 40fe94f on no-DISSURF diagnostic copies (h01 parent verbatim); v2.0.0 verbatim DISSURF decks: 0 / 3,138,359 float diffs.",
              size=10.5, fill=C_MUTED)
-    svg.text(32, 650, "+ Madsen (IBOT=3) & Collins (IBOT=2) VARFR passed sm_61 verification (0 bit diffs) and are staged for v1.0.0 22\u219225 validated-row promotion.",
+    svg.text(32, 650, "+ Madsen (IBOT=3) & Collins (IBOT=2) VARFR timed at 40fe94f on the validation build (0 bit diffs); now gpu-validated (strict, sm_61) in v2.0.0.",
              size=10.5, fill=C_MUTED)
     svg.text(32, 666, "Source: docs/site/data/benchmarks.json (strict FP, max |\u0394Hs| = 0.000000 m against pinned serial SWAN 41.51 sha256 bbd80445...).",
              size=10.5, fill=C_MUTED)
@@ -406,7 +406,7 @@ def build_fidelity_scorecard(data):
              size=11.8, fill=C_TEXT)
     svg.text(46, by + 37, "SWAN 41.51's embedded Fortran solver (SWG_FALLBACK=cpu) or terminates explicitly (SWG_FALLBACK=none).",
              size=11.8, fill=C_TEXT)
-    svg.text(32, h - 10, "* 5 child runs (3 basins) used no-DISSURF diagnostic copies pending 1-row kLaddsFixtures; + Madsen/Collins VARFR used val SWG_ADMIT=implemented (staged 22\u219225).",
+    svg.text(32, h - 10, "* 5 child runs (3 basins) timed at 40fe94f on no-DISSURF copies; + Madsen/Collins VARFR timed on the validation build, now gpu-validated (v2.0.0).",
              size=9.8, fill=C_MUTED)
     return svg.render()
 

@@ -1,0 +1,38 @@
+{
+  "oracle_exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "variants": {
+    "jonswap": {
+      "deck": "INPUT.swn",
+      "deck_sha256": "c2f1fea90571e63fcd12eea59303dcbacec87d41a5223d36118219128065f672",
+      "mat_bytes": 16040,
+      "ssurf_nz": 295,
+      "sfric_nz": 409,
+      "outputs": {
+        "swg_final.hot": "f3bcb80996ac91bf0ca84951feffed9a594a553142bca3fd2a9dfbdeb14c9cf6",
+        "m3_ladds.mat": "9c89032fecf6b4b5d53313bf6f5e4f059fd94db18014c7c6748f874c0b29fa8c"
+      }
+    },
+    "collins_varfr": {
+      "deck": "INPUT_collins_varfr.swn",
+      "deck_sha256": "0fb66dce72946bbf9a0c6289d27fdaf8e2d3499382a910826a67b63c30c9b2ad",
+      "mat_bytes": 16040,
+      "ssurf_nz": 287,
+      "sfric_nz": 409,
+      "outputs": {
+        "swg_final.hot": "b08fa2abb6ccf7a3777b11ec884a74dde55b09a3fba3efbf3e49eb3d5d1c595a",
+        "m3_ladds.mat": "d2de0609649da12650f0b6150710081e1ab2794f9d64d6c896c4bf0100aa9add"
+      }
+    },
+    "madsen_varfr": {
+      "deck": "INPUT_madsen_varfr.swn",
+      "deck_sha256": "f4a94f7de5d900269347a1c989df01d6abe7461801dcd4e0a3c7ff7dbd60d980",
+      "mat_bytes": 16040,
+      "ssurf_nz": 255,
+      "sfric_nz": 409,
+      "outputs": {
+        "swg_final.hot": "caf7bf8e234ddf1be10123dc386ea2d8cce2c07b42c4c5852f79059de0554e33",
+        "m3_ladds.mat": "1c20a71ac60829d2d0dfef70fb41ee5628cc3f0b4dbb16291479a9366831d485"
+      }
+    }
+  }
+}

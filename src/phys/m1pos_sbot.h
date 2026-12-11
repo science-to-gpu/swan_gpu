@@ -13,7 +13,7 @@
 //   (swancom2.ftn:518-520) is formed in the SOURCE bins.
 //
 // REAL*4 in the oracle's operation order. LOG10 of a REAL*4 is the libm log10f the serial oracle calls (glibc 2.44 on
-// qa-host), which is CORRECTLY ROUNDED: [M] all 2^31 non-negative finite floats equal (float)log10l(x) (lane
+// dev-host), which is CORRECTLY ROUNDED: [M] all 2^31 non-negative finite floats equal (float)log10l(x) (lane
 // m3-varcf-b2). m1_log10f below reproduces it bit for bit on CPU and CUDA: a binary64 evaluation (fdlibm e_log.c
 // reduction and Lg1..Lg7 kernel, fdlibm e_log10.c log10(2) hi/lo split, every operation an explicit non-contracted
 // IEEE op from math/bits.h, so CPU and device produce the same double), rounded once to binary32, plus the table of

@@ -1,0 +1,434 @@
+{
+ "deck_count": 20,
+ "decks": [
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_gen1_iwind1/INPUT.swn",
+   "deck_sha256": "9ce9ff49ebeb08b275fcd714b86abedacef5c29c504cb24ab4dcdec66c25afa5",
+   "inputs": [
+    {
+     "name": "s2_slope20.bot",
+     "sha256": "12bd6f50d8f63bc721bd461f95240c2a2b83e11987e30c653eb3da85b69ea3a5",
+     "src": "tests/s2/decks/s2_gen1_iwind1/s2_slope20.bot"
+    }
+   ],
+   "name": "s2_gen1_iwind1",
+   "needs_aux_dir": false,
+   "options": [
+    "IGEN=1",
+    "IWIND=1"
+   ],
+   "reference_hot_sha256": "a9d14bd30b376dee2df16f8c2e84ace4fc5df5db8c71a4c67136b9eac19bfd46"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_gen2_iwind2/INPUT.swn",
+   "deck_sha256": "38e33ceb0f62768f85842c9eae18e6e083d370f93e97069a3e5b1a353ff7eab1",
+   "inputs": [
+    {
+     "name": "s2_slope20.bot",
+     "sha256": "12bd6f50d8f63bc721bd461f95240c2a2b83e11987e30c653eb3da85b69ea3a5",
+     "src": "tests/s2/decks/s2_gen2_iwind2/s2_slope20.bot"
+    }
+   ],
+   "name": "s2_gen2_iwind2",
+   "needs_aux_dir": false,
+   "options": [
+    "IGEN=2",
+    "IWIND=2"
+   ],
+   "reference_hot_sha256": "fd83c3d4882790b11247b9d5e26de4d1361b453ec014b54fdcd949ae67189f85"
+  },
+  {
+   "aux": "",
+   "chain_steps": 2,
+   "deck": "tests/s2/decks/s2_nstat_janssen_hjlim/INPUT.swn",
+   "deck_sha256": "537a7807021905d3dac4f6949a986fb079d6874fdfae50db0125d9245851d60b",
+   "inputs": [
+    {
+     "name": "s2_hjlim.bot",
+     "sha256": "7405428146e925c741d3b802ac933b58c017c7ea050e22d6c71ed1a71e97ed58",
+     "src": "tests/s2/decks/s2_nstat_janssen_hjlim/s2_hjlim.bot"
+    }
+   ],
+   "name": "s2_nstat_janssen_hjlim",
+   "needs_aux_dir": false,
+   "options": [
+    "IWIND=4",
+    "NSTATC=1",
+    "HJLIM_REAL8_DT"
+   ],
+   "reference_hot_sha256": "192b95ec158b9a8ad26b139f3839271a04f31741f017369b8ebd61e180d5ac3c"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_cice_varaice/INPUT.swn",
+   "deck_sha256": "4199a905ef7ebd8769bc1f29d799d0596da79e77e2e246a14d4a9068aa353dea",
+   "inputs": [
+    {
+     "name": "s2_cice.aice",
+     "sha256": "eb9c595eb51835a95566587f37965758cd9a92b241200fa894182742604d4b04",
+     "src": "tests/s2/decks/s2_cice_varaice/s2_cice.aice"
+    },
+    {
+     "name": "s2_slope20.bot",
+     "sha256": "12bd6f50d8f63bc721bd461f95240c2a2b83e11987e30c653eb3da85b69ea3a5",
+     "src": "tests/s2/decks/s2_cice_varaice/s2_slope20.bot"
+    }
+   ],
+   "name": "s2_cice_varaice",
+   "needs_aux_dir": false,
+   "options": [
+    "IICE=2",
+    "VARAICE=1"
+   ],
+   "reference_hot_sha256": "b29a29007e57071c1c0c3f391423df298bb0e93555fca1833c2d81636ad23d9e"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_ice_d15/INPUT.swn",
+   "deck_sha256": "81c8648d46967208e3cf7086ebf29a249c9056e460538f96abcc0648a5b8397d",
+   "inputs": [
+    {
+     "name": "s2_ice.bot",
+     "sha256": "7f27716fb706b6a9a7c358b9e02f0e2e87c6c80d35de1e71646e42b4d637497a",
+     "src": "tests/s2/decks/s2_ice_d15/s2_ice.bot"
+    }
+   ],
+   "name": "s2_ice_d15",
+   "needs_aux_dir": false,
+   "options": [
+    "IICE=4"
+   ],
+   "reference_hot_sha256": "852dd28ef2109b1dfd02d26f45000145b8ce154524920bdb207a45cf4aaac253"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_ice_m18/INPUT.swn",
+   "deck_sha256": "91f7e5a28646aa10d74ddb6e61c1d5eaa6bf365fa39fc78abedd65fb515d2f8e",
+   "inputs": [
+    {
+     "name": "s2_ice.bot",
+     "sha256": "7f27716fb706b6a9a7c358b9e02f0e2e87c6c80d35de1e71646e42b4d637497a",
+     "src": "tests/s2/decks/s2_ice_m18/s2_ice.bot"
+    }
+   ],
+   "name": "s2_ice_m18",
+   "needs_aux_dir": false,
+   "options": [
+    "IICE=5"
+   ],
+   "reference_hot_sha256": "f3719467c8abe71d49c5601a2039ef4cf614d12ab308d82eca83846d315d2687"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_ice_r21b/INPUT.swn",
+   "deck_sha256": "83ec5eed99b484c7022688de45ecdd36b8666f81431433654c4dbb8300f15c11",
+   "inputs": [
+    {
+     "name": "s2_ice.bot",
+     "sha256": "7f27716fb706b6a9a7c358b9e02f0e2e87c6c80d35de1e71646e42b4d637497a",
+     "src": "tests/s2/decks/s2_ice_r21b/s2_ice.bot"
+    }
+   ],
+   "name": "s2_ice_r21b",
+   "needs_aux_dir": false,
+   "options": [
+    "IICE=6"
+   ],
+   "reference_hot_sha256": "06317b4098374359e0e87a1be07984001b8845bd7d0421addc5f5039a00f3810"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_veg2/INPUT.swn",
+   "deck_sha256": "37ec4b80ec01a5c7fd061b9ca8cc6b977182b4c9c29b42451ab43e172502f7b9",
+   "inputs": [
+    {
+     "name": "s2_veg2.bot",
+     "sha256": "a6c2d5eb0aadf0f8630904c917e5a0188f02a7c55d8110c84595ff7a93303f99",
+     "src": "tests/s2/decks/s2_veg2/s2_veg2.bot"
+    }
+   ],
+   "name": "s2_veg2",
+   "needs_aux_dir": false,
+   "options": [
+    "IVEG=2"
+   ],
+   "reference_hot_sha256": "af18d13707f8ed7f468d98d2420e88d6653b6c4d66c2348e11e378f6a957ae74"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_turb/INPUT.swn",
+   "deck_sha256": "199d617ccbf198c671c4515d740e390efdd4ee4ad2f6da8fb05668b6df2fb26f",
+   "inputs": [
+    {
+     "name": "s2_turb.bot",
+     "sha256": "d3f7380771ca17f4b2ada97907859b3f2cabc61cf939c66de343e33d07c6cdbf",
+     "src": "tests/s2/decks/s2_turb/s2_turb.bot"
+    },
+    {
+     "name": "s2_turb.trb",
+     "sha256": "1cfe6056c4c316aa5b2b80a46c4a1bd7a926e3f859571219f643eca40aaad566",
+     "src": "tests/s2/decks/s2_turb/s2_turb.trb"
+    }
+   ],
+   "name": "s2_turb",
+   "needs_aux_dir": false,
+   "options": [
+    "ITURBV=1",
+    "VARTUR=1"
+   ],
+   "reference_hot_sha256": "b68f9d579186f2cda58fe6229344fd9cf2c3b12e7bdad1e8857acda57b9274c0"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_brag1/INPUT.swn",
+   "deck_sha256": "65ab45bc9b461f9f5498f2020713cb461fdfbae786804113db0d999c39587387",
+   "inputs": [
+    {
+     "name": "s2_brag.bot",
+     "sha256": "6782a0b8817b293ffa6e9a9740c2154a2c833cab92cd5485b72b1e1e9d8e8214",
+     "src": "tests/s2/decks/s2_brag1/s2_brag.bot"
+    },
+    {
+     "name": "s2_brag.spc",
+     "sha256": "78c9eb9ac7b9b3ef8bf8c5f953739c764ae2caf1d8a39dc5330cb6abef1a5bcc",
+     "src": "tests/s2/decks/s2_brag1/s2_brag.spc"
+    }
+   ],
+   "name": "s2_brag1",
+   "needs_aux_dir": false,
+   "options": [
+    "IBRAG=1"
+   ],
+   "reference_hot_sha256": "83ef054918864c3f2af28d7a9800d0e8e838eff7ab01422ea37cb060fb75770f"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_brag2/INPUT.swn",
+   "deck_sha256": "97d3f047ab33dc974c1f8b58216ce6a3a53ada5bf1d6b6b15dbaf19ee5444e26",
+   "inputs": [
+    {
+     "name": "s2_brag.bot",
+     "sha256": "6782a0b8817b293ffa6e9a9740c2154a2c833cab92cd5485b72b1e1e9d8e8214",
+     "src": "tests/s2/decks/s2_brag2/s2_brag.bot"
+    },
+    {
+     "name": "s2_brag.spc",
+     "sha256": "78c9eb9ac7b9b3ef8bf8c5f953739c764ae2caf1d8a39dc5330cb6abef1a5bcc",
+     "src": "tests/s2/decks/s2_brag2/s2_brag.spc"
+    }
+   ],
+   "name": "s2_brag2",
+   "needs_aux_dir": false,
+   "options": [
+    "IBRAG=2"
+   ],
+   "reference_hot_sha256": "95a809639d533db277ee25836fd010864dc6b29c811a911057374b4285f9120a"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_brag3/INPUT.swn",
+   "deck_sha256": "583b0faba4a1f4e0bec552c5d7cfa79d6ef53c7399484ed9556df9f6a2eb9056",
+   "inputs": [
+    {
+     "name": "s2_brag.bot",
+     "sha256": "6782a0b8817b293ffa6e9a9740c2154a2c833cab92cd5485b72b1e1e9d8e8214",
+     "src": "tests/s2/decks/s2_brag3/s2_brag.bot"
+    },
+    {
+     "name": "s2_brag.spc",
+     "sha256": "78c9eb9ac7b9b3ef8bf8c5f953739c764ae2caf1d8a39dc5330cb6abef1a5bcc",
+     "src": "tests/s2/decks/s2_brag3/s2_brag.spc"
+    }
+   ],
+   "name": "s2_brag3",
+   "needs_aux_dir": false,
+   "options": [
+    "IBRAG=3"
+   ],
+   "reference_hot_sha256": "45bd4410fc946f65185929962c2c6059762771e1708cc8de27f3fcd5f35564d0"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_brag4/INPUT.swn",
+   "deck_sha256": "2a4254154589e51688cc3f3398509a0ae305ee42d2db6f4760d7dfa5a72d20b3",
+   "inputs": [
+    {
+     "name": "s2_brag.bot",
+     "sha256": "6782a0b8817b293ffa6e9a9740c2154a2c833cab92cd5485b72b1e1e9d8e8214",
+     "src": "tests/s2/decks/s2_brag4/s2_brag.bot"
+    },
+    {
+     "name": "s2_brag.spc",
+     "sha256": "78c9eb9ac7b9b3ef8bf8c5f953739c764ae2caf1d8a39dc5330cb6abef1a5bcc",
+     "src": "tests/s2/decks/s2_brag4/s2_brag.spc"
+    }
+   ],
+   "name": "s2_brag4",
+   "needs_aux_dir": false,
+   "options": [
+    "IBRAG=4"
+   ],
+   "reference_hot_sha256": "28e73253be23c6bb94e14a17e7691b0e8185cb888c95f11b4240b921ef70721f"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_kreptx/INPUT.swn",
+   "deck_sha256": "aae68641b345cf376d03404cdbac4cdaf56194fa4622c9446f28588cdea1ea45",
+   "inputs": [
+    {
+     "name": "s2_kreptx.bot",
+     "sha256": "46d5d7402f595dfd55045a69f4ab77f7e7c2412b7d3daaab0abbd50e1f0576fa",
+     "src": "tests/s2/decks/s2_kreptx/s2_kreptx.bot"
+    }
+   ],
+   "name": "s2_kreptx",
+   "needs_aux_dir": false,
+   "options": [
+    "KREPTX=1"
+   ],
+   "reference_hot_sha256": "0bf887154dbac6490ddadfa3d13bb2cec82b1f670e418d02f4c2bd440c9d1248"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_flags_off/INPUT.swn",
+   "deck_sha256": "534158e979754443dee6f6d9c3213c2a617c70226a8881c19c94768232b8ee17",
+   "inputs": [
+    {
+     "name": "s2_flags.bot",
+     "sha256": "cbf517b1f48c5c62678f9dd393f289c50d3549e838bcfc7749e48dbea8cbdd7b",
+     "src": "tests/s2/decks/s2_flags_off/s2_flags.bot"
+    },
+    {
+     "name": "s2_flags.cur",
+     "sha256": "b3ee28b086617dbd92e900f93da275a1a834f07a7d58799702707d6b4d2e3004",
+     "src": "tests/s2/decks/s2_flags_off/s2_flags.cur"
+    }
+   ],
+   "name": "s2_flags_off",
+   "needs_aux_dir": false,
+   "options": [
+    "IREFR=0",
+    "ITFRE=0",
+    "BRESCL=0"
+   ],
+   "reference_hot_sha256": "ac6299b1d05a6dfffe4cf3dac9122ba8caafa92b9ff8a28367ae2128aa9fbe39"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_triad_ftim_biph2/INPUT.swn",
+   "deck_sha256": "f3c2f1c53e5b8e24aa38ddb47779259d0d4513fcf857cad0d7056b22073a59d5",
+   "inputs": [
+    {
+     "name": "s2_ftim.bot",
+     "sha256": "25610c151c8b6e8aff14a95fefb9f8e910fc0f4ccf945ff14c7ef9ac661bf613",
+     "src": "tests/s2/decks/s2_triad_ftim_biph2/s2_ftim.bot"
+    }
+   ],
+   "name": "s2_triad_ftim_biph2",
+   "needs_aux_dir": false,
+   "options": [
+    "ITRIAD=3",
+    "IBIPH=2",
+    "ISURF=4",
+    "IBOT=4"
+   ],
+   "reference_hot_sha256": "365c8a880efe609dd84094ef907345fa26bbec2b369b190450b36ad2083e135d"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_wcap3_drag2/INPUT.swn",
+   "deck_sha256": "b0306429df8a12e62bd1127c2a1ed03f153ef74908b32cb2d4081097ad452b2f",
+   "inputs": [
+    {
+     "name": "s2_slope20.bot",
+     "sha256": "12bd6f50d8f63bc721bd461f95240c2a2b83e11987e30c653eb3da85b69ea3a5",
+     "src": "tests/s2/decks/s2_wcap3_drag2/s2_slope20.bot"
+    }
+   ],
+   "name": "s2_wcap3_drag2",
+   "needs_aux_dir": false,
+   "options": [
+    "IWCAP=3",
+    "IDRAG=2"
+   ],
+   "reference_hot_sha256": "baef566ce0e50966f0ef28e3e130c8c862d69ebf7d3f7fafda8bfc8e788974a1"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_wcap4_biph3/INPUT.swn",
+   "deck_sha256": "f016d07be37542bd747af19abefd85da060cd5df5b13982b3992f1741bdf64e0",
+   "inputs": [
+    {
+     "name": "s2_wcap4.bot",
+     "sha256": "20cc522ee930fa095a8f347b8f18460a7ef46d75dddb773eb5bc3cd408c7fccf",
+     "src": "tests/s2/decks/s2_wcap4_biph3/s2_wcap4.bot"
+    }
+   ],
+   "name": "s2_wcap4_biph3",
+   "needs_aux_dir": false,
+   "options": [
+    "IWCAP=4",
+    "IBIPH=3"
+   ],
+   "reference_hot_sha256": "0d844e4eba7df427fc1a984a1eac58c70ea9830e6c0c29894735e499f59f4365"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_drag5_fan/INPUT.swn",
+   "deck_sha256": "ca27e340e9e0313bbf5d672bd195811e6829046306abe5bf96a4f9b4fa5bd89a",
+   "inputs": [
+    {
+     "name": "s2_slope20.bot",
+     "sha256": "12bd6f50d8f63bc721bd461f95240c2a2b83e11987e30c653eb3da85b69ea3a5",
+     "src": "tests/s2/decks/s2_drag5_fan/s2_slope20.bot"
+    }
+   ],
+   "name": "s2_drag5_fan",
+   "needs_aux_dir": false,
+   "options": [
+    "IDRAG=5"
+   ],
+   "reference_hot_sha256": "384972417d7f067b8dd997910bd5f773ba1707aeecaea432135caa86136205e4"
+  },
+  {
+   "aux": "",
+   "chain_steps": 1,
+   "deck": "tests/s2/decks/s2_drag6_ecmwf/INPUT.swn",
+   "deck_sha256": "bcf904068d788b307c0ce1d047fc517a91340e5ab891229e488e3dbc15af5107",
+   "inputs": [
+    {
+     "name": "s2_slope20.bot",
+     "sha256": "12bd6f50d8f63bc721bd461f95240c2a2b83e11987e30c653eb3da85b69ea3a5",
+     "src": "tests/s2/decks/s2_drag6_ecmwf/s2_slope20.bot"
+    }
+   ],
+   "name": "s2_drag6_ecmwf",
+   "needs_aux_dir": false,
+   "options": [
+    "IDRAG=6"
+   ],
+   "reference_hot_sha256": "d005c23b12080db8825bb18741be39aec43fe2ad7cc5470103d9febe4865a41a"
+  }
+ ],
+ "oracle_exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f"
+}

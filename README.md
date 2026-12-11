@@ -1,14 +1,40 @@
-# SWAN_GPU — Bit-Exact GPU Acceleration for SWAN 41.51
+# SWAN_GPU `v2.0.0` — Bit-Exact GPU Acceleration for SWAN 41.51
 
 [![SWAN 41.51 Compatible](https://img.shields.io/badge/SWAN-41.51_Compatible-0284c7?style=flat-square)](https://swanmodel.sourceforge.io/)
-[![CUDA sm_61 & sm_120](https://img.shields.io/badge/CUDA-sm__61_%7C_sm__120-059669?style=flat-square)](https://science-to-gpu.github.io/swan_gpu/benchmarks/)
+[![CUDA validated: sm_61 | sm_120](https://img.shields.io/badge/CUDA_validated-sm__61_%7C_sm__120-059669?style=flat-square)](https://science-to-gpu.github.io/swan_gpu/benchmarks/)
 [![Oracle Parity: 0 Bit Diffs](https://img.shields.io/badge/Oracle_Parity-0_Bit_Diffs-10b981?style=flat-square)](https://science-to-gpu.github.io/swan_gpu/benchmarks/#bit-exact-fidelity)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-4f46e5?style=flat-square)](LICENSE)
 [![Documentation](https://img.shields.io/badge/Docs-GitHub_Pages-0ea5e9?style=flat-square)](https://science-to-gpu.github.io/swan_gpu/)
 [![AI Agents: llms.txt](https://img.shields.io/badge/AI_Agents-llms.txt-0f172a?style=flat-square)](https://science-to-gpu.github.io/swan_gpu/llms.txt)
 
-> **How fast is SWAN_GPU, and is it identical to official SWAN 41.51?**
-> **13×–29× faster** end-to-end on real coastal domains on a GTX 1080 Ti (**51×–111×** single-run kernel and **up to 1,016×** batched on an RTX 5090), with **0 bit differences (`max |ΔHs| = 0.000000 m`)** against pristine serial SWAN 41.51 — hosted by SWAN's own Fortran front end with a **100% fail-closed feature gate** and **zero runtime compilation**.
+> [!IMPORTANT]
+> **Upstream Attribution & Non-Affiliation Notice**
+> **SWAN (Simulating WAves Nearshore) 41.51** was created and is copyrighted by **Delft University of Technology (TU Delft)** (*Copyright © 1993–2024 Delft University of Technology*, licensed under **GNU GPL-3.0-or-later** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)).
+> **SWAN_GPU is an independent community GPU port** and is **not affiliated with, endorsed by, or maintained by TU Delft or the official SWAN development team.**
+
+> **How fast is SWAN_GPU, and is it identical to official SWAN 41.51?** Up to **`1,079.2×`** batched throughput vs serial SWAN 41.51 when one RTX 5090 is filled with a batch of cases and **`96.5×`** aggregate throughput on a GTX 1080 Ti (`[M]`, hero chart below), **13×–29×** end-to-end on single real coastal runs, and **0 bit differences** on every validated path — hosted by SWAN's own Fortran front end with a fail-closed feature gate and zero runtime compilation.
+
+## Fill the GPU: Peak Batch Parallelism vs Serial SWAN 41.51 `[M]`
+
+![SWAN_GPU hero benchmark: VRAM-saturated batch parallelism vs serial SWAN 41.51](docs/site/assets/charts/hero_vram_batch_scaling.svg)
+
+- **`1,079.2×` batched throughput vs serial SWAN 41.51** on one **RTX 5090** (`sm_120`, 32 GB, release-validated) solving
+  `B=1024` independent copies of `haringvliet01` at once at `78.6 %` of the card's VRAM (`48.6×` for a single run, `B=1`:
+  a `22.2×` batch gain); pushed to **`B=1146` = `82.9 %` of VRAM** it still gives `780.2×` (`queue/cta`, after
+  `graph/hybrid` was refused at admission for its arena budget).
+- **`96.5×` aggregate throughput vs serial SWAN 41.51** on one **GTX 1080 Ti** (`sm_61`, 11 GiB, release-validated) at
+  **`B=396` = `87.7 %` of the card's VRAM** (`23.3×` for a single run, `B=1`); peak and VRAM-saturated batch coincide.
+- **`0` CRC mismatches across `4,100` CRC-verified batched copies** (`907` on `sm_61`, `3,193` on `sm_120`; the final
+  timed repeat at each batch size is CRC-checked, out of `9,107` timed batched solves = `2,721` + `6,386`): every
+  verified copy ends with the final-AC2 CRC-32 of the CUDA lockstep run that matched the pristine serial SWAN 41.51
+  savepoint after all `72` sweeps (`0` bit diffs), checked natively on each card.
+- Speedup = serial wall on one CPU core of the same host (full run incl. I/O) / (GPU solve wall / `B`). Each card is
+  compared against serial SWAN 41.51 on its own host: `sm_61` against the pinned build (sha256 `bbd804459840…`, `21.4 s`),
+  `sm_120` against a cross-host attested build of the same tarball and patches (sha256 `013bcd2ff679…`, `53/53` outputs
+  byte-identical to the pinned build, `24.7 s`, timed on a loaded shared host). Receipts sha256 `b6e8837d8919…` (`sm_61`)
+  and `c1d7728265d7…` (`sm_120`). Single-run and
+  operational end-to-end speedups are reported separately below — **the main GPU gains come from larger grids and from
+  filling the card with batched work** (see the [Scaling & Batch Planning Guide](#scaling-batch-planning-guide)).
 
 ---
 
@@ -30,24 +56,87 @@
 | **Canairy Nest** (`B=1` solve) | `315×246` sph (`49k` pts), `NoDia` | `30.93 s` | **`0.70 s` (`43.9×`)** | **`0.29 s` (`107.7×`)** | **0 bit diffs (`5c8229b7`)** |
 | **Haringvliet01** (`B=1` solve) | `99×89` Cart (`5.2k` pts), full DIA | `20.79 s` | **`0.91 s` (`22.7×`)** | **`0.41 s` (`51.1×`)** | **0 bit diffs (`d1817753`)** |
 
-<sub>\* 6 real Tenerife runs across 4 basins (`h01` parent + `TNF-MART-5` ×3 friction variants + `TNF-LASA-5` + `TNF-MEDA-10`). The 5 child runs were timed on diagnostic copies with `DISSURF` omitted from `BLOCK` pending the final 1-row `kLaddsFixtures` allowlist update before the `v1.0.0` tag (`h01` parent ran verbatim with zero edits, verifying `parent.mat`, `takeoffs.spec`, and `PRINT`; child runs verified `.mat` and `PRINT`). + Madsen (`IBOT=3`) and Collins (`IBOT=2`) spatially variable friction (`VARFR`) ran on the validation build (`SWG_ADMIT=implemented`), passed `sm_61` promotion verification (`0` bit diffs), and are staged for the `v1.0.0` `22→25` validated-row promotion. RTX 5090 (`sm_120`) measurements come from pre-seal development run `82e536b` (strict FP, `0` bit diffs); formal `sm_120` architectural sealing is pending.</sub>
+<sub>\* 6 real Tenerife runs across 4 basins (`h01` parent + `TNF-MART-5` ×3 friction variants + `TNF-LASA-5` + `TNF-MEDA-10`). The 5 child-run timings were measured at commit `40fe94f` on diagnostic copies with `DISSURF` omitted from `BLOCK` (that output combination was not yet admitted then; `h01` parent ran verbatim with zero edits, verifying `parent.mat`, `takeoffs.spec`, and `PRINT`; child runs verified `.mat` and `PRINT`). In `v2.0.0` the verbatim release decks including `DISSURF` run on the strict `sm_61` release build with `0 / 3,138,359` float diffs vs serial SWAN 41.51; their end-to-end timings were not re-measured `[U]`. + Madsen (`IBOT=3`) and Collins (`IBOT=2`) spatially variable friction (`VARFR=1`) ran at `40fe94f` on the validation build (`SWG_ADMIT=implemented`, `0` bit diffs); all three rows have since been promoted and are `gpu-validated` (`strict`, `sm_61`) among the `34` explicit `features.yaml` rows of `v2.0.0`. RTX 5090 (`sm_120`) measurements come from development run `82e536b` (strict FP, `0` bit diffs), taken before the `v2.0.0` `sm_120` release promotion and not re-measured on the release build `[U]`.</sub>
 
-### Operational 12× Nesting & Batched Inverse Bathymetry Throughput
+### Operational 12× Nesting, GPU Generation Scaling & Batched Inverse Bathymetry
 
-![SWAN_GPU Operational 12x Nesting & Batched Inverse Throughput](docs/site/assets/charts/throughput_batched.svg)
+![SWAN_GPU Generation Scaling: GTX 1080 Ti vs RTX 5090](docs/site/assets/charts/gpu_generation_scaling.svg)
 
-- **Operational `12× parent → nest` (`swg-serve`):** **`11.05 s`** total wall on a single GTX 1080 Ti for **24 distinct-forcing solves** + device-resident `NESTOUT`/`BOUNDNEST1` handoff + **24 bit-exact MAT-5 files** (`64.7×` faster than serial SWAN 41.51; **`13.2×`** faster than a 16-rank CPU MPI baseline of `145.3 s`; `6.92 GB` VRAM; `0` allocations in solve loop).
-- **Batched Inverse Bathymetry (`FullPhysEngine`):** **`18.0 s`** (`sm_61`) / **`10.1 s`** (`sm_120` dev) for 64 seabed variants of `FIX-WD-5` (cold + `ICOND=4` warm starts + 11 `swanout1`-exact ROI fields + cold finalist verification), and up to **`28.2 ms/case` (`1,016×` serial)** for `B=64` Canairy Parent on RTX 5090.
+- **Operational `12× parent → nest` (`swg-serve`, 24 MAT-5 files, `0 / 12.89M` diffs):** **`11.05 s`** (`64.7×` `[I]` vs `12×` single-pair serial equiv `714.9 s`; `13.2×` vs 16-rank MPI) on a release-validated **GTX 1080 Ti (`sm_61`)**, dropping to **`3.54 s`** (**`202×` `[I]`**, `3.12×` cross-host vs `sm_61`, `41.1×` vs 16-rank MPI) on an **RTX 5090 (`sm_120`, 33.7 GB, development validation build `82e536b`)** (`6.92 GB` VRAM; `0` loop allocations).
+- **Batched Inverse Bathymetry (`FullPhysEngine`, zero disk I/O):** **`18.01 s`** (`sm_61`) / **`5.79 s`** (`sm_120`, development validation build) for 64 seabed variants of `FIX-WD-5` (**`42.62 s`** for `TNF-MART-5 B=100` on `sm_120`, `156×` `[I]` vs serial equiv); kernel-only batched throughput reaches **`28.2 ms/case` (`1,016×` `[I]`, `64×` repeated forcing)** on Canairy Parent `B=64` on RTX 5090.
+
+## Scaling & Batch Planning Guide
+
+**A GPU is fast when it is full.** One small SWAN run cannot keep thousands of GPU cores busy: the Gauss–Seidel sweeps
+expose only a few hundred independent grid points per wavefront. The large speedups come from **giving the GPU more
+independent work at once** — larger grids and, above all, **many cases solved in one batch** — until the streaming
+multiprocessors are saturated and VRAM is the limit.
+
+Measured `[M]` on a GTX 1080 Ti (`sm_61`, 11 GiB) with `haringvliet01` (full GEN3 physics, `18` iterations), every batch
+member bit-checked against the serial-verified state (receipt `tools/bench_hero_vram.py`):
+
+| B | executor | GPU solve wall | per case | cases / s | speedup vs serial | VRAM (process peak) | CRC = reference |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| `1` | `graph/hybrid` | `0.92 s` | `918 ms` | `1.09` | **`23.3×`** | `198 MiB` (`1.8 %`) | `1/1` |
+| `2` | `graph/hybrid` | `1.04 s` | `521 ms` | `1.92` | **`41.1×`** | `222 MiB` (`2.0 %`) | `2/2` |
+| `4` | `graph/hybrid` | `1.61 s` | `402 ms` | `2.49` | **`53.3×`** | `272 MiB` (`2.4 %`) | `4/4` |
+| `8` | `graph/hybrid` | `2.32 s` | `290 ms` | `3.44` | **`73.7×`** | `370 MiB` (`3.3 %`) | `8/8` |
+| `16` | `graph/hybrid` | `4.23 s` | `264 ms` | `3.79` | **`81.1×`** | `566 MiB` (`5.0 %`) | `16/16` |
+| `32` | `graph/hybrid` | `7.54 s` | `236 ms` | `4.24` | **`90.8×`** | `958 MiB` (`8.5 %`) | `32/32` |
+| `64` | `graph/hybrid` | `14.53 s` | `227 ms` | `4.41` | **`94.3×`** | `1,742 MiB` (`15.5 %`) | `64/64` |
+| `128` | `graph/hybrid` | `28.65 s` | `224 ms` | `4.47` | **`95.7×`** | `3,312 MiB` (`29.4 %`) | `128/128` |
+| `256` | `graph/hybrid` | `56.98 s` | `223 ms` | `4.49` | **`96.2×`** | `6,452 MiB` (`57.3 %`) | `256/256` |
+| `396` | `graph/hybrid` | `87.87 s` | `222 ms` | `4.51` | **`96.5×`** | `9,884 MiB` (`87.7 %`) | `396/396` |
+
+<sub>Serial reference: pinned pristine SWAN 41.51 (`gfortran -O`, sha256 `bbd804459840…`) on one core of the same host, `21.41 s` per full run (1-min load average `2.0` before / `1.7` after). Peak throughput and VRAM saturation coincide at `B=396` (`87.7 %`; no executor fallback). Receipt sha256 `b6e8837d8919…` (clean source commit `5d4c6b3`, GPU idle under the held lock).</sub>
+
+The same deck on an RTX 5090 (`sm_120`, 32 GB, 170 SMs), checked natively against the serial savepoints:
+
+| B | executor | GPU solve wall | per case | cases / s | speedup vs serial | VRAM (process peak) | CRC = reference |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| `1` | `graph/hybrid` | `0.51 s` | `508 ms` | `1.97` | **`48.6×`** | `556 MiB` (`1.7 %`) | `1/1` |
+| `2` | `graph/hybrid` | `0.42 s` | `209 ms` | `4.78` | **`118.0×`** | `580 MiB` (`1.8 %`) | `2/2` |
+| `4` | `graph/hybrid` | `0.47 s` | `118 ms` | `8.45` | **`208.6×`** | `630 MiB` (`1.9 %`) | `4/4` |
+| `8` | `graph/hybrid` | `0.88 s` | `109 ms` | `9.14` | **`225.7×`** | `728 MiB` (`2.2 %`) | `8/8` |
+| `16` | `graph/hybrid` | `0.98 s` | `61 ms` | `16.38` | **`404.4×`** | `924 MiB` (`2.8 %`) | `16/16` |
+| `32` | `graph/hybrid` | `1.26 s` | `39 ms` | `25.48` | **`629.1×`** | `1,316 MiB` (`4.0 %`) | `32/32` |
+| `64` | `graph/hybrid` | `2.05 s` | `32 ms` | `31.17` | **`769.6×`** | `2,100 MiB` (`6.4 %`) | `64/64` |
+| `128` | `graph/hybrid` | `3.53 s` | `28 ms` | `36.30` | **`896.3×`** | `3,670 MiB` (`11.3 %`) | `128/128` |
+| `256` | `graph/hybrid` | `6.35 s` | `25 ms` | `40.30` | **`995.2×`** | `6,810 MiB` (`20.9 %`) | `256/256` |
+| `512` | `graph/hybrid` | `11.97 s` | `23 ms` | `42.78` | **`1056.4×`** | `13,086 MiB` (`40.1 %`) | `512/512` |
+| `1024` | `graph/hybrid` | `23.43 s` | `23 ms` | `43.70` | **`1079.2×`** | `25,642 MiB` (`78.6 %`) | `1024/1024` |
+| `1146` | `queue/cta` | `36.27 s` | `32 ms` | `31.59` | **`780.2×`** | `27,028 MiB` (`82.9 %`) | `1146/1146` |
+
+<sub>Serial reference: pristine SWAN 41.51 built on that host from the same tarball and patches (sha256 `013bcd2ff679…`; a different ELF hash than the pin because of the toolchain prefix, `53/53` outputs byte-identical to the pinned build) on one core, `24.694 s` per full run, timed while the shared host was loaded (1-min load average `21.2` before / `28.2` after on 32 threads), so the `sm_120` speedups may be somewhat higher than against a quiet-host serial run. Last row: `graph/hybrid` was refused at admission (arena `29.48 GB` above its `28.24 GB` budget), `queue/cta` admits the larger batch at lower per-case speed. Receipt sha256 `c1d7728265d7…` (clean source commit `26d7b52`, GPU idle under the held lock; `26d7b52` differs from `5d4c6b3` only in the receipt tool's GPU-process name parsing).</sub>
+
+How to plan a workload:
+
+1. **Batch cases that share a grid.** Forcing, boundary, water-level, bathymetry or friction variants of one basin go into
+   one batch (`swg-serve` `run_stage21`/`run_p4`, `FullPhysEngine` for inverse loops). Each case keeps its own state; grid
+   tables are shared.
+2. **Size the batch from VRAM.** Measure B=1 and B=2 once (VRAM grows linearly per case), then
+   `B_max ≈ (0.85 × VRAM_total − fixed) / per_case`. Here: `≈ 24.5 MiB` per case → `B = 396` fills
+   `88 %` of an 11 GiB GTX 1080 Ti and `B = 1146` fills `83 %` of a 32 GB RTX 5090.
+3. **Expect throughput, not latency.** A batch of `B` takes longer than one case; cases per second rise until the SMs
+   saturate (here the gain flattens near `B = 128`). Bigger cards (more SMs) and bigger grids keep scaling further.
+4. **Keep one process alive.** A persistent `swg-serve` session amortizes start-up, table builds and file I/O across
+   hours/variants; many short CLI runs re-pay them every time.
+5. **Small grids saturate early, large grids late.** A `5k`-point basin needs `B ≥ 64` to fill a 28-SM GTX 1080 Ti; a
+   `50k`-point basin fills it at a much smaller `B`; a 170-SM RTX 5090 needs roughly 6× more parallel work than the 1080 Ti `[I]`.
+6. **Stay fail-closed.** Every member of a batch passes the same admission as a single run: options that are not
+   `gpu-validated` fall back to SWAN's Fortran solver (or refuse with `SWG_FALLBACK=none`), never approximated.
 
 ---
 
 ## Is It Identical to Official SWAN 41.51?
 
-**Yes — bit-for-bit on every strict-FP validated path.** Every GPU routine reproduces the exact serial Gauss–Seidel read versions, operation order, and math of pristine serial SWAN 41.51 (`gfortran -O`, SHA-256 pinned tarball in [`oracle/SHA256SUMS`](oracle/SHA256SUMS)).
+**Yes — bit-for-bit on every strict-FP validated path.** Every GPU routine reproduces the exact serial Gauss–Seidel read versions, operation order, and math of pristine serial SWAN 41.51 (`gfortran -O`, SHA-256 pinned tarball in [`oracle/SHA256SUMS`](oracle/SHA256SUMS)). Across our live **[14-deck Community Validation Suite](https://science-to-gpu.github.io/swan_gpu/validation/)**, shipped release `swangpu` (`SWG_FALLBACK=none`, `15` authoritative CUDA dispatches) matched serial SWAN 41.51 across **`52 / 52` byte-identical output files**, **`144,417,640` float32 words** (`142,460,890` AC2 + `1,956,750` MAT), and **`1,366` table values** with **`0` bit differences**:
 
-![SWAN_GPU Bit-Exact Verification Scorecard](docs/site/assets/charts/fidelity_scorecard.svg)
+![Real 2D Coastal Wavefields: Serial SWAN 41.51 vs Release CUDA SWAN_GPU](docs/site/assets/charts/community_2d_wavefields.svg)
 
-- **Fail-Closed by Construction:** Before launching any GPU kernel, `libswg` evaluates every reachable option against [`features.yaml`](features.yaml) and the active slice predicate. Unsupported options never silently approximate: by default (`SWG_FALLBACK=cpu`), the run executes SWAN 41.51's embedded Fortran solver seamlessly and records why in `PRINT` and `swg_run.jsonl`; with `SWG_FALLBACK=none`, it aborts explicitly with exit status `-4`.
+![SWAN_GPU Community Validation Scorecard](docs/site/assets/charts/community_testbank_parity.svg)
+
+- **Fail-Closed by Construction:** Before launching any GPU kernel, `libswg` evaluates every reachable option against [`features.yaml`](features.yaml) and the active slice predicate. Unsupported options never silently approximate: by default (`SWG_FALLBACK=cpu`), the run executes SWAN 41.51's embedded Fortran solver seamlessly (`advance_status = 1`) and records why in `PRINT` and `swg_run.jsonl`; with `SWG_FALLBACK=none`, GPU dispatch aborts explicitly with **`advance_status = -4`** (recording a terminating error in `PRINT`/`Errfile` without writing `norm_end` or scored outputs).
 - **Ahead-of-Time Native SASS Only:** Zero Python, zero JAX, zero runtime PTX JIT (`0` embedded PTX files verified by `cuobjdump -lptx`), `0 B` register spills on both `sm_61` and `sm_120`, and `<= 0.5 s` cold start.
 
 ---
@@ -131,14 +220,21 @@ Expected dispatch line in `PRINT`:
 
 ---
 
-## Current Validation & Release Status (`v1.0.0`)
+## Current Validation & Release Status (`v2.0.0`)
 
 | Area | Status | Details |
 |---|---|---|
-| **Stage-1 Operational & Inverse (`v1.0.0`)** | **Validated (`strict`, `sm_61`)** | Regular Cartesian & spherical (`KSPHER=0/1`) grids; `BSBT`/`SORDUP`; stationary full physics (`GEN3 WESTH`/`SWIND5`, `IWCAP=7`, `IQUAD=2` DIA, `ITRIAD=1/5` LTA/DCTA, `ISURF=1`, `IBOT=1` JONSWAP); nonstationary transport (`NSTATC=1`); `parent→nest` `swg-serve`; `FullPhysEngine` inverse bathymetry & `swanout1`-exact ROI extraction. |
-| **Spatially Variable Friction (`IBOT=2/3`, `VARFR`)** | **Implemented & `sm_61`-verified** | Collins & Madsen spatially variable friction + `FullPhysEngine::update_friction()` verified `0` bit diffs; staged for `22→25` row promotion. |
-| **RTX 5090 (`sm_120`)** | **Pre-seal dev verified** | `0` bit diffs & `0` spills verified in run `82e536b`; formal `sm_120` CP2 seal gates release-build admission (`SWG_VALIDATED_CUDA_ARCHS`). |
-| **Full SWAN 41.51 Physics & Grids (`v2.0.0` roadmap)** | **Subroutines verified (`173/173` `.o`)** | Nonstationary full physics (`S&L`, `DYNDEP`, `ICOND=4`), curvilinear (`OPTG=3`), currents (`ICUR=1`), unstructured (`OPTG=5`) upwind DAG, `ST6`, `GEN1–4`, `XNL`, `Ice/Mud/Veg/Bragg/QCM/Diffraction/Obstacles` verified at routine/prep level; automatically route to embedded Fortran fallback until wired & promoted. |
+| **Option accounting (`v2.0.0`)** | **`128 / 128`, `0` gaps** | `47` gpu-validated + `74` gpu-implemented + `7` host-io (see below); machine census `docs/FULL_RELEASE_MATRIX.json`. |
+| **Release architectures** | **`sm_61` + `sm_120` validated** | `SWG_VALIDATED_CUDA_ARCHS` (`61;120`) lists the CUDA architectures whose strict release evidence is ratified; `sm_120` was promoted by the one-shot release slot (native gate + independent review). RTX 5090 (`sm_120`) speed numbers below come from development validation builds `[M]`; the `sm_120` hero card is measured natively on the release slot `[M]` (`1,079.2×` peak batched throughput, receipt `c1d7728265d7…`). |
+| **`swg-serve` v2 (persistent batched server)** | **Dynamic per-hour `wet_mask`** | `load_stage21` / `run_stage21` solve many hourly cases of one coastal basin in one batch; each hour may carry its own wet/dry mask, re-bound with verbatim SWAN 41.51 `CGBOUN`/`PVALID`/`VALIDBP`/`SEPARAREA` logic (`78` serial masks, `0` mismatches; `0` bit diffs on `1.63M` Cartesian + `4.34M` spherical float32 values), no GPU re-allocation between hours; `check_stage21_masks` validates masks without touching the GPU. |
+| **`prod` FP profile** | **Parked** | The FMA-contracted `prod` profile measured only `1.09–1.14×` over `strict` on RTX 5090, below the `1.15×` bar: every public number is `strict` FP. |
+| **Validated GPU paths** | **`strict`, `sm_61`** | Regular Cartesian & spherical grids; `BSBT`/`SORDUP`; stationary full physics (`GEN3 WESTH`/`SWIND5`, `IWCAP=7`, `IQUAD=2` DIA, `ITRIAD=1/5`, `ISURF=1` + `DISSURF`, `IBOT=1/2/3` + `VARFR`); nonstationary transport; `parent→nest` and batched `swg-serve`; `FullPhysEngine` inverse bathymetry & `swanout1`-exact ROI extraction. |
+
+**`v2.0.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
+- **`47` gpu-validated** (`34` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61`).
+- **`74` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
+- **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
+- `gpu-implemented` is **not** `gpu-validated`: never quote `128` as "GPU-validated".
 
 See the full **[Feature Coverage Matrix](https://science-to-gpu.github.io/swan_gpu/feature-matrix/)** and **[Release Policy](https://science-to-gpu.github.io/swan_gpu/release-policy/)** for every SWAN 41.51 switch.
 
@@ -149,7 +245,7 @@ See the full **[Feature Coverage Matrix](https://science-to-gpu.github.io/swan_g
 Full searchable documentation (modernized after the official SWAN User Manual) is hosted on GitHub Pages:
 
 - **Full Documentation Site:** **[https://science-to-gpu.github.io/swan_gpu/](https://science-to-gpu.github.io/swan_gpu/)**
-  - [Getting Started](https://science-to-gpu.github.io/swan_gpu/getting-started/) · [Benchmarks & Fidelity](https://science-to-gpu.github.io/swan_gpu/benchmarks/) · [User Manual](https://science-to-gpu.github.io/swan_gpu/user-manual/) · [Feature Matrix](https://science-to-gpu.github.io/swan_gpu/feature-matrix/) · [Inverse & Nesting (`swg-serve`)](https://science-to-gpu.github.io/swan_gpu/inverse-and-nesting/) · [Architecture](https://science-to-gpu.github.io/swan_gpu/architecture/) · [Release Policy](https://science-to-gpu.github.io/swan_gpu/release-policy/)
+  - [Getting Started](https://science-to-gpu.github.io/swan_gpu/getting-started/) · [Validation Suite](https://science-to-gpu.github.io/swan_gpu/validation/) · [Benchmarks & Fidelity](https://science-to-gpu.github.io/swan_gpu/benchmarks/) · [User Manual](https://science-to-gpu.github.io/swan_gpu/user-manual/) · [Feature Matrix](https://science-to-gpu.github.io/swan_gpu/feature-matrix/) · [Inverse & Nesting (`swg-serve`)](https://science-to-gpu.github.io/swan_gpu/inverse-and-nesting/) · [Architecture](https://science-to-gpu.github.io/swan_gpu/architecture/) · [Release Policy](https://science-to-gpu.github.io/swan_gpu/release-policy/)
 
 > **Using SWAN_GPU with AI Agents (`llms.txt`)**
 > SWAN_GPU ships first-class machine-readable documentation for AI coding and scientific agents:

@@ -1,6 +1,6 @@
 {
   "schema": "swg-public-benchmarks/1",
-  "release_target": "v1.0.0",
+  "release_target": "v2.0.0",
   "swan_reference": {
     "version": "41.51",
     "tarball": "swan4151.tar.gz",
@@ -23,7 +23,7 @@
       "arch": "sm_120",
       "vram_gb": 33.66,
       "sms": 170,
-      "validation_status": "pre-seal dev measurement (commit 82e536b; formal CP2 arch seal pending)"
+      "validation_status": "dev validation-build measurement (commit 82e536b, strict FP, 0 bit diffs), taken before the v2.0.0 sm_120 release promotion"
     }
   },
   "single_run": [
@@ -137,7 +137,7 @@
       "max_abs_diff_hs_m": 0.0,
       "byte_identical": true,
       "footnote_marker": "",
-      "evidence": "docs/measurements/M6_FULLPHYS_SPEED.md @ 33c926b (sm_61); cp2_sm120/run-82e536b704e2/phase2/bench/cp_b1_lcta_strict.json (sm_120 dev)"
+      "evidence": "M6_FULLPHYS_SPEED measurement record @ 33c926b (sm_61, internal); CP2 dev run 82e536b bench cp_b1_lcta_strict (sm_120 dev, internal)"
     },
     {
       "id": "canairy_nest",
@@ -153,7 +153,7 @@
       "max_abs_diff_hs_m": 0.0,
       "byte_identical": true,
       "footnote_marker": "",
-      "evidence": "docs/measurements/M6_FULLPHYS_SPEED.md @ 33c926b (sm_61); cp2_sm120/run-82e536b704e2/phase2/bench/cn_b1_lcta_strict.json (sm_120 dev)"
+      "evidence": "M6_FULLPHYS_SPEED measurement record @ 33c926b (sm_61, internal); CP2 dev run 82e536b bench cn_b1_lcta_strict (sm_120 dev, internal)"
     },
     {
       "id": "haringvliet01",
@@ -164,12 +164,12 @@
       "serial_s": 20.794,
       "sm61_s": 0.9147,
       "sm61_speedup": 22.73,
-      "sm120_s": 0.4070,
+      "sm120_s": 0.407,
       "sm120_speedup": 51.09,
       "max_abs_diff_hs_m": 0.0,
       "byte_identical": true,
       "footnote_marker": "",
-      "evidence": "docs/measurements/M6_FULLPHYS_SPEED.md @ 33c926b (sm_61); cp2_sm120/run-82e536b704e2/phase2/bench/har_b1_lcta_strict.json (sm_120 dev)"
+      "evidence": "M6_FULLPHYS_SPEED measurement record @ 33c926b (sm_61, internal); CP2 dev run 82e536b bench har_b1_lcta_strict (sm_120 dev, internal)"
     }
   ],
   "batched_throughput": [
@@ -203,7 +203,7 @@
       "sm120_ms_per_case": 116.5,
       "sm120_speedup_serial": 178.4,
       "parity_note": "8/8 unique CRCs, strict bit-exact",
-      "evidence": "docs/measurements/M6_FULLPHYS_SPEED.md @ 33c926b (sm_61); cp2_sm120/run-82e536b704e2/phase2/bench/har_b8_qwarp_strict.json (sm_120 dev)"
+      "evidence": "M6_FULLPHYS_SPEED measurement record @ 33c926b (sm_61, internal); CP2 dev run 82e536b bench har_b8_qwarp_strict (sm_120 dev, internal)"
     },
     {
       "id": "cp_b8_distinct",
@@ -219,7 +219,7 @@
       "sm120_ms_per_case": 88.6,
       "sm120_speedup_serial": 323.3,
       "parity_note": "8/8 unique CRCs, strict bit-exact",
-      "evidence": "docs/measurements/M6_FULLPHYS_SPEED.md @ 33c926b (sm_61); cp2_sm120/run-82e536b704e2/phase2/bench/cp_b8_qwarp_strict.json (sm_120 dev)"
+      "evidence": "M6_FULLPHYS_SPEED measurement record @ 33c926b (sm_61, internal); CP2 dev run 82e536b bench cp_b8_qwarp_strict (sm_120 dev, internal)"
     },
     {
       "id": "cp_b64_nodia",
@@ -281,7 +281,7 @@
       "scope": "26 hosted decks (refrac, Haringvliet, Canairy, ADDDIS)",
       "metric_value": "249 / 249 PASS",
       "diff_badge": "0 bit diffs",
-      "detail": "Strict release swangpu byte-identical to serial SWAN 41.51; 22 validated rows on sm_61",
+      "detail": "Byte-identical to serial SWAN 41.51 at the first sm_61 promotion (22 rows; v2.0.0: 34 rows / 47 values)",
       "evidence": "m1b-admit-promote/gate/gate.json @ aed90f8 & m2-p0-integrity @ bfbfcde"
     },
     {
@@ -309,7 +309,7 @@
       "metric_value": "173 / 173 Routines",
       "diff_badge": "0 diffs (341/341 CUDA)",
       "detail": "Direct ABI verification vs compiled SWAN 41.51 Fortran .o objects + 41 frozen decks",
-      "evidence": "Merges #43-#45 (L0290-L0292): 69 + 65 + 39 verbatim .o checks"
+      "evidence": "Merges #43-#45: 69 + 65 + 39 verbatim .o checks"
     },
     {
       "id": "curv_curr_unstruct",
@@ -318,7 +318,7 @@
       "metric_value": "6 / 6 Decks + 497 / 497 DAG",
       "diff_badge": "0 / 83,046,352 diffs",
       "detail": "Bit-exact curvilinear metrics & Doppler shifts; exact 1-ring RAW+WAR unstructured DAG",
-      "evidence": "Merges #41-#42 (L0286-L0287): m4-unstruct-dag & m4-curv-currents-prep"
+      "evidence": "Merges #41-#42: m4-unstruct-dag & m4-curv-currents-prep"
     },
     {
       "id": "safety_hygiene",
@@ -396,8 +396,330 @@
     }
   ],
   "footnotes": {
-    "dissurf": "* The 5 real Tenerife child runs were timed on diagnostic copies with DISSURF removed from the BLOCK line pending the final 1-row kLaddsFixtures allowlist entry before the v1.0.0 tag (h01 parent ran verbatim with zero edits).",
-    "varfr": "+ Madsen (IBOT=3) and Collins (IBOT=2) spatially variable friction (VARFR) passed sm_61 promotion debt verification (0 bit diffs) and are staged for the v1.0.0 22->25 validated-row promotion.",
-    "sm120": "RTX 5090 (sm_120) numbers come from pre-seal development measurement run 82e536b (strict FP, 0 bit diffs vs serial SWAN 41.51); formal sm_120 CP2 architectural sealing is scheduled before flipping sm_120 into SWG_VALIDATED_CUDA_ARCHS."
+    "dissurf": "* The 5 real Tenerife child-run timings were measured at 40fe94f on diagnostic copies with DISSURF removed from the BLOCK line (that output combination was not yet admitted then; h01 parent ran verbatim with zero edits). In v2.0.0 the verbatim release decks including DISSURF run on the strict sm_61 release build with 0 / 3,138,359 float diffs; their timings were not re-measured [U].",
+    "varfr": "+ Madsen (IBOT=3) and Collins (IBOT=2) spatially variable friction (VARFR=1) ran at 40fe94f on the validation build (0 bit diffs); all three rows have since been promoted and are gpu-validated (strict, sm_61) in v2.0.0.",
+    "sm120": "RTX 5090 (sm_120) numbers come from development measurement run 82e536b (strict FP, 0 bit diffs vs serial SWAN 41.51), taken before the v2.0.0 sm_120 release promotion (SWG_VALIDATED_CUDA_ARCHS = 61;120); they were not re-measured on the release build [U]. Exception: the hero_vram sm_120 card is a native release-slot measurement at 26d7b52 [M] (receipt c1d7728265d7)."
+  },
+  "hero_vram": {
+    "schema": "swg-hero-vram-public/1",
+    "note": "Written only by docs/site/scripts/render_v2_charts.py --ingest-hero <tools/bench_hero_vram.py receipt>; a card without a passing receipt stays pending [U].",
+    "cards": {
+      "sm_61": {
+        "status": "measured",
+        "label": "[M]",
+        "gpu": "NVIDIA GeForce GTX 1080 Ti",
+        "arch": "sm_61",
+        "total_mib": 11264,
+        "case": "haringvliet01",
+        "executor": "auto",
+        "mapping": "hybrid",
+        "serial_wall_s": 21.41,
+        "serial_iterations": 18,
+        "serial_exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+        "serial_pinned": true,
+        "lockstep_final_ac2_crc32": "d1817753",
+        "lockstep_sweeps_checked": 72,
+        "reference_mode": "savepoint",
+        "points": [
+          {
+            "batch": 1,
+            "executor": "graph/hybrid",
+            "median_s": 0.917923,
+            "per_case_s": 0.917923,
+            "cases_per_s": 1.0894159967666133,
+            "speedup_vs_serial": 23.32439649077319,
+            "vram_peak_mib": 198,
+            "vram_pct_total": 1.7578125,
+            "crc_match": 1
+          },
+          {
+            "batch": 2,
+            "executor": "graph/hybrid",
+            "median_s": 1.042408,
+            "per_case_s": 0.521204,
+            "cases_per_s": 1.9186345461661845,
+            "speedup_vs_serial": 41.07796563341801,
+            "vram_peak_mib": 222,
+            "vram_pct_total": 1.9708806818181819,
+            "crc_match": 2
+          },
+          {
+            "batch": 4,
+            "executor": "graph/hybrid",
+            "median_s": 1.607101,
+            "per_case_s": 0.40177525,
+            "cases_per_s": 2.488953712305574,
+            "speedup_vs_serial": 53.28849898046234,
+            "vram_peak_mib": 272,
+            "vram_pct_total": 2.414772727272727,
+            "crc_match": 4
+          },
+          {
+            "batch": 8,
+            "executor": "graph/hybrid",
+            "median_s": 2.322815,
+            "per_case_s": 0.290351875,
+            "cases_per_s": 3.444096925497726,
+            "speedup_vs_serial": 73.73811517490631,
+            "vram_peak_mib": 370,
+            "vram_pct_total": 3.2848011363636362,
+            "crc_match": 8
+          },
+          {
+            "batch": 16,
+            "executor": "graph/hybrid",
+            "median_s": 4.226474,
+            "per_case_s": 0.264154625,
+            "cases_per_s": 3.7856615230568083,
+            "speedup_vs_serial": 81.05101320864627,
+            "vram_peak_mib": 566,
+            "vram_pct_total": 5.024857954545454,
+            "crc_match": 16
+          },
+          {
+            "batch": 32,
+            "executor": "graph/hybrid",
+            "median_s": 7.541768,
+            "per_case_s": 0.23568025,
+            "cases_per_s": 4.24303691123885,
+            "speedup_vs_serial": 90.84342026962378,
+            "vram_peak_mib": 958,
+            "vram_pct_total": 8.504971590909092,
+            "crc_match": 32
+          },
+          {
+            "batch": 64,
+            "executor": "graph/hybrid",
+            "median_s": 14.525894,
+            "per_case_s": 0.22696709375,
+            "cases_per_s": 4.405925032910195,
+            "speedup_vs_serial": 94.33085495460728,
+            "vram_peak_mib": 1742,
+            "vram_pct_total": 15.465198863636363,
+            "crc_match": 64
+          },
+          {
+            "batch": 128,
+            "executor": "graph/hybrid",
+            "median_s": 28.6499,
+            "per_case_s": 0.22382734375,
+            "cases_per_s": 4.467729381254385,
+            "speedup_vs_serial": 95.65408605265638,
+            "vram_peak_mib": 3312,
+            "vram_pct_total": 29.40340909090909,
+            "crc_match": 128
+          },
+          {
+            "batch": 256,
+            "executor": "graph/hybrid",
+            "median_s": 56.979402,
+            "per_case_s": 0.2225757890625,
+            "cases_per_s": 4.492851644880373,
+            "speedup_vs_serial": 96.19195371688878,
+            "vram_peak_mib": 6452,
+            "vram_pct_total": 57.27982954545455,
+            "crc_match": 256
+          },
+          {
+            "batch": 396,
+            "executor": "graph/hybrid",
+            "median_s": 87.872695,
+            "per_case_s": 0.22190074494949494,
+            "cases_per_s": 4.506519345969758,
+            "speedup_vs_serial": 96.48457919721253,
+            "vram_peak_mib": 9884,
+            "vram_pct_total": 87.74857954545455,
+            "crc_match": 396
+          }
+        ],
+        "peak_batch": 396,
+        "peak_speedup_vs_serial": 96.48457919721253,
+        "peak_cases_per_s": 4.506519345969758,
+        "b1_speedup_vs_serial": 23.32439649077319,
+        "saturated_batch": 396,
+        "saturated_vram_pct_total": 87.74857954545455,
+        "saturated_vram_peak_mib": 9884,
+        "cases_verified": 907,
+        "cases_timed_solves": 2721,
+        "timed_runs_per_batch": 3,
+        "crc_check_scope": "final timed repeat per batch size",
+        "crc_mismatches": 0,
+        "receipt_sha256": "b6e8837d89195da55f98b8afb62a7c88daf30aacc200b43f227edb677770a0e6",
+        "receipt_utc": "2026-12-10T20:51:30Z",
+        "source_commit": "5d4c6b3173911d45f94dfd0f9ab76a727683ad04",
+        "source_git_dirty": false,
+        "gpu_idle_under_lock": true,
+        "gpu_used_mib_idle": 491
+      },
+      "sm_120": {
+        "status": "measured",
+        "label": "[M]",
+        "gpu": "NVIDIA GeForce RTX 5090",
+        "arch": "sm_120",
+        "total_mib": 32607,
+        "case": "haringvliet01",
+        "executor": "auto",
+        "mapping": "hybrid",
+        "serial_wall_s": 24.694,
+        "serial_iterations": 18,
+        "serial_exe_sha256": "013bcd2ff6790cac4a2f1ed8a685b636341ba6b9cb18a9721e255c67a873f440",
+        "serial_pinned": false,
+        "lockstep_final_ac2_crc32": "d1817753",
+        "lockstep_sweeps_checked": 72,
+        "reference_mode": "savepoint",
+        "points": [
+          {
+            "batch": 1,
+            "executor": "graph/hybrid",
+            "median_s": 0.508492,
+            "per_case_s": 0.508492,
+            "cases_per_s": 1.966599277864745,
+            "speedup_vs_serial": 48.56320256759201,
+            "vram_peak_mib": 556,
+            "vram_pct_total": 1.7051553347440733,
+            "crc_match": 1
+          },
+          {
+            "batch": 2,
+            "executor": "graph/hybrid",
+            "median_s": 0.418471,
+            "per_case_s": 0.2092355,
+            "cases_per_s": 4.779303703243475,
+            "speedup_vs_serial": 118.02012564789436,
+            "vram_peak_mib": 580,
+            "vram_pct_total": 1.778759162143098,
+            "crc_match": 2
+          },
+          {
+            "batch": 4,
+            "executor": "graph/hybrid",
+            "median_s": 0.473567,
+            "per_case_s": 0.11839175,
+            "cases_per_s": 8.446534492479417,
+            "speedup_vs_serial": 208.5787227572867,
+            "vram_peak_mib": 630,
+            "vram_pct_total": 1.9321004692243997,
+            "crc_match": 4
+          },
+          {
+            "batch": 8,
+            "executor": "graph/hybrid",
+            "median_s": 0.875403,
+            "per_case_s": 0.109425375,
+            "cases_per_s": 9.13864814262688,
+            "speedup_vs_serial": 225.6697772340282,
+            "vram_peak_mib": 728,
+            "vram_pct_total": 2.232649431103751,
+            "crc_match": 8
+          },
+          {
+            "batch": 16,
+            "executor": "graph/hybrid",
+            "median_s": 0.977077,
+            "per_case_s": 0.0610673125,
+            "cases_per_s": 16.375372667660788,
+            "speedup_vs_serial": 404.3734526552155,
+            "vram_peak_mib": 924,
+            "vram_pct_total": 2.833747354862453,
+            "crc_match": 16
+          },
+          {
+            "batch": 32,
+            "executor": "graph/hybrid",
+            "median_s": 1.256126,
+            "per_case_s": 0.0392539375,
+            "cases_per_s": 25.47515137812608,
+            "speedup_vs_serial": 629.0833881314453,
+            "vram_peak_mib": 1316,
+            "vram_pct_total": 4.035943202379857,
+            "crc_match": 32
+          },
+          {
+            "batch": 64,
+            "executor": "graph/hybrid",
+            "median_s": 2.053489,
+            "per_case_s": 0.032085765625,
+            "cases_per_s": 31.166468386244098,
+            "speedup_vs_serial": 769.6247703299117,
+            "vram_peak_mib": 2100,
+            "vram_pct_total": 6.440334897414665,
+            "crc_match": 64
+          },
+          {
+            "batch": 128,
+            "executor": "graph/hybrid",
+            "median_s": 3.526514,
+            "per_case_s": 0.027550890625,
+            "cases_per_s": 36.29646727618265,
+            "speedup_vs_serial": 896.3049629180545,
+            "vram_peak_mib": 3670,
+            "vram_pct_total": 11.255251939767534,
+            "crc_match": 128
+          },
+          {
+            "batch": 256,
+            "executor": "graph/hybrid",
+            "median_s": 6.35193,
+            "per_case_s": 0.0248122265625,
+            "cases_per_s": 40.30271114448679,
+            "speedup_vs_serial": 995.2351490019568,
+            "vram_peak_mib": 6810,
+            "vram_pct_total": 20.885086024473274,
+            "crc_match": 256
+          },
+          {
+            "batch": 512,
+            "executor": "graph/hybrid",
+            "median_s": 11.967961,
+            "per_case_s": 0.023374923828125,
+            "cases_per_s": 42.78088807274689,
+            "speedup_vs_serial": 1056.4312500684118,
+            "vram_peak_mib": 13086,
+            "vram_pct_total": 40.132486889318244,
+            "crc_match": 512
+          },
+          {
+            "batch": 1024,
+            "executor": "graph/hybrid",
+            "median_s": 23.430454,
+            "per_case_s": 0.022881302734375,
+            "cases_per_s": 43.7038053125219,
+            "speedup_vs_serial": 1079.2217683874158,
+            "vram_peak_mib": 25642,
+            "vram_pct_total": 78.63955592357469,
+            "crc_match": 1024
+          },
+          {
+            "batch": 1146,
+            "executor": "queue/cta",
+            "median_s": 36.272612,
+            "per_case_s": 0.03165149389179756,
+            "cases_per_s": 31.59408536666728,
+            "speedup_vs_serial": 780.1843440444817,
+            "vram_peak_mib": 27028,
+            "vram_pct_total": 82.89017695586837,
+            "crc_match": 1146
+          }
+        ],
+        "peak_batch": 1024,
+        "peak_speedup_vs_serial": 1079.2217683874158,
+        "peak_cases_per_s": 43.7038053125219,
+        "b1_speedup_vs_serial": 48.56320256759201,
+        "saturated_batch": 1146,
+        "saturated_vram_pct_total": 82.89017695586837,
+        "saturated_vram_peak_mib": 27028,
+        "cases_verified": 3193,
+        "cases_timed_solves": 6386,
+        "timed_runs_per_batch": 2,
+        "crc_check_scope": "final timed repeat per batch size",
+        "crc_mismatches": 0,
+        "receipt_sha256": "c1d7728265d739ba20df73d80edc1b1924ce26e6f1d9df514cd4490ea03fc669",
+        "receipt_utc": "2026-12-10T22:55:24Z",
+        "source_commit": "26d7b52b247a9b65c18d33fa92f39d50e1629fa5",
+        "source_git_dirty": false,
+        "gpu_idle_under_lock": true,
+        "gpu_used_mib_idle": 4656
+      }
+    }
   }
 }

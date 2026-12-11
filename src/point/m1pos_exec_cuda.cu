@@ -90,12 +90,28 @@ __global__ void m1_precompute_dcta_qtl2_kernel(int32_t npoint, int32_t msc, int3
   }
 }
 
+#if !SWG_M1POS_MUTANTS
+// Sparse boundary AC2 scatter for cold-start Stage-21 solves (avoids 221 MB H2D of zeros per hour).
+__global__ void m1_scatter_bpt_ac2_kernel(real* ac2_dst, const int32_t* bpt_k0, const real* bpt_vals,
+                                          int32_t nbpt, int32_t nbin) {
+  const int32_t b = static_cast<int32_t>(blockIdx.x);
+  if (b >= nbpt) return;
+  real* const dst = ac2_dst + static_cast<int64_t>(bpt_k0[b]) * static_cast<int64_t>(nbin);
+  const real* const src = bpt_vals + static_cast<int64_t>(b) * static_cast<int64_t>(nbin);
+  for (int32_t i = static_cast<int32_t>(threadIdx.x); i < nbin; i += static_cast<int32_t>(blockDim.x)) dst[i] = src[i];
+}
+#endif
+
 double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-void* device_alloc(uint64_t bytes, void*) {
+// ctx (optional): a cudaError_t* that receives the exact cudaMalloc status, so a failed arena commit can name it (lane
+// sm120-slot-harden A6: the hero bench scores ONLY a typed cudaErrorMemoryAllocation as capacity, never e.g. InvalidValue).
+void* device_alloc(uint64_t bytes, void* ctx) {
   void* p = nullptr;
   const uint64_t sz = bytes > 0 ? bytes : 256ull;
-  return cudaMalloc(&p, static_cast<size_t>(sz)) == cudaSuccess ? p : nullptr;
+  const cudaError_t e = cudaMalloc(&p, static_cast<size_t>(sz));
+  if (ctx) *static_cast<cudaError_t*>(ctx) = e;
+  return e == cudaSuccess ? p : nullptr;
 }
 void device_free(void* p, void*) { cudaFree(p); }
 
@@ -121,9 +137,30 @@ class CudaM1PosExec final : public M1PosExec {
   bool smem_tile_active() const override { return smem_tile_; }
 
   bool create_m1pos(const TExecSpec& spec, const M1PosTables& tab, const M1PosExecOptions& opt, std::string* err) override {
+    return create_m1pos_impl(spec, tab, opt, false, 0, err);
+  }
+
+  bool create_m1pos_rebindable(const TExecSpec& spec, const M1PosTables& tab, const M1PosExecOptions& opt, int32_t max_bpts,
+                               std::string* err) {
+    return create_m1pos_impl(spec, tab, opt, true, max_bpts, err);
+  }
+
+  bool create_m1pos_impl(const TExecSpec& spec, const M1PosTables& tab, const M1PosExecOptions& opt, bool reserve_rebind_max,
+                         int32_t max_bpts, std::string* err) {
+    destroy();
+    struct FailCleanup {
+      CudaM1PosExec* self;
+      bool armed = true;
+      ~FailCleanup() {
+        if (armed) self->destroy();
+      }
+    } cleanup{this};
+
     s_ = spec;
     tab_ = &tab;
     opt_ = opt;
+    rebind_reserved_ = reserve_rebind_max;
+    max_bpts_ = (reserve_rebind_max && max_bpts > 0) ? max_bpts : 0;
     stored_qtl2_ = false;
     no_dia_active_ = false;
     smem_tile_ = false;
@@ -140,7 +177,9 @@ class CudaM1PosExec final : public M1PosExec {
     if (!kMutants && (tab.base.mutant != kM1MutNone || tab.t.params.mutant != 0))
       return fail(err, "gate mutants are compiled out of this build");
     if (spec.ncase < 0) return fail(err, "negative ncase");
-    if (spec.ac1 || spec.max_scatter != 0) return fail(err, "stationary M1-POS does not support AC1 or scatter");
+    if (spec.max_scatter != 0) return fail(err, "M1-POS does not support scatter");
+    if ((tab.has_sl || (tab.t.params.nstatc == 1 && tab.base.itermx > 1)) && !spec.ac1)
+      return fail(err, "nonstationary ITERMX>1 or PROPSC=3 requires spec.ac1 = true");
     const std::string lay = spec.layout_freq ? std::string("freq") : (spec.layout.empty() ? std::string("dir") : spec.layout);
     if (lay != "dir") return fail(err, "m1pos runs the dir layout only");
 
@@ -172,16 +211,19 @@ class CudaM1PosExec final : public M1PosExec {
     // Query DeviceCaps upfront (ZERO hardcoded card literals — closing Fable §3.7!)
     DeviceCaps pre_caps;
     if (!cuda_exec::query_device_caps(ucfg.device_ordinal, &pre_caps, nullptr, err)) return false;
+    if (!ok(cudaStreamCreateWithFlags(&stream_, cudaStreamNonBlocking), "create non-blocking stream", err)) return false;
+    exec_.set_stream(stream_);
     size_t smem_lim = pre_caps.shared_mem_per_block_optin > 0 ? pre_caps.shared_mem_per_block_optin : pre_caps.shared_mem_per_block;
     if (spec.smem_cap_override > 0 && spec.smem_cap_override < smem_lim) smem_lim = spec.smem_cap_override;
     const size_t cmd_b = (ucfg.executor == "queue") ? size_t(16) : size_t(0);
 
     // Determine whether SMEM-resident modular kM1ModeFast fits safely within DeviceCaps SMEM limit.
+    // DYNDEP=1 + ITFRE=1 (SWSIP) and PROPSC=3 (S&L) route cleanly to kGeneric (0 extra regs/SMEM when unused!).
     const bool has_dspher = (tab.base.dspher != 0);
     const bool has_q3_cad = (tab.base.ws.cad >= 0) || ((opt.canary & kM1CanaryQ3Cad) != 0);
     const int32_t ndir_cand = t.max_sector_dirs > 0 ? t.max_sector_dirs : 1;
-    const bool can_try_smem = (kMode == kM1ModeFast) && !spec.force_global_fallback && !has_q3_cad && (msc_ > 0) &&
-                              !t.cloc.empty() && !t.cgo_div_cloc.empty();
+    const bool can_try_smem = (kMode == kM1ModeFast) && !spec.force_global_fallback && !has_q3_cad && !tab.has_dyndep_itfre && !tab.has_sl &&
+                              (msc_ > 0) && !t.cloc.empty() && !t.cgo_div_cloc.empty();
 
     int32_t want_smem = 0;
     eff_slot_reals_ = tab.ws_reals;
@@ -252,7 +294,8 @@ class CudaM1PosExec final : public M1PosExec {
     }
 
     smem_reals_ = want_smem;
-    if (!exec_.plan_and_reserve(cap_, t.exec_sched, ucfg, eff_slot_reals_, eff_slot_guard, smem_reals_, 0, &arena_, err, no_dia_active_))
+    if (!exec_.plan_and_reserve(cap_, t.exec_sched, ucfg, eff_slot_reals_, eff_slot_guard, smem_reals_, 0, &arena_, err, no_dia_active_,
+                                reserve_rebind_max, reserve_rebind_max ? np_ : 0))
       return false;
     const int32_t max_w = exec_.workers_primary() > exec_.workers_split() ? exec_.workers_primary() : exec_.workers_split();
     if (eff_slot_reals_ > 0 && max_w > 0 && exec_.nslots() < max_w) {
@@ -272,7 +315,8 @@ class CudaM1PosExec final : public M1PosExec {
     const bool has_wcap = tab.forcing.frozen_p_ok;
     const bool need_sprosd_tbl = smem_tile_ && !t.cloc.empty() && !t.cgo_div_cloc.empty();
 
-    uint64_t ac2_b = 0, cols_b = 0, cs_b = 0, dep_b = 0, tbl_b = 0, sp_tbl_b = 0, spec_b = 0, sbot_b = 0, sph_b = 0, frc_b = 0;
+    uint64_t ac2_b = 0, ac1_b = 0, cols_b = 0, cs_b = 0, dep_b = 0, tbl_b = 0, sp_tbl_b = 0, spec_b = 0, sbot_b = 0, sph_b = 0, frc_b = 0;
+    uint64_t cas_b = 0, cgo1_b = 0;
     // SBOT IBOT 2/3 with VARFR (lane m3-varcf-b2, swancom2.ftn:342-357): the FRCOEF plane COMPDA(:,JFRC2) must be bound
     if (tab.base.varfr != 0 && static_cast<int32_t>(tab.frcoef.size()) != np_) {
       if (err) *err = "m1pos cuda: VARFR with IBOT 2/3 but no FRCOEF plane of npoint values in the tables";
@@ -281,6 +325,7 @@ class CudaM1PosExec final : public M1PosExec {
     uint64_t wpt_b = 0, dd_b = 0, fz_b = 0, af_b = 0, q1_b = 0, pair_b = 0, lta_b = 0, mom_b = 0;
     uint64_t chist_b = 0, csum_b = 0, views_b = 0;
     if (!region_bytes(static_cast<int64_t>(cap_) * np_, static_cast<int64_t>(nb_) * rsz, "AC2", &ac2_b, err) ||
+        !region_bytes(spec.ac1 ? static_cast<int64_t>(cap_) * np_ : 0, static_cast<int64_t>(nb_) * rsz, "AC1", &ac1_b, err) ||
         !region_bytes(static_cast<int64_t>(cap_) * ncols_, static_cast<int64_t>(np_) * rsz, "columns", &cols_b, err) ||
         !region_bytes(cap_alloc, static_cast<int64_t>(sizeof(M1PosCaseState)), "M1PosCaseState", &cs_b, err) ||
         !region_bytes(np_, rsz, "DEP2", &dep_b, err) ||
@@ -290,6 +335,8 @@ class CudaM1PosExec final : public M1PosExec {
         !region_bytes(static_cast<int64_t>(tab.sbot.size()), static_cast<int64_t>(sizeof(SbotEntry)), "SBOT", &sbot_b, err) ||
         !region_bytes(static_cast<int64_t>(tab.frcoef.size()), rsz, "FRCOEF", &frc_b, err) ||
         !region_bytes(static_cast<int64_t>(tab.coslat.size()), rsz, "COSLAT", &sph_b, err) ||
+        !region_bytes(static_cast<int64_t>(tab.cas.size()), rsz, "CAS", &cas_b, err) ||
+        !region_bytes(static_cast<int64_t>(tab.cgo_dep1.size()), rsz, "CGO_DEP1", &cgo1_b, err) ||
         !region_bytes(has_wind ? static_cast<int64_t>(nforcing_) * np_ : 0, static_cast<int64_t>(sizeof(M1PosWPoint)), "WPoint", &wpt_b, err) ||
         !region_bytes(has_wind ? static_cast<int64_t>(nforcing_) * np_ : 0, static_cast<int64_t>(mdc_) * rsz, "DIRDIS", &dd_b, err) ||
         !region_bytes(has_wcap ? static_cast<int64_t>(nforcing_) * np_ : 0, static_cast<int64_t>(msc_) * rsz, "frozen P", &fz_b, err) ||
@@ -325,6 +372,7 @@ class CudaM1PosExec final : public M1PosExec {
     }
 
     r_ac2_ = arena_.reserve("AC2 [B][k][is][id]", ac2_b);
+    r_ac1_ = spec.ac1 ? arena_.reserve("AC1 [B][k][is][id]", ac1_b) : -1;
     r_cols_ = arena_.reserve("columns [B][ncols][k]", cols_b);
     r_cases_ = arena_.reserve("M1PosCaseState [B]", cs_b);
     r_convhist_ = arena_.reserve("conv history [B][10][k]", chist_b);
@@ -341,6 +389,8 @@ class CudaM1PosExec final : public M1PosExec {
     r_frcoef_ = arena_.reserve("FRCOEF [k]", frc_b);
     r_coslat_ = arena_.reserve("COSLAT [k]", sph_b);
     r_tanlat_ = arena_.reserve("TANLAT [k]", sph_b);
+    r_cas_ = cas_b > 0 ? arena_.reserve("CAS [k][is]", cas_b) : -1;
+    r_cgo1_ = cgo1_b > 0 ? arena_.reserve("CGO_DEP1 [k][is]", cgo1_b) : -1;
     r_wpt_ = arena_.reserve("WPoint [Gf][k]", wpt_b);
     r_dirdis_ = arena_.reserve("DIRDIS [Gf][k][id]", dd_b);
     r_fzh_ = arena_.reserve("frozen P/2 [Gf][k][is]", fz_b);
@@ -354,9 +404,15 @@ class CudaM1PosExec final : public M1PosExec {
     r_mom_ = arena_.reserve("convergence record [B][k][2]", mom_b);
     r_views_ = arena_.reserve("sweep views [4]", views_b);
     for (int s = 0; s < 4; ++s) {
-      r_geom_[s] = arena_.reserve("task geom sweep " + std::to_string(s + 1), t.level_geom[s].size() * sizeof(TTaskGeom));
-      r_tstate_[s] = arena_.reserve("task state sweep " + std::to_string(s + 1), t.level_state[s].size() * sizeof(TTaskState));
+      const size_t geom_n = reserve_rebind_max && static_cast<size_t>(np_) > t.level_geom[s].size() ? static_cast<size_t>(np_) : t.level_geom[s].size();
+      const size_t st_n = reserve_rebind_max && static_cast<size_t>(np_) > t.level_state[s].size() ? static_cast<size_t>(np_) : t.level_state[s].size();
+      const size_t sl_n = reserve_rebind_max && static_cast<size_t>(np_) > tab.sl_tasks[s].size() ? static_cast<size_t>(np_) : tab.sl_tasks[s].size();
+      r_geom_[s] = arena_.reserve("task geom sweep " + std::to_string(s + 1), geom_n * sizeof(TTaskGeom));
+      r_tstate_[s] = arena_.reserve("task state sweep " + std::to_string(s + 1), st_n * sizeof(TTaskState));
+      r_sl_[s] = tab.has_sl ? arena_.reserve("SL task sweep " + std::to_string(s + 1), sl_n * sizeof(M1PosSlTask)) : -1;
     }
+    r_bpt_idx_ = (max_bpts_ > 0) ? arena_.reserve("sparse bpt idx", static_cast<uint64_t>(max_bpts_) * sizeof(int32_t)) : -1;
+    r_bpt_vals_ = (max_bpts_ > 0) ? arena_.reserve("sparse bpt AC2", static_cast<uint64_t>(max_bpts_) * static_cast<uint64_t>(nb_) * sizeof(real)) : -1;
 
     size_t free_b = 0, total_b = 0;
     if (!ok(cudaMemGetInfo(&free_b, &total_b), "cudaMemGetInfo", err)) return false;
@@ -389,7 +445,12 @@ class CudaM1PosExec final : public M1PosExec {
 
     if (!arena_.admit(spec.budget_bytes, err)) return false;
     if (!arena_.admit(static_cast<uint64_t>(free_b), err)) return false;
-    if (!arena_.commit(device_alloc, device_free, nullptr, err)) return false;
+    alloc_err_ = cudaSuccess;
+    if (!arena_.commit(device_alloc, device_free, &alloc_err_, err)) {
+      if (err && alloc_err_ != cudaSuccess)
+        *err += std::string(": ") + cudaGetErrorName(alloc_err_) + " (" + cudaGetErrorString(alloc_err_) + ")";
+      return false;
+    }
     const double t2 = now();
     rep_.seconds_arena = t2 - t1;
 
@@ -407,7 +468,7 @@ class CudaM1PosExec final : public M1PosExec {
       if (static_cast<int32_t>(t.conv_mask.size()) == np_) {
         if (!h2d(arena_.ptr(r_convmask_), t.conv_mask.data(), static_cast<uint64_t>(np_), "conv mask", err)) return false;
       } else {
-        if (!ok(cudaMemset(arena_.ptr(r_convmask_), 0, static_cast<size_t>(np_)), "clear conv mask", err)) return false;
+        if (!ok(cudaMemsetAsync(arena_.ptr(r_convmask_), 0, static_cast<size_t>(np_), stream_), "clear conv mask", err)) return false;
       }
     }
 
@@ -424,6 +485,8 @@ class CudaM1PosExec final : public M1PosExec {
           !h2d(arena_.ptr(r_tanlat_), tab.tanlat.data(), sph_b, "TANLAT", err))
         return false;
     }
+    if (cas_b > 0 && !h2d(arena_.ptr(r_cas_), tab.cas.data(), cas_b, "CAS", err)) return false;
+    if (cgo1_b > 0 && !h2d(arena_.ptr(r_cgo1_), tab.cgo_dep1.data(), cgo1_b, "CGO_DEP1", err)) return false;
     if (af_b > 0 && !h2d(arena_.ptr(r_af11_), tab.af11.data(), af_b, "AF11", err)) return false;
     if (q1_b > 0 && !h2d(arena_.ptr(r_qtl1_), tab.qtl1.data(), q1_b, "QTL1", err)) return false;
     if (pair_b > 0) {
@@ -436,6 +499,9 @@ class CudaM1PosExec final : public M1PosExec {
       if (!h2d(arena_.ptr(r_geom_[s]), t.level_geom[s].data(), t.level_geom[s].size() * sizeof(TTaskGeom), "task geom", err) ||
           !h2d(arena_.ptr(r_tstate_[s]), t.level_state[s].data(), t.level_state[s].size() * sizeof(TTaskState), "task state", err))
         return false;
+      if (r_sl_[s] >= 0 && !tab.sl_tasks[s].empty() &&
+          !h2d(arena_.ptr(r_sl_[s]), tab.sl_tasks[s].data(), tab.sl_tasks[s].size() * sizeof(M1PosSlTask), "SL task", err))
+        return false;
     }
 
     // Precompute stored DCTA QTL2 on device (0 bit diffs vs OTF, < 0.5 ms on Haringvliet!)
@@ -443,7 +509,7 @@ class CudaM1PosExec final : public M1PosExec {
       const unsigned bt = static_cast<unsigned>(caps.point_block_threads());
       const unsigned gx = static_cast<unsigned>(np_ < caps.max_grid_x ? np_ : caps.max_grid_x);
       const size_t kp_smem = static_cast<size_t>(msc_) * sizeof(real);
-      m1_precompute_dcta_qtl2_kernel<<<gx, bt, kp_smem>>>(
+      m1_precompute_dcta_qtl2_kernel<<<gx, bt, kp_smem, stream_>>>(
           np_, msc_, tab.base.triad.msc4d, tab.base.triad.ptriad[1], static_cast<const uint8_t*>(arena_.ptr(r_convmask_)),
           static_cast<const real*>(arena_.ptr(r_dep_)), static_cast<const real*>(arena_.ptr(r_kwave_)),
           static_cast<const real*>(arena_.ptr(r_cgo_)), static_cast<const real*>(arena_.ptr(r_qtl1_)),
@@ -463,8 +529,9 @@ class CudaM1PosExec final : public M1PosExec {
       cs.first_diag_packed = kNoDiagPacked;
     }
     if (!h2d(arena_.ptr(r_cases_), init.data(), cs_b, "M1PosCaseState", err)) return false;
-    if (ac2_b > 0 && !ok(cudaMemset(arena_.ptr(r_ac2_), 0, static_cast<size_t>(ac2_b)), "clear AC2", err)) return false;
-    if (cols_b > 0 && !ok(cudaMemset(arena_.ptr(r_cols_), 0, static_cast<size_t>(cols_b)), "clear columns", err)) return false;
+    if (ac2_b > 0 && !ok(cudaMemsetAsync(arena_.ptr(r_ac2_), 0, static_cast<size_t>(ac2_b), stream_), "clear AC2", err)) return false;
+    if (ac1_b > 0 && !ok(cudaMemsetAsync(arena_.ptr(r_ac1_), 0, static_cast<size_t>(ac1_b), stream_), "clear AC1", err)) return false;
+    if (cols_b > 0 && !ok(cudaMemsetAsync(arena_.ptr(r_cols_), 0, static_cast<size_t>(cols_b), stream_), "clear columns", err)) return false;
 
     // Upload immutable sweep views [0..3] to device global memory (for 0-stack __noinline__ phase calls!)
     M1PosFastViews hv[4];
@@ -477,13 +544,196 @@ class CudaM1PosExec final : public M1PosExec {
         if (!upload_forcing(f, tab.forcing, err)) return false;
     }
     if (!exec_.upload_and_finalize(nullptr, kTCanaryBits, [this](int s) { return this->views(s); }, err)) return false;
-    if (!ok(cudaDeviceSynchronize(), "sync after upload", err)) return false;
+    if (!sync_stream("sync after upload", err)) return false;
 
     conv_sum_stage_.assign(static_cast<size_t>(cap_alloc), ConvCaseSummary{});
     delhs_stage_.assign(static_cast<size_t>(np_ > 0 ? np_ : 1), real(0));
     deltm_stage_.assign(static_cast<size_t>(np_ > 0 ? np_ : 1), real(0));
     rep_.seconds_upload = now() - t2;
     synced_ = false;
+    resident_sched_token_ = tab.sched_token;
+    cleanup.armed = false;
+    return true;
+  }
+
+  // Zero-allocation in-place table/schedule rebind for a new water level (WLEV) on the same basin/grid.
+  bool rebind_tables(const M1PosTables& tab, std::string* err) {
+    if (!created_) return fail(err, "not created");
+    if (!rebind_reserved_) return fail(err, "executor was not created with rebind capacity");
+    if (exec_.is_fatal()) return fail(err, exec_.fatal_error().c_str());
+    if (!kMutants && (tab.base.mutant != kM1MutNone || tab.t.params.mutant != 0))
+      return fail(err, "gate mutants are compiled out of this build");
+
+    const TTables& t = tab.t;
+    if (t.npoint != np_ || t.mdc != mdc_ || t.msc != msc_ || tab.base.ncols_dev != ncols_ || tab.mode != kMode)
+      return fail(err, "rebind grid/mode mismatch");
+    if (tab.base.iwind != tab_->base.iwind || tab.forcing.frozen_p_ok != tab_->forcing.frozen_p_ok || tab.base.ibot != tab_->base.ibot ||
+        tab.base.itriad != tab_->base.itriad || tab.base.iquad != tab_->base.iquad || tab.base.triad.msc4d != tab_->base.triad.msc4d ||
+        tab.has_dyndep_itfre != tab_->has_dyndep_itfre || tab.has_sl != tab_->has_sl || tab.sbot.size() != tab_->sbot.size() ||
+        tab.lta_qtl2.size() != tab_->lta_qtl2.size() || tab.cas.size() != tab_->cas.size() || tab.cgo_dep1.size() != tab_->cgo_dep1.size())
+      return fail(err, "rebind physics/table shape mismatch");
+    const bool want_no_dia = smem_tile_ && (tab.base.iquad == 0) && (tab.precor_saved.iquad == 0);
+    if (want_no_dia != no_dia_active_)
+      return fail(err, "rebind IQUAD/DIA specialization mismatch");
+    if (smem_tile_ && t.max_sector_dirs > smem_ndir_) return fail(err, "rebind max_sector_dirs exceeds SMEM tile");
+    for (int s = 0; s < 4; ++s) {
+      if (t.level_geom[s].size() * sizeof(TTaskGeom) > arena_.bytes(r_geom_[s]) ||
+          t.level_state[s].size() * sizeof(TTaskState) > arena_.bytes(r_tstate_[s]))
+        return fail(err, "rebind task table exceeds reserved capacity");
+      if (r_sl_[s] >= 0 && tab.sl_tasks[s].size() * sizeof(M1PosSlTask) > arena_.bytes(r_sl_[s]))
+        return fail(err, "rebind SL task table exceeds reserved capacity");
+    }
+
+    if (!sync_stream("sync before rebind", err)) return false;
+    // D-S21-SPEED (lane stage21-fast-rebind): the resident level/queue schedule is kept when the new tables carry the
+    // same template token (m1pos_fast_rebind: sched[]/exec_sched[] are the template's, byte for byte); a failed rebind
+    // leaves no token, so the next rebind re-uploads everything.
+    const bool keep_sched = tab.sched_token != 0 && tab.sched_token == resident_sched_token_;
+    resident_sched_token_ = 0;
+
+    const size_t dep_b = static_cast<size_t>(np_) * sizeof(real);
+    const size_t tbl_b = static_cast<size_t>(np_) * static_cast<size_t>(msc_) * sizeof(real);
+    if (!h2d(arena_.ptr(r_dep_), tab.dep2.data(), dep_b, "rebind DEP2", err) ||
+        !h2d(arena_.ptr(r_kwave_), t.kwave.data(), tbl_b, "rebind KWAVE", err) ||
+        !h2d(arena_.ptr(r_cgo_), t.cgo.data(), tbl_b, "rebind CGO", err) ||
+        !h2d(arena_.ptr(r_sinh2_), t.sinh2.data(), tbl_b, "rebind SINH2", err))
+      return false;
+    if (r_cloc_ >= 0 && r_ca_ >= 0) {
+      if (t.cloc.size() * sizeof(real) != tbl_b || t.cgo_div_cloc.size() * sizeof(real) != tbl_b)
+        return fail(err, "rebind SPROSD table size mismatch");
+      if (!h2d(arena_.ptr(r_cloc_), t.cloc.data(), tbl_b, "rebind CLOC", err) ||
+          !h2d(arena_.ptr(r_ca_), t.cgo_div_cloc.data(), tbl_b, "rebind CGO/CLOC", err))
+        return false;
+    }
+    if (np_ > 0) {
+      if (static_cast<int32_t>(t.conv_mask.size()) == np_) {
+        if (!h2d(arena_.ptr(r_convmask_), t.conv_mask.data(), static_cast<size_t>(np_), "rebind conv mask", err)) return false;
+      } else {
+        if (!ok(cudaMemsetAsync(arena_.ptr(r_convmask_), 0, static_cast<size_t>(np_), stream_), "rebind clear conv mask", err)) return false;
+      }
+    }
+    if (!tab.sbot.empty() && !h2d(arena_.ptr(r_sbot_), tab.sbot.data(), tab.sbot.size() * sizeof(SbotEntry), "rebind SBOT", err)) return false;
+    if (!tab.lta_qtl2.empty() && !h2d(arena_.ptr(r_lta_), tab.lta_qtl2.data(), tab.lta_qtl2.size() * sizeof(real), "rebind LTA", err))
+      return false;
+    if (r_cas_ >= 0 && !tab.cas.empty() && !h2d(arena_.ptr(r_cas_), tab.cas.data(), tab.cas.size() * sizeof(real), "rebind CAS", err))
+      return false;
+    if (r_cgo1_ >= 0 && !tab.cgo_dep1.empty() &&
+        !h2d(arena_.ptr(r_cgo1_), tab.cgo_dep1.data(), tab.cgo_dep1.size() * sizeof(real), "rebind CGO_DEP1", err))
+      return false;
+    for (int s = 0; s < 4; ++s) {
+      if (!h2d(arena_.ptr(r_geom_[s]), t.level_geom[s].data(), t.level_geom[s].size() * sizeof(TTaskGeom), "rebind task geom", err) ||
+          !h2d(arena_.ptr(r_tstate_[s]), t.level_state[s].data(), t.level_state[s].size() * sizeof(TTaskState), "rebind task state", err))
+        return false;
+      if (r_sl_[s] >= 0 && !tab.sl_tasks[s].empty() &&
+          !h2d(arena_.ptr(r_sl_[s]), tab.sl_tasks[s].data(), tab.sl_tasks[s].size() * sizeof(M1PosSlTask), "rebind SL task", err))
+        return false;
+    }
+
+    if (stored_qtl2_ && np_ > 0) {
+      const DeviceCaps& caps = exec_.caps();
+      const unsigned bt = static_cast<unsigned>(caps.point_block_threads());
+      const unsigned gx = static_cast<unsigned>(np_ < caps.max_grid_x ? np_ : caps.max_grid_x);
+      const size_t kp_smem = static_cast<size_t>(msc_) * sizeof(real);
+      m1_precompute_dcta_qtl2_kernel<<<gx, bt, kp_smem, stream_>>>(
+          np_, msc_, tab.base.triad.msc4d, tab.base.triad.ptriad[1], static_cast<const uint8_t*>(arena_.ptr(r_convmask_)),
+          static_cast<const real*>(arena_.ptr(r_dep_)), static_cast<const real*>(arena_.ptr(r_kwave_)),
+          static_cast<const real*>(arena_.ptr(r_cgo_)), static_cast<const real*>(arena_.ptr(r_qtl1_)),
+          static_cast<const int16_t*>(arena_.ptr(r_pis1_)), static_cast<const int16_t*>(arena_.ptr(r_pis2_)),
+          static_cast<real*>(arena_.ptr(r_dcta_qtl2_)));
+      ++rep_.aux_launches;
+      if (!ok(cudaGetLastError(), "rebind precompute DCTA QTL2", err)) return false;
+    }
+
+    tab_ = &tab;
+    s_.tab = &tab.t;
+
+    const int64_t cap_alloc = cap_ > 0 ? cap_ : 1;
+    std::vector<M1PosCaseState> init(static_cast<size_t>(cap_alloc));
+    for (int32_t c = 0; c < cap_alloc; ++c) {
+      M1PosCaseState& cs = init[static_cast<size_t>(c)];
+      cs.logical_id = c;
+      cs.resident_slot = c;
+      cs.params = t.params;
+      cs.mp = tab.base;
+      cs.first_diag_packed = kNoDiagPacked;
+    }
+    if (!h2d(arena_.ptr(r_cases_), init.data(), static_cast<size_t>(cap_alloc) * sizeof(M1PosCaseState), "rebind M1PosCaseState", err))
+      return false;
+
+    M1PosFastViews hv[4];
+    for (int s = 0; s < 4; ++s) hv[s] = views(s);
+    if (!h2d(arena_.ptr(r_views_), hv, sizeof(hv), "rebind sweep views", err)) return false;
+
+    if (keep_sched) {
+      ++sched_rebinds_kept_;
+    } else if (!exec_.rebind_schedules(t.exec_sched, [this](int s) { return this->views(s); }, err)) {
+      return false;
+    }
+    if (!sync_stream("sync after rebind", err)) return false;
+    resident_sched_token_ = tab.sched_token;
+    synced_ = false;
+    return true;
+  }
+
+  bool bind_thread(std::string* err) const {
+    if (!created_) return fail(err, "not created");
+    return ok(cudaSetDevice(s_.device_ordinal), "cudaSetDevice", err);
+  }
+
+#if !SWG_M1POS_MUTANTS
+  bool upload_state_sparse(int32_t icase, const int32_t* bpt_k0, const real* bpt_vals, int32_t nbpt, std::string* err) {
+    if (!check_case(icase, err)) return false;
+    if (exec_.is_fatal()) return fail(err, exec_.fatal_error().c_str());
+    if (r_bpt_idx_ < 0 || r_bpt_vals_ < 0 || nbpt < 0 || nbpt > max_bpts_)
+      return fail(err, "sparse boundary upload exceeds reserved bpt capacity");
+    if (state_case_bytes() > 0 &&
+        !ok(cudaMemsetAsync(ac2_case(icase), 0, state_case_bytes(), stream_), "clear sparse AC2", err))
+      return false;
+    if (nbpt > 0) {
+      if (!h2d(arena_.ptr(r_bpt_idx_), bpt_k0, static_cast<size_t>(nbpt) * sizeof(int32_t), "sparse bpt idx", err) ||
+          !h2d(arena_.ptr(r_bpt_vals_), bpt_vals, static_cast<size_t>(nbpt) * static_cast<size_t>(nb_) * sizeof(real),
+               "sparse bpt AC2", err))
+        return false;
+      const unsigned ht = static_cast<unsigned>(exec_.helper_threads());
+      m1_scatter_bpt_ac2_kernel<<<static_cast<unsigned>(nbpt), ht, 0, stream_>>>(
+          ac2_case(icase), static_cast<const int32_t*>(arena_.ptr(r_bpt_idx_)),
+          static_cast<const real*>(arena_.ptr(r_bpt_vals_)), nbpt, nb_);
+      ++rep_.aux_launches;
+      if (!ok(cudaGetLastError(), "scatter sparse AC2", err)) return false;
+    }
+    return true;
+  }
+#endif
+
+  bool clear_state(std::string* err) {
+    if (!created_) return fail(err, "not created");
+    if (exec_.is_fatal()) return fail(err, exec_.fatal_error().c_str());
+    const size_t ac2_b = static_cast<size_t>(cap_) * state_case_bytes();
+    const size_t cols_b = static_cast<size_t>(cap_) * m1cols_case_bytes();
+    if (ac2_b > 0 && !ok(cudaMemsetAsync(arena_.ptr(r_ac2_), 0, ac2_b, stream_), "clear AC2", err)) return false;
+    if (cols_b > 0 && !ok(cudaMemsetAsync(arena_.ptr(r_cols_), 0, cols_b, stream_), "clear columns", err)) return false;
+    return sync_stream("sync clear state", err);
+  }
+
+  bool roi_view(int32_t icase, int32_t jqb, int32_t jdsxs, int32_t jubot, void** out_stream, const float** out_ac2,
+                const float** out_dep2, const float** out_qb, const float** out_dsxs, const float** out_ubot, std::string* err) const {
+    if (!check_case(icase, err)) return false;
+    if (exec_.is_fatal()) return fail(err, exec_.fatal_error().c_str());
+    const float* base_cols = static_cast<const float*>(arena_.ptr(r_cols_)) +
+                             static_cast<size_t>(icase) * static_cast<size_t>(ncols_) * static_cast<size_t>(np_);
+    const float* d_dsxs = nullptr;
+    if (jdsxs > 1) {
+      const int32_t dc = tab_->base.tgt[kM1TgtDSXS];
+      if (dc < 0 || dc >= ncols_) return fail(err, "DISSURF requested but JDSXS is not in device columns");
+      d_dsxs = base_cols + static_cast<size_t>(dc) * static_cast<size_t>(np_);
+    }
+    *out_stream = static_cast<void*>(stream_);
+    *out_ac2 = static_cast<const float*>(arena_.ptr(r_ac2_)) +
+               static_cast<size_t>(icase) * static_cast<size_t>(np_) * static_cast<size_t>(nb_);
+    *out_dep2 = static_cast<const float*>(arena_.ptr(r_dep_));
+    *out_qb = (jqb > 1) ? (base_cols + static_cast<size_t>(kColQB) * static_cast<size_t>(np_)) : nullptr;
+    *out_dsxs = d_dsxs;
+    *out_ubot = (jubot > 1) ? (base_cols + static_cast<size_t>(kColUBOT) * static_cast<size_t>(np_)) : nullptr;
     return true;
   }
 
@@ -520,8 +770,24 @@ class CudaM1PosExec final : public M1PosExec {
   bool upload_state(int32_t icase, const real* ac2, const real* ac1, std::string* err) override {
     if (!check_case(icase, err)) return false;
     if (exec_.is_fatal()) return fail(err, exec_.fatal_error().c_str());
-    if (ac1) return fail(err, "AC1 not supported");
+    if (ac1) {
+      if (r_ac1_ < 0) return fail(err, "AC1 not allocated (spec.ac1 == false)");
+      if (!h2d(ac1_case(icase), ac1, state_case_bytes(), "AC1", err)) return false;
+    }
     return !ac2 || h2d(ac2_case(icase), ac2, state_case_bytes(), "AC2", err);
+  }
+  bool copy_ac1(std::string* err) override {
+    if (!created_) return fail(err, "not created");
+    if (exec_.is_fatal()) return fail(err, exec_.fatal_error().c_str());
+    if (r_ac1_ < 0) return fail(err, "AC1 not allocated (spec.ac1 == false)");
+    if (cap_ > 0 && state_case_bytes() > 0) {
+      if (!ok(cudaMemcpyAsync(arena_.ptr(r_ac1_), arena_.ptr(r_ac2_), static_cast<size_t>(cap_) * state_case_bytes(),
+                              cudaMemcpyDeviceToDevice, stream_),
+              "copy_ac1", err))
+        return false;
+    }
+    ++rep_.aux_launches;
+    return true;
   }
   bool upload_m1cols(int32_t icase, const real* cols, std::string* err) override {
     if (!check_case(icase, err)) return false;
@@ -540,19 +806,24 @@ class CudaM1PosExec final : public M1PosExec {
   bool download_state(int32_t icase, real* ac2, real* ac1, real* cols, std::string* err) override {
     if (!check_case(icase, err)) return false;
     if (exec_.is_fatal()) return fail(err, exec_.fatal_error().c_str());
-    if (ac1) return fail(err, "AC1 not supported");
+    if (ac1 && r_ac1_ < 0) return fail(err, "AC1 not allocated (spec.ac1 == false)");
     const size_t n = static_cast<size_t>(np_) * static_cast<size_t>(nb_);
     const size_t nc = static_cast<size_t>(kNumCols) * static_cast<size_t>(np_);
-    std::vector<real> stg_ac2, stg_cols;
+    std::vector<real> stg_ac2, stg_ac1, stg_cols;
     if (ac2) {
       stg_ac2.resize(n);
       if (!d2h(stg_ac2.data(), ac2_case(icase), n * sizeof(real), "AC2", err)) return false;
+    }
+    if (ac1) {
+      stg_ac1.resize(n);
+      if (!d2h(stg_ac1.data(), ac1_case(icase), n * sizeof(real), "AC1", err)) return false;
     }
     if (cols) {
       stg_cols.resize(nc);
       if (!d2h(stg_cols.data(), cols_case(icase), nc * sizeof(real), "columns", err)) return false;
     }
     if (ac2 && n > 0) std::memcpy(ac2, stg_ac2.data(), n * sizeof(real));
+    if (ac1 && n > 0) std::memcpy(ac1, stg_ac1.data(), n * sizeof(real));
     if (cols && nc > 0) std::memcpy(cols, stg_cols.data(), nc * sizeof(real));
     return true;
   }
@@ -568,9 +839,10 @@ class CudaM1PosExec final : public M1PosExec {
     if (exec_.is_fatal()) return fail(err, exec_.fatal_error().c_str());
     if (cap_ == 0) return true;
     const unsigned ht = static_cast<unsigned>(exec_.helper_threads());
-    m1_reset_counters_kernel<<<static_cast<unsigned>((cap_ + static_cast<int32_t>(ht) - 1) / static_cast<int32_t>(ht)), ht>>>(cases(), cap_);
+    m1_reset_counters_kernel<<<static_cast<unsigned>((cap_ + static_cast<int32_t>(ht) - 1) / static_cast<int32_t>(ht)), ht, 0, stream_>>>(
+        cases(), cap_);
     ++rep_.aux_launches;
-    return ok(cudaGetLastError(), "reset counters", err) && ok(cudaDeviceSynchronize(), "sync reset counters", err);
+    return ok(cudaGetLastError(), "reset counters", err) && sync_stream("sync reset counters", err);
   }
   bool zero_cols(uint32_t colmask, std::string* err) override {
     if (!created_) return fail(err, "not created");
@@ -580,8 +852,8 @@ class CudaM1PosExec final : public M1PosExec {
     if (nact == 0 || mask == 0) return true;
     const int64_t total = static_cast<int64_t>(nact) * ncols_ * np_;
     const unsigned ht = static_cast<unsigned>(exec_.helper_threads());
-    m1_zero_cols_kernel<<<static_cast<unsigned>((total + ht - 1) / ht), ht>>>(static_cast<real*>(arena_.ptr(r_cols_)),
-                                                                              exec_.case_list_dev(), nact, ncols_, np_, mask);
+    m1_zero_cols_kernel<<<static_cast<unsigned>((total + ht - 1) / ht), ht, 0, stream_>>>(static_cast<real*>(arena_.ptr(r_cols_)),
+                                                                                           exec_.case_list_dev(), nact, ncols_, np_, mask);
     ++rep_.aux_launches;
     return ok(cudaGetLastError(), "zero columns", err);
   }
@@ -593,7 +865,7 @@ class CudaM1PosExec final : public M1PosExec {
     if (nact == 0) return true;
     const int32_t precor_act = (tab_->precor && iter == 1 && mp.mutant != kM1MutPrecorDrop) ? 1 : 0;
     const unsigned ht = static_cast<unsigned>(exec_.helper_threads());
-    m1_sync_params_kernel<<<static_cast<unsigned>((nact + static_cast<int32_t>(ht) - 1) / static_cast<int32_t>(ht)), ht>>>(
+    m1_sync_params_kernel<<<static_cast<unsigned>((nact + static_cast<int32_t>(ht) - 1) / static_cast<int32_t>(ht)), ht, 0, stream_>>>(
         cases(), exec_.case_list_dev(), nact, iter, precor_act, tp, mp);
     ++rep_.aux_launches;
     if (!ok(cudaGetLastError(), "sync case params", err)) return false;
@@ -634,13 +906,13 @@ class CudaM1PosExec final : public M1PosExec {
       const size_t smem = conv_smem_per_warp_ * static_cast<size_t>(conv_wpb_);
       const int64_t warps = (n + ws - 1) / ws;
       const unsigned blocks = static_cast<unsigned>((warps + conv_wpb_ - 1) / conv_wpb_);
-      phys::conv_cuda::moments_dir_smem_kernel<<<blocks, bt, smem>>>(
+      phys::conv_cuda::moments_dir_smem_kernel<<<blocks, bt, smem, stream_>>>(
           static_cast<const real*>(arena_.ptr(r_ac2_)), static_cast<const real*>(arena_.ptr(r_spec_)),
           static_cast<real*>(arena_.ptr(r_mom_)), n, mdc_, msc_);
     } else {
       const unsigned ht = static_cast<unsigned>(exec_.helper_threads());
       const unsigned blocks = static_cast<unsigned>((n + ht - 1) / ht);
-      phys::conv_cuda::moments_direct_kernel<L><<<blocks, ht>>>(
+      phys::conv_cuda::moments_direct_kernel<L><<<blocks, ht, 0, stream_>>>(
           static_cast<const real*>(arena_.ptr(r_ac2_)), static_cast<const real*>(arena_.ptr(r_spec_)),
           static_cast<real*>(arena_.ptr(r_mom_)), n, mdc_, msc_);
     }
@@ -668,7 +940,7 @@ class CudaM1PosExec final : public M1PosExec {
       const int64_t wpc = (np_ + ws - 1) / ws;
       const int64_t warps = static_cast<int64_t>(cap_) * wpc;
       const unsigned blocks = static_cast<unsigned>((warps + conv_wpb_ - 1) / conv_wpb_);
-      phys::conv_cuda::insac_dir_smem_kernel<<<blocks, bt, smem>>>(
+      phys::conv_cuda::insac_dir_smem_kernel<<<blocks, bt, smem, stream_>>>(
           static_cast<const real*>(arena_.ptr(r_ac2_)), static_cast<const real*>(arena_.ptr(r_spec_)),
           static_cast<const uint8_t*>(arena_.ptr(r_convmask_)), static_cast<real*>(arena_.ptr(r_convhist_)),
           cap_, np_, mdc_, msc_, cp);
@@ -676,7 +948,7 @@ class CudaM1PosExec final : public M1PosExec {
       const int64_t total = static_cast<int64_t>(cap_) * np_;
       const unsigned ht = static_cast<unsigned>(exec_.helper_threads());
       const unsigned blocks = static_cast<unsigned>((total + ht - 1) / ht);
-      phys::conv_cuda::insac_direct_kernel<L><<<blocks, ht>>>(
+      phys::conv_cuda::insac_direct_kernel<L><<<blocks, ht, 0, stream_>>>(
           static_cast<const real*>(arena_.ptr(r_ac2_)), static_cast<const real*>(arena_.ptr(r_spec_)),
           static_cast<const uint8_t*>(arena_.ptr(r_convmask_)), static_cast<real*>(arena_.ptr(r_convhist_)),
           cap_, np_, mdc_, msc_, cp);
@@ -701,7 +973,7 @@ class CudaM1PosExec final : public M1PosExec {
     ConvCaseSummary* d_sum = static_cast<ConvCaseSummary*>(arena_.ptr(r_convsum_));
     const int32_t* d_act = exec_.case_list_dev();
 
-    phys::conv_cuda::swstpc_reset_summaries_kernel<<<cblocks, ht>>>(d_sum, d_act, nact);
+    phys::conv_cuda::swstpc_reset_summaries_kernel<<<cblocks, ht, 0, stream_>>>(d_sum, d_act, nact);
     if (!ok(cudaGetLastError(), "conv_step reset", err)) {
       exec_.latch_fatal("m1pos cuda: conv_step reset failed (" + (err ? *err : std::string("unknown")) + ")");
       return false;
@@ -713,7 +985,7 @@ class CudaM1PosExec final : public M1PosExec {
       const int64_t wpc = (np_ + ws - 1) / ws;
       const int64_t warps = static_cast<int64_t>(nact) * wpc;
       const unsigned blocks = static_cast<unsigned>((warps + conv_wpb_ - 1) / conv_wpb_);
-      phys::conv_cuda::swstpc_dir_smem_kernel<<<blocks, bt, smem>>>(
+      phys::conv_cuda::swstpc_dir_smem_kernel<<<blocks, bt, smem, stream_>>>(
           static_cast<const real*>(arena_.ptr(r_ac2_)), static_cast<const real*>(arena_.ptr(r_spec_)),
           static_cast<const uint8_t*>(arena_.ptr(r_convmask_)), d_act, nact,
           static_cast<real*>(arena_.ptr(r_convhist_)), d_sum, np_, mdc_, msc_, cp);
@@ -722,7 +994,7 @@ class CudaM1PosExec final : public M1PosExec {
       const int64_t warps = static_cast<int64_t>(nact) * wpc;
       const int32_t wpb = exec_.helper_threads() / ws;
       const unsigned blocks = static_cast<unsigned>((warps + wpb - 1) / wpb);
-      phys::conv_cuda::swstpc_direct_kernel<L><<<blocks, ht>>>(
+      phys::conv_cuda::swstpc_direct_kernel<L><<<blocks, ht, 0, stream_>>>(
           static_cast<const real*>(arena_.ptr(r_ac2_)), static_cast<const real*>(arena_.ptr(r_spec_)),
           static_cast<const uint8_t*>(arena_.ptr(r_convmask_)), d_act, nact,
           static_cast<real*>(arena_.ptr(r_convhist_)), d_sum, np_, mdc_, msc_, cp);
@@ -732,7 +1004,7 @@ class CudaM1PosExec final : public M1PosExec {
       return false;
     }
 
-    m1_conv_finalize_kernel<<<cblocks, ht>>>(d_sum, d_act, nact, cp, iter, force_active ? 1 : 0);
+    m1_conv_finalize_kernel<<<cblocks, ht, 0, stream_>>>(d_sum, d_act, nact, cp, iter, force_active ? 1 : 0);
     if (!ok(cudaGetLastError(), "conv_step finalize", err)) {
       exec_.latch_fatal("m1pos cuda: conv_step finalize failed after history shift (" + (err ? *err : std::string("unknown")) + ")");
       return false;
@@ -843,9 +1115,19 @@ class CudaM1PosExec final : public M1PosExec {
   }
   void destroy() override {
     exec_.destroy_graphs();
+    if (stream_) {
+      cudaStreamSynchronize(stream_);
+      exec_.set_stream(nullptr);
+    }
     arena_.release();
+    if (stream_) {
+      cudaStreamDestroy(stream_);
+      stream_ = nullptr;
+    }
     created_ = false;
     synced_ = false;
+    rebind_reserved_ = false;
+    resident_sched_token_ = 0;
   }
 
  private:
@@ -858,16 +1140,23 @@ class CudaM1PosExec final : public M1PosExec {
     if (err) *err = std::string("m1pos cuda ") + what + ": " + cudaGetErrorString(e);
     return false;
   }
+  bool sync_stream(const char* what, std::string* err) const {
+    return ok(stream_ ? cudaStreamSynchronize(stream_) : cudaDeviceSynchronize(), what, err);
+  }
   bool h2d(void* dst, const void* src, size_t bytes, const char* what, std::string* err) {
     if (bytes == 0) return true;
-    if (!ok(cudaMemcpy(dst, src, bytes, cudaMemcpyHostToDevice), what, err)) return false;
+    if (!ok(cudaMemcpyAsync(dst, src, bytes, cudaMemcpyHostToDevice, stream_), what, err) ||
+        !ok(cudaStreamSynchronize(stream_), what, err))
+      return false;
     ++rep_.h2d_transfers;
     rep_.h2d_bytes += bytes;
     return true;
   }
   bool d2h(void* dst, const void* src, size_t bytes, const char* what, std::string* err) {
     if (bytes == 0) return true;
-    if (!ok(cudaMemcpy(dst, src, bytes, cudaMemcpyDeviceToHost), what, err)) return false;
+    if (!ok(cudaMemcpyAsync(dst, src, bytes, cudaMemcpyDeviceToHost, stream_), what, err) ||
+        !ok(cudaStreamSynchronize(stream_), what, err))
+      return false;
     ++rep_.d2h_transfers;
     rep_.d2h_bytes += bytes;
     return true;
@@ -880,6 +1169,7 @@ class CudaM1PosExec final : public M1PosExec {
   size_t state_case_bytes() const { return static_cast<size_t>(np_) * static_cast<size_t>(nb_) * sizeof(real); }
   size_t m1cols_case_bytes() const { return static_cast<size_t>(ncols_) * static_cast<size_t>(np_) * sizeof(real); }
   real* ac2_case(int32_t c) { return static_cast<real*>(arena_.ptr(r_ac2_)) + static_cast<size_t>(c) * static_cast<size_t>(np_) * static_cast<size_t>(nb_); }
+  real* ac1_case(int32_t c) { return static_cast<real*>(arena_.ptr(r_ac1_)) + static_cast<size_t>(c) * static_cast<size_t>(np_) * static_cast<size_t>(nb_); }
   real* cols_case(int32_t c) { return static_cast<real*>(arena_.ptr(r_cols_)) + static_cast<size_t>(c) * static_cast<size_t>(ncols_) * static_cast<size_t>(np_); }
   M1PosCaseState* cases() { return static_cast<M1PosCaseState*>(arena_.ptr(r_cases_)); }
 
@@ -887,6 +1177,7 @@ class CudaM1PosExec final : public M1PosExec {
     M1PosFastViews v;
     const real* sp = static_cast<const real*>(arena_.ptr(r_spec_));
     v.ac2 = static_cast<real*>(arena_.ptr(r_ac2_));
+    v.ac1 = (r_ac1_ >= 0) ? static_cast<const real*>(arena_.ptr(r_ac1_)) : nullptr;
     v.cols = static_cast<real*>(arena_.ptr(r_cols_));
     v.cases = static_cast<M1PosCaseState*>(arena_.ptr(r_cases_));
     v.dep2 = static_cast<const real*>(arena_.ptr(r_dep_));
@@ -914,6 +1205,9 @@ class CudaM1PosExec final : public M1PosExec {
     v.lta_qtl2 = tab_->lta_qtl2.empty() ? nullptr : static_cast<const real*>(arena_.ptr(r_lta_));
     v.geom = static_cast<const TTaskGeom*>(arena_.ptr(r_geom_[s]));
     v.tstate = static_cast<const TTaskState*>(arena_.ptr(r_tstate_[s]));
+    v.cas = (r_cas_ >= 0) ? static_cast<const real*>(arena_.ptr(r_cas_)) : nullptr;
+    v.cgo_dep1 = (r_cgo1_ >= 0) ? static_cast<const real*>(arena_.ptr(r_cgo1_)) : (tab_->has_sl ? v.cgo : nullptr);
+    v.sl_task = (r_sl_[s] >= 0) ? static_cast<const M1PosSlTask*>(arena_.ptr(r_sl_[s])) : nullptr;
     v.slots = exec_.slots_ptr();
     v.npoint = np_;
     v.mdc = mdc_;
@@ -950,14 +1244,21 @@ class CudaM1PosExec final : public M1PosExec {
   int32_t conv_wpb_ = 1;
   size_t conv_smem_per_warp_ = 0;
   bool use_conv_smem_ = false;
-  bool created_ = false, synced_ = false, stored_qtl2_ = false, no_dia_active_ = false, smem_tile_ = false;
+  bool created_ = false, synced_ = false, stored_qtl2_ = false, no_dia_active_ = false, smem_tile_ = false, rebind_reserved_ = false;
+  uint64_t resident_sched_token_ = 0;  // M1PosTables::sched_token of the schedule resident on the device (0 = unknown)
+  int64_t sched_rebinds_kept_ = 0;
+  cudaStream_t stream_ = nullptr;
+  cudaError_t alloc_err_ = cudaSuccess;  // exact cudaMalloc status of the arena commit (device_alloc ctx; A6)
   Arena arena_;
   CudaExecutor<PointFn, M1PosFastViews, L, ActiveFpProfile, SmemPointFn, SplitBPointFn> exec_;
-  int r_ac2_ = -1, r_cols_ = -1, r_cases_ = -1, r_convhist_ = -1, r_convsum_ = -1, r_convmask_ = -1;
+  int r_ac2_ = -1, r_ac1_ = -1, r_cols_ = -1, r_cases_ = -1, r_convhist_ = -1, r_convsum_ = -1, r_convmask_ = -1;
   int r_dep_ = -1, r_kwave_ = -1, r_cgo_ = -1, r_sinh2_ = -1, r_cloc_ = -1, r_ca_ = -1, r_spec_ = -1;
-  int r_sbot_ = -1, r_frcoef_ = -1, r_coslat_ = -1, r_tanlat_ = -1, r_wpt_ = -1, r_dirdis_ = -1, r_fzh_ = -1, r_fzp_ = -1, r_fzf_ = -1;
+  int r_sbot_ = -1, r_frcoef_ = -1, r_coslat_ = -1, r_tanlat_ = -1, r_cas_ = -1, r_cgo1_ = -1;
+  int r_wpt_ = -1, r_dirdis_ = -1, r_fzh_ = -1, r_fzp_ = -1, r_fzf_ = -1;
   int r_af11_ = -1, r_qtl1_ = -1, r_pis1_ = -1, r_pis2_ = -1, r_lta_ = -1, r_dcta_qtl2_ = -1, r_mom_ = -1, r_views_ = -1;
-  int r_geom_[4] = {-1, -1, -1, -1}, r_tstate_[4] = {-1, -1, -1, -1};
+  int r_geom_[4] = {-1, -1, -1, -1}, r_tstate_[4] = {-1, -1, -1, -1}, r_sl_[4] = {-1, -1, -1, -1};
+  int r_bpt_idx_ = -1, r_bpt_vals_ = -1;
+  int32_t max_bpts_ = 0;
   std::vector<ConvCaseSummary> conv_sum_stage_;
   std::vector<real> delhs_stage_, deltm_stage_;
   TExecReport rep_{};
@@ -982,6 +1283,100 @@ std::unique_ptr<M1PosExec> make_m1pos_exec_cuda(M1PosMode mode) {
     case kM1ModeFast:
     default: return std::make_unique<CudaM1PosExec<false, kM1ModeFast>>();
   }
+}
+
+bool m1pos_cuda_create_stream_rebindable(M1PosExec* exec, const TExecSpec& spec, const M1PosTables& tab, const M1PosExecOptions& opt,
+                                         int32_t max_bpts, std::string* err) {
+  if (!exec) {
+    if (err) *err = "m1pos cuda rebind: null executor";
+    return false;
+  }
+  if (auto* p = dynamic_cast<CudaM1PosExec<false, kM1ModeFast>*>(exec))
+    return p->create_m1pos_rebindable(spec, tab, opt, max_bpts, err);
+  if (auto* p = dynamic_cast<CudaM1PosExec<false, kM1ModeAdddis>*>(exec))
+    return p->create_m1pos_rebindable(spec, tab, opt, max_bpts, err);
+  if (auto* p = dynamic_cast<CudaM1PosExec<false, kM1ModeWcapProd>*>(exec))
+    return p->create_m1pos_rebindable(spec, tab, opt, max_bpts, err);
+  if (err) *err = "m1pos cuda rebind: executor is not a release CUDA M1PosExec";
+  return false;
+}
+
+bool m1pos_cuda_upload_state_sparse(M1PosExec* exec, int32_t icase, const int32_t* bpt_k0, const real* bpt_vals,
+                                    int32_t nbpt, std::string* err) {
+  if (!exec) {
+    if (err) *err = "m1pos cuda sparse_upload: null executor";
+    return false;
+  }
+  if (auto* p = dynamic_cast<CudaM1PosExec<false, kM1ModeFast>*>(exec))
+    return p->upload_state_sparse(icase, bpt_k0, bpt_vals, nbpt, err);
+  if (auto* p = dynamic_cast<CudaM1PosExec<false, kM1ModeAdddis>*>(exec))
+    return p->upload_state_sparse(icase, bpt_k0, bpt_vals, nbpt, err);
+  if (auto* p = dynamic_cast<CudaM1PosExec<false, kM1ModeWcapProd>*>(exec))
+    return p->upload_state_sparse(icase, bpt_k0, bpt_vals, nbpt, err);
+  if (err) *err = "m1pos cuda sparse_upload: executor is not a release CUDA M1PosExec";
+  return false;
+}
+
+bool m1pos_cuda_rebind_tables(M1PosExec* exec, const M1PosTables& tab, std::string* err) {
+  if (!exec) {
+    if (err) *err = "m1pos cuda rebind: null executor";
+    return false;
+  }
+  if (auto* p = dynamic_cast<CudaM1PosExec<false, kM1ModeFast>*>(exec)) return p->rebind_tables(tab, err);
+  if (auto* p = dynamic_cast<CudaM1PosExec<false, kM1ModeAdddis>*>(exec)) return p->rebind_tables(tab, err);
+  if (auto* p = dynamic_cast<CudaM1PosExec<false, kM1ModeWcapProd>*>(exec)) return p->rebind_tables(tab, err);
+  if (err) *err = "m1pos cuda rebind: executor is not a release CUDA M1PosExec";
+  return false;
+}
+
+bool m1pos_cuda_bind_thread(const M1PosExec* exec, std::string* err) {
+  if (!exec) {
+    if (err) *err = "m1pos cuda bind_thread: null executor";
+    return false;
+  }
+  if (const auto* p = dynamic_cast<const CudaM1PosExec<false, kM1ModeFast>*>(exec)) return p->bind_thread(err);
+  if (const auto* p = dynamic_cast<const CudaM1PosExec<false, kM1ModeAdddis>*>(exec)) return p->bind_thread(err);
+  if (const auto* p = dynamic_cast<const CudaM1PosExec<false, kM1ModeWcapProd>*>(exec)) return p->bind_thread(err);
+  if (err) *err = "m1pos cuda bind_thread: executor is not a release CUDA M1PosExec";
+  return false;
+}
+
+bool m1pos_cuda_clear_state(M1PosExec* exec, std::string* err) {
+  if (!exec) {
+    if (err) *err = "m1pos cuda clear_state: null executor";
+    return false;
+  }
+  if (auto* p = dynamic_cast<CudaM1PosExec<false, kM1ModeFast>*>(exec)) return p->clear_state(err);
+  if (auto* p = dynamic_cast<CudaM1PosExec<false, kM1ModeAdddis>*>(exec)) return p->clear_state(err);
+  if (auto* p = dynamic_cast<CudaM1PosExec<false, kM1ModeWcapProd>*>(exec)) return p->clear_state(err);
+  if (err) *err = "m1pos cuda clear_state: executor is not a release CUDA M1PosExec";
+  return false;
+}
+
+bool m1pos_cuda_roi_view(const M1PosExec* exec, int32_t icase, int32_t jqb, int32_t jdsxs, int32_t jubot, void** out_stream,
+                         const float** out_ac2, const float** out_dep2, const float** out_qb, const float** out_dsxs,
+                         const float** out_ubot, std::string* err) {
+  if (!exec) {
+    if (err) *err = "m1pos cuda roi_view: null executor";
+    return false;
+  }
+  if (const auto* p = dynamic_cast<const CudaM1PosExec<false, kM1ModeFast>*>(exec))
+    return p->roi_view(icase, jqb, jdsxs, jubot, out_stream, out_ac2, out_dep2, out_qb, out_dsxs, out_ubot, err);
+  if (const auto* p = dynamic_cast<const CudaM1PosExec<false, kM1ModeAdddis>*>(exec))
+    return p->roi_view(icase, jqb, jdsxs, jubot, out_stream, out_ac2, out_dep2, out_qb, out_dsxs, out_ubot, err);
+  if (const auto* p = dynamic_cast<const CudaM1PosExec<false, kM1ModeWcapProd>*>(exec))
+    return p->roi_view(icase, jqb, jdsxs, jubot, out_stream, out_ac2, out_dep2, out_qb, out_dsxs, out_ubot, err);
+  if (err) *err = "m1pos cuda roi_view: executor is not a release CUDA M1PosExec";
+  return false;
+}
+
+bool m1pos_cuda_device_sync(std::string* err) {
+  const cudaError_t e = cudaDeviceSynchronize();
+  if (e != cudaSuccess) {
+    if (err) *err = std::string("m1pos cudaDeviceSynchronize: ") + cudaGetErrorString(e);
+    return false;
+  }
+  return true;
 }
 #endif
 

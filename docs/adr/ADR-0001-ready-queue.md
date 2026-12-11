@@ -1,6 +1,6 @@
 # ADR-0001 — Ready queue of executor (4): protocol, memory orders, admission proofs
 
-Status: proposed by lane m1a-exec (2026-12-05); amended in the round on qa-host (§8 architecture classes,
+Status: proposed by lane m1a-exec (2026-12-05); amended in the round on dev-host (§8 architecture classes,
 §9 preconditions at the backend boundary) · Decides: design §4.5 "Queue admission" · Code:
 `src/sched/ready_queue.h` (protocol, single source), `src/sched/dag.{h,cpp}` (conflict DAG + proof),
 `src/backend/backend_cuda.cu` (`queue_seed_kernel`, `queue_kernel`), tests in `tests/exec/`.
@@ -152,7 +152,7 @@ boundary are shown on the probe; admission for a physics kernel needs the extend
 kernel and the independent oracle V2 (§6), and promotion needs a controlled series on real kernels
 (lane m1a-perf).
 
-## 8. Architecture classes (round on qa-host, GTX 1080 Ti = sm_61)
+## 8. Architecture classes (round on dev-host, GTX 1080 Ti = sm_61)
 
 One source: the protocol's accesses stay the `__nv_atomic_*` built-ins with explicit order and device
 scope (`DevAtomics` in `src/backend/backend_cuda.cu`); no architecture literal and no `#if` on the
@@ -188,7 +188,7 @@ and 2 further `ld.acquire` in the unit.)
   the points the protocol relies on [I]. That is an argument about the compiler's fallback, not a proof:
   on this class the admission evidence is the device evidence of §5 **run on the card itself** — bytes,
   read-producer traces equal to the serial audit, stress with delays at G=1 … beyond residency, and the
-  three device protocol mutants, all caught on the GTX 1080 Ti [M, gate on qa-host].
+  three device protocol mutants, all caught on the GTX 1080 Ti [M, gate on dev-host].
 - Cost of the class [M, this card]: the fences are part of every queue step; the per-level ordering cost
   of the queue on a one-task chain is in `docs/measurements/M1A_EXEC.md` §6. A faster Pascal-specific
   protocol is not written: the card is the development host, not the target (ADR-0003).

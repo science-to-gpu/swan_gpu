@@ -140,4 +140,32 @@ void kscip1(int32_t msc, const float* sig, float d, float grav, float* k, float*
 
 bool build_tables(const TInput& in, const TBuildOptions& opt, TTables* out, std::string* err);
 
+// ---- D-S21-SPEED (lane stage21-fast-rebind): exact building blocks of build_tables, shared with the Stage-21 fast
+// rebind (m1pos_case.h m1pos_fast_rebind). Every value is evaluated by the SAME expressions in the SAME order as
+// build_tables; only loop-invariant per-IS values (deep-water KSCIP1 branch, dry-point CLOC/CGO-CLOC) are hoisted.
+struct TDepthConst {
+  int32_t msc = 0;
+  float grav = 0.f, depmin = 0.f;
+  float kd_clamp = 30.f, sinh_clamp = 0.f;  // SINH(30.) of the runtime libm (volatile argument, never folded)
+  std::vector<float> sig;                    // SPCSIG
+  std::vector<float> k_deep, cg_deep;        // KSCIP1 SND >= 2.5: SIG*SIG/GRAV, 0.5*GRAV/SIG (swanser.ftn:705-707)
+  std::vector<float> cl_deep, ca_deep;       // SIG/K_DEEP, CG_DEEP/CL_DEEP (transport_prep.h:70-77)
+  std::vector<float> cl_dry, ca_dry;         // dry point: SIG/(-1.), 0./CL_DRY (build_tables dry branch)
+};
+void depth_const_init(const TInput& in, TDepthConst* c);
+// One point's rows of KWAVE, CGO, SINH(MIN(30,KD))**2, CLOC, CGO/CLOC exactly as build_tables writes them (dry point:
+// -1 / 0 / 0 / SIG/(-1) / 0/CLOC). sinh_kd (optional, [msc]): the SINH(MIN(30,KD)) value of every wet IS (the SBOT
+// factor SPCSIG/SINH(KD) for KD < 10 reuses it bit for bit). arms: KSCIP1 arm counters as kscip1().
+void depth_row_exact(const TDepthConst& c, float d, float* kw, float* cg, float* s2, float* cl, float* ca, float* sinh_kd,
+                     int64_t* arms);
+// SWAN 41.51 swancom5.ftn:523-745 SWPSEL (ICUR = 0) of one task exactly as build_tables evaluates it. anybin must
+// hold MDC entries. Returns IDTOT; *errors / *zeros advance exactly as in build_tables.
+int32_t swpsel_sector_exact(const TInput& in, const float* ecos, const float* esin, float cgo11, const float* rdx, const float* rdy,
+                            std::vector<uint8_t>& anybin, int32_t* idcmin, int32_t* idcmax, int64_t* errors, int64_t* zeros);
+// The two FNV-1a epoch digests of build_tables (depth epoch over DEPMIN, DEP1, DEP2; param epoch over the options,
+// spectral axes, KGRPNT, XCGRID, YCGRID) for the given input.
+uint64_t tables_depth_epoch(const TInput& in, bool mutant_sprosd_dep2);
+uint64_t tables_param_epoch(const TInput& in);
+int64_t tables_first_nonfinite_f32(const float* a, int64_t n);
+
 }  // namespace swg

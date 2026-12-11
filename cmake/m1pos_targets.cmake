@@ -218,7 +218,7 @@ target_link_libraries(m1pos_admit_unval_arch PRIVATE swgcore)
 set_target_properties(m1pos_admit_unval_arch PROPERTIES LINKER_LANGUAGE CXX)
 add_test(NAME m1pos_admit_unval_arch COMMAND m1pos_admit_unval_arch)
 set_tests_properties(m1pos_admit_unval_arch PROPERTIES PASS_REGULAR_EXPRESSION
-                     "arch_scope: validated_cuda_archs_ok=0 fp_profile=strict cap=gpu-implemented rows_reached=22"
+                     "arch_scope: validated_cuda_archs_ok=0 fp_profile=strict cap=gpu-implemented rows_reached=34"
                      FAIL_REGULAR_EXPRESSION "FAIL:")
 
 # B1 (review m6-fullphys-speed): M1PosSolver::materialize is [[nodiscard]]. A probe TU that discards the result must be

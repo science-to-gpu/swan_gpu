@@ -14,7 +14,7 @@ This guide takes you from a fresh Linux workstation with an NVIDIA GPU to a buil
 | **CUDA Toolkit** | CUDA 12.x (`nvcc`, `cudart`) | Ahead-of-time native SASS compilation (optional for `--preset cpu`) |
 | **Build tools** | `cmake >= 3.24`, `ninja`, `make`, `perl`, `patch` | CMake presets & SWAN's upstream `Makefile` |
 | **Python 3** | `python3 >= 3.10` (stdlib only for core checks; `numpy` for `swgcmp`) | Verification & comparison tooling |
-| **GPU** | NVIDIA CUDA GPU (`sm_61` validated; `sm_70`–`sm_120` supported) | GPU execution (`SWG_CUDA_ARCH`) |
+| **GPU** | NVIDIA CUDA GPU (`sm_61` + `sm_120` validated; other `sm_70`+ architectures supported via validation builds) | GPU execution (`SWG_CUDA_ARCH`) |
 
 ---
 
@@ -128,5 +128,5 @@ PYTHONPATH=tools python3 -m swgcmp compare \
 
 When strict parity holds, `swgcmp` exits `0` with `verdict: "PASS"`, `fields_failed: 0`, and `nonfinite: 0`.
 
-!!! note "Running on Newer GPUs (`sm_80`–`sm_120`) Before Architectural Sealing"
-    In `v1.0.0`, release binaries compile with `SWG_VALIDATED_CUDA_ARCHS="61"` so only formally sealed architectures admit release GPU solves by default (fail-closed policy). If you compile for another compute capability (such as `sm_120`), see [User Manual — Architecture & Validation Builds](user-manual.md#release-vs-validation-builds) for running validation binaries with `SWG_ADMIT=implemented` or configuring `SWG_VALIDATED_CUDA_ARCHS` after verifying parity on your own oracle.
+!!! note "Running on Other GPUs (e.g. `sm_80`/`sm_89`/`sm_90`) Before Architectural Sealing"
+    In `v2.0.0`, release binaries compile with `SWG_VALIDATED_CUDA_ARCHS="61;120"` so only formally sealed architectures admit release GPU solves by default (fail-closed policy). If you compile for another compute capability (such as `sm_89`), see [User Manual — Architecture & Validation Builds](user-manual.md#release-vs-validation-builds) for running validation binaries with `SWG_ADMIT=implemented` or configuring `SWG_VALIDATED_CUDA_ARCHS` after verifying parity on your own oracle.

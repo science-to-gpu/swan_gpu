@@ -21,7 +21,7 @@
  "host": {
   "name": "sm120-host",
   "serial_pin_exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
-  "serial_pin_note": "qa-host pin (cmake/oracle_pin.txt). Another host's serial binary is expected to differ; its outputs must then reproduce every reference output hash of tests/cases/<case>/case.json byte-for-byte (FINDINGS E16)."
+  "serial_pin_note": "dev-host pin (cmake/oracle_pin.txt). Another host's serial binary is expected to differ; its outputs must then reproduce every reference output hash of tests/cases/<case>/case.json byte-for-byte (FINDINGS E16)."
  },
  "env": {
   "CUDA_DISABLE_PTX_JIT": "1",
@@ -171,7 +171,7 @@
     "vram_note": "solve_tiled VRAM cap = vram_headroom x device free VRAM (batch_fp_tool meminfo = cudaMemGetInfo) measured before create",
     "host_ram_cap_default_bytes": 8589934592,
     "host_ram_fraction": 0.5,
-    "host_ram_note": "per-slot host bytes = the engine's own exact FullPhysEngine::host_bytes_per_slot / host_bytes_fixed from a probe create (Merge #37: 1 host AC2 per slot; TNF-MART-5 ~203.8 MB -> 3 waves of B=100 under 8 GiB); a tool without them falls back to the pre-#37 [I] 3 x MCGRD x nbins x 4 B estimate (host_bytes_source estimate_3ac2): the B variants run in waves of W = min(B, (cap - fixed) / per-slot) slots; cap = --host-ram-cap (scripts/cp2_sm120.sh: CP2_P4_HOST_RAM_BYTES), else min(default, fraction x MemAvailable). qa-host rule: > 8 GB RAM needs the manager.",
+    "host_ram_note": "per-slot host bytes = the engine's own exact FullPhysEngine::host_bytes_per_slot / host_bytes_fixed from a probe create (Merge #37: 1 host AC2 per slot; TNF-MART-5 ~203.8 MB -> 3 waves of B=100 under 8 GiB); a tool without them falls back to the pre-#37 [I] 3 x MCGRD x nbins x 4 B estimate (host_bytes_source estimate_3ac2): the B variants run in waves of W = min(B, (cap - fixed) / per-slot) slots; cap = --host-ram-cap (scripts/cp2_sm120.sh: CP2_P4_HOST_RAM_BYTES), else min(default, fraction x MemAvailable). dev-host rule: > 8 GB RAM needs the manager.",
     "vramwatch_period_us": 2000,
     "bndscale_lo": 0.85,
     "bndscale_hi": 1.15,

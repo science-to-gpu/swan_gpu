@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,7 @@
 #include "point/m1pos_case.h"
 #include "point/m1pos_exec.h"
 #include "point/m1pos_solve.h"
+#include "phys/m1pos_fast.h"
 #include "phys/m1pos_point.h"
 
 namespace {
@@ -66,7 +68,8 @@ struct FullDeck {
   std::vector<float> xc, yc, spcsig, spcdir, sigpow, compda, ac2;
   swg::M1PosInput in;
 
-  explicit FullDeck(bool ladds) {
+  explicit FullDeck(bool ladds, int32_t mxc_in = 6, int32_t myc_in = 5, float dx_in = 100.f, int32_t msc_in = 32)
+      : mxc(mxc_in), myc(myc_in), mcgrd(mxc_in * myc_in + 1), msc(msc_in) {
     kgrpnt.resize(static_cast<size_t>(mxc * myc));
     xc.resize(static_cast<size_t>(mxc * myc));
     yc.resize(static_cast<size_t>(mxc * myc));
@@ -75,8 +78,8 @@ struct FullDeck {
       for (int32_t ix = 0; ix < mxc; ++ix) {
         const size_t idx = static_cast<size_t>(ix + iy * mxc);
         kgrpnt[idx] = ++k;
-        xc[idx] = static_cast<float>(ix) * 100.f;
-        yc[idx] = static_cast<float>(iy) * 100.f;
+        xc[idx] = static_cast<float>(ix) * dx_in;
+        yc[idx] = static_cast<float>(iy) * dx_in;
       }
     }
     mcgrd = k;
@@ -851,16 +854,411 @@ int main(int argc, char** argv) {
                                  std::to_string(log10f_diffs) + " diffs)");
   }
 
+  // ---- Test 10 (lane m3-nstat-fullphys, SP-B): NSTATC=1 full physics, ICOND=4 hotstart, DYNDEP=1+ITFRE=1 SWSIP, PROPSC=3 S&L ----
+  int32_t spb_probes = 0;
+  {
+    auto run_cpu_deck = [&](const swg::M1PosInput& min, const swg::M1PosTables& mtab, const float* ac1_in, int32_t force_it,
+                            int32_t ord, uint32_t seed_v, std::vector<float>* out_ac2, std::vector<float>* out_ac1,
+                            std::vector<float>* out_compda, unsigned long long cnt[swg::kM1NumCounters], bool do_copy_ac1,
+                            std::string* rerr) -> bool {
+      auto ex = swg::make_m1pos_exec("cpu", mtab.mode, false, rerr);
+      if (!ex) return false;
+      const bool need_ac1 = (min.t.nstatc == 1) && (min.t.itermx > 1 || min.t.propsc == 3);
+      swg::TExecSpec spec;
+      spec.ncase = 1;
+      spec.tab = &mtab.t;
+      spec.spcsig = min.t.spcsig;
+      spec.ac1 = need_ac1;
+      spec.budget_bytes = swg::m1pos_budget_bytes(
+          1, 1, min.t.mcgrd, min.t.mdc, min.t.msc, mtab.base.ncols_dev, mtab.ws_reals, mtab.t.max_width, !mtab.sbot.empty(),
+          !mtab.coslat.empty(), mtab.base.iwind != 0, mtab.forcing.frozen_p_ok, mtab.base.itriad, mtab.base.triad.msc4d,
+          static_cast<int32_t>(mtab.af11.size()), spec.ac1, mtab.has_dyndep_itfre, mtab.has_sl);
+      swg::M1PosExecOptions eopt;
+      if (!ex->create_m1pos(spec, mtab, eopt, rerr)) return false;
+      check(ex->report().arena_bytes <= spec.budget_bytes, "SP-B arena_bytes <= m1pos_budget_bytes");
+      swg::M1PosSolveConfig cfg;
+      cfg.order = ord;
+      cfg.seed = seed_v;
+      cfg.force_iterations = force_it;
+      swg::M1PosSolver solver(min, mtab, ex.get(), cfg, 1);
+      std::vector<swg::real> cols(static_cast<size_t>(mtab.base.ncols_dev) * static_cast<size_t>(min.t.mcgrd));
+      solver.pack_m1cols(min.t.compda, cols.data());
+      if (!ex->upload_state(0, min.t.ac2, need_ac1 ? ac1_in : nullptr, rerr) || !ex->upload_m1cols(0, cols.data(), rerr) ||
+          !ex->reset_counters(rerr) || !solver.begin(rerr) || !solver.run(rerr) || !solver.finish(rerr))
+        return false;
+      if (do_copy_ac1 && need_ac1) {
+        if (!ex->copy_ac1(rerr)) return false;
+      }
+      const size_t n_ac = static_cast<size_t>(min.t.mcgrd) * static_cast<size_t>(min.t.nbins());
+      const size_t n_cd = static_cast<size_t>(min.t.mcgrd) * static_cast<size_t>(min.t.mcmvar);
+      out_ac2->resize(n_ac);
+      if (out_ac1) out_ac1->resize(need_ac1 ? n_ac : 0);
+      out_compda->assign(min.t.compda, min.t.compda + n_cd);
+      if (!ex->download_state(0, out_ac2->data(), (out_ac1 && need_ac1) ? out_ac1->data() : nullptr, nullptr, rerr) ||
+          !ex->download_m1cols(0, cols.data(), rerr) || !ex->m1_counters(0, cnt, rerr))
+        return false;
+      return solver.materialize(0, cols.data(), solver.iters_begun(0), solver.iters_done(0), out_compda->data(), rerr);
+    };
+
+    // (10a) NSTATC=1 BSBT full physics: ITERMX=2 with AC1 + copy_ac1 handoff, and ITERMX=1 without AC1
+    {
+      FullDeck dn(false);
+      dn.in.t.nstatc = 1;
+      dn.in.t.pnums[29] = 0.f;
+      dn.in.t.have_rdtim = true;
+      dn.in.t.rdtim = 1.0 / 60.0;
+      dn.in.t.itermx = 2;
+      std::vector<float> ac1_init(dn.ac2.size());
+      for (size_t i = 0; i < ac1_init.size(); ++i) ac1_init[i] = 0.5f * dn.ac2[i];
+      dn.in.t.ac1 = ac1_init.data();
+      std::string e10;
+      swg::M1PosTables tn;
+      check(swg::m1pos_supported(dn.in, &e10), "10a NSTATC=1 BSBT supported: " + e10);
+      check(swg::build_m1pos_tables(dn.in, swg::M1PosBuildOptions{}, &tn, &e10), "10a NSTATC=1 BSBT tables: " + e10);
+      check(!tn.precor && tn.t.params.nstatc == 1 && tn.t.params.rdtim == 1.0 / 60.0, "10a NSTATC=1 disables PRECOR & restores RDTIM");
+      std::vector<float> a_out, ac1_out, cd_out;
+      unsigned long long cnt[swg::kM1NumCounters] = {};
+      check(run_cpu_deck(dn.in, tn, ac1_init.data(), 2, swg::kOrderLevels, 1, &a_out, &ac1_out, &cd_out, cnt, false, &e10),
+            "10a NSTATC=1 BSBT ITERMX=2 solve: " + e10);
+      check(cnt[swg::kM1CntNstatTime] > 0 && cnt[swg::kM1CntNonFinite] == 0, "10a NSTATC=1 time counter fired, 0 non-finite");
+      int64_t ac1_mutated = 0;
+      for (size_t i = 0; i < ac1_init.size(); ++i)
+        if (fbits(ac1_out[i]) != fbits(ac1_init[i])) ++ac1_mutated;
+      check(ac1_mutated == 0, "10a AC1 stays read-only during a timestep solve");
+      // copy_ac1 multi-timestep handoff copies device AC2 -> AC1 bitwise
+      std::vector<float> a_out2, ac1_after, cd_out2;
+      unsigned long long cnt2[swg::kM1NumCounters] = {};
+      check(run_cpu_deck(dn.in, tn, ac1_init.data(), 2, swg::kOrderLevels, 1, &a_out2, &ac1_after, &cd_out2, cnt2, true, &e10),
+            "10a NSTATC=1 copy_ac1 solve: " + e10);
+      int64_t copy_diffs = 0;
+      for (size_t i = 0; i < a_out2.size(); ++i)
+        if (fbits(ac1_after[i]) != fbits(a_out2[i])) ++copy_diffs;
+      check(copy_diffs == 0, "10a copy_ac1 copies device AC2 -> AC1 bitwise");
+      // ITERMX=1 without AC1 (ACOLD reads AC2)
+      dn.in.t.itermx = 1;
+      dn.in.t.ac1 = nullptr;
+      swg::M1PosTables tn1;
+      check(swg::m1pos_supported(dn.in, &e10) && swg::build_m1pos_tables(dn.in, swg::M1PosBuildOptions{}, &tn1, &e10),
+            "10a NSTATC=1 ITERMX=1 (no AC1) tables: " + e10);
+      std::vector<float> a_it1, cd_it1;
+      unsigned long long cnt1[swg::kM1NumCounters] = {};
+      check(run_cpu_deck(dn.in, tn1, nullptr, 1, swg::kOrderLevels, 1, &a_it1, nullptr, &cd_it1, cnt1, false, &e10),
+            "10a NSTATC=1 ITERMX=1 solve: " + e10);
+      check(cnt1[swg::kM1CntNstatTime] > 0 && cnt1[swg::kM1CntNonFinite] == 0, "10a ITERMX=1 time term fired cleanly");
+      ++spb_probes;
+    }
+
+    // (10b) Hosted ICOND=4 hotstart disables PRECOR & SPREDT (swancom1.ftn:1453,3460)
+    {
+      FullDeck dh(false);
+      dh.in.t.icond = 4;
+      dh.in.t.pnums[29] = 0.f;
+      std::string e10;
+      swg::M1PosTables th;
+      check(swg::m1pos_supported(dh.in, &e10) && swg::build_m1pos_tables(dh.in, swg::M1PosBuildOptions{}, &th, &e10),
+            "10b ICOND=4 hotstart tables: " + e10);
+      check(!th.precor, "10b ICOND=4 disables PRECOR");
+      const swg::M1PosParams p1 = swg::m1pos_iter_params(th, 1, 0, true);
+      check(p1.iwind == 5 && p1.iwcap == 7 && p1.iquad == 2 && p1.pn20 == 0.1f && p1.limiter == 1,
+            "10b ICOND=4 iter 1 keeps user IWIND=5/IWCAP=7/IQUAD=2/PHILIM without PRECOR override");
+      std::vector<float> a_h, cd_h;
+      unsigned long long cnt_h[swg::kM1NumCounters] = {};
+      check(run_cpu_deck(dh.in, th, nullptr, 1, swg::kOrderLevels, 1, &a_h, nullptr, &cd_h, cnt_h, false, &e10),
+            "10b ICOND=4 hotstart solve: " + e10);
+      check(cnt_h[swg::kM1CntWndpar] == 0 && cnt_h[swg::kTCntPredClamp] == 0 && cnt_h[swg::kM1CntWcapActive] > 0 &&
+                cnt_h[swg::kM1CntSnl2Tasks] > 0,
+            "10b ICOND=4 skips WINDP1/SPREDT and runs full IWIND=5/IWCAP=7/IQUAD=2 on iter 1");
+      ++spb_probes;
+    }
+
+    // (10c) DYNDEP=1 + ITFRE=1 + SWSIP: exact SPROSD CAS (both signs), SWSIP solve, ADDDIS JTSXS, DEP1==DEP2 control
+    {
+      FullDeck dd(true);
+      dd.in.t.nstatc = 1;
+      dd.in.t.pnums[29] = 0.f;
+      dd.in.t.have_rdtim = true;
+      dd.in.t.rdtim = 1.0 / 60.0;
+      dd.in.t.dyndep = 1;
+      dd.in.t.itfre = 1;
+      dd.in.t.pnums[6] = 0.5f;
+      dd.in.t.pnums[7] = 1.f;
+      dd.in.t.pnums[11] = 1.e-4f;
+      dd.in.t.pnums[12] = 0.f;
+      dd.in.t.pnums[13] = 20.f;
+      dd.in.t.itermx = 2;
+      std::vector<float> ac1_d(dd.ac2.begin(), dd.ac2.end());
+      dd.in.t.ac1 = ac1_d.data();
+      // Rising depth on slots 1..15 (CAS > 0), falling depth on slots 16..mcgrd-1 (CAS < 0); slot 0 stays dry 0
+      for (int32_t i = 1; i < dd.mcgrd; ++i) {
+        const float d2 = dd.compda[static_cast<size_t>((dd.in.t.jdp2 - 1) * dd.mcgrd + i)];
+        dd.compda[static_cast<size_t>((dd.in.t.jdp1 - 1) * dd.mcgrd + i)] = (i <= 15) ? (d2 - 0.5f) : (d2 + 0.4f);
+      }
+      std::string e10;
+      swg::M1PosTables td;
+      check(swg::m1pos_supported(dd.in, &e10) && swg::build_m1pos_tables(dd.in, swg::M1PosBuildOptions{}, &td, &e10),
+            "10c DYNDEP=1 tables: " + e10);
+      check(td.has_dyndep_itfre && td.cas.size() == static_cast<size_t>(dd.mcgrd) * static_cast<size_t>(dd.msc),
+            "10c DYNDEP=1 builds CAS table");
+      int64_t cas_diffs = 0, cas_pos = 0, cas_neg = 0;
+      for (int32_t kp = 0; kp < dd.mcgrd; ++kp) {
+        const float d1 = dd.compda[static_cast<size_t>((dd.in.t.jdp1 - 1) * dd.mcgrd + kp)];
+        const float d2 = dd.compda[static_cast<size_t>((dd.in.t.jdp2 - 1) * dd.mcgrd + kp)];
+        const float cast2 = static_cast<float>(static_cast<double>(d2 - d1) * dd.in.t.rdtim);
+        for (int32_t is = 0; is < dd.msc; ++is) {
+          float want = 0.f;
+          if (d2 > dd.in.t.depmin && d2 > 0.f) {
+            const float kw = td.t.kwave[static_cast<size_t>(kp * dd.msc + is)];
+            float kd1 = kw * d2;
+            if (kd1 > 30.f) kd1 = 30.f;
+            want = kw * (dd.spcsig[static_cast<size_t>(is)] / std::sinh(2.f * kd1)) * cast2;
+          }
+          const float got = td.cas[static_cast<size_t>(kp * dd.msc + is)];
+          if (fbits(got) != fbits(want)) ++cas_diffs;
+          if (got > 0.f) ++cas_pos;
+          if (got < 0.f) ++cas_neg;
+        }
+      }
+      check(cas_diffs == 0 && cas_pos > 0 && cas_neg > 0,
+            "10c SPROSD CAS bitwise == transcription with both rising & falling signs (diffs=" + std::to_string(cas_diffs) + ")");
+      std::vector<float> a_dyn, cd_dyn;
+      unsigned long long cnt_d[swg::kM1NumCounters] = {};
+      check(run_cpu_deck(dd.in, td, ac1_d.data(), 2, swg::kOrderLevels, 1, &a_dyn, nullptr, &cd_dyn, cnt_d, false, &e10),
+            "10c DYNDEP=1 SWSIP solve: " + e10);
+      check(cnt_d[swg::kM1CntDyndepCas] > 0 && cnt_d[swg::kM1CntSwsipIter] > 0 && cnt_d[swg::kM1CntSwsipNoConv] == 0 &&
+                cnt_d[swg::kM1CntNonFinite] == 0 && cnt_d[swg::kM1CntAdddis] > 0 &&
+                cnt_d[swg::kM1CntAdddisSerial] == cnt_d[swg::kM1CntAdddis],
+            "10c SWSIP converged (0 noconv, 0 non-finite) and routed LADDS=1 through serial ADDDIS");
+      int64_t tsxs_nz = 0;
+      const int32_t jtsxs = dd.in.jtgt[swg::kM1TgtTSXS];
+      for (int32_t i = 1; i < dd.mcgrd; ++i)
+        if (cd_dyn[static_cast<size_t>((jtsxs - 1) * dd.mcgrd + i)] != 0.f) ++tsxs_nz;
+      check(tsxs_nz > 0, "10c DYNDEP=1 ADDDIS populates JTSXS frequency-shift transport column");
+      // Control: DEP1 == DEP2 (CAS == 0) -> SWSIP agrees closely with DYNDEP=0 SOLMAT
+      FullDeck d0(false), d1(false);
+      auto prep_ctrl = [&](FullDeck& dk, int32_t dyndep) {
+        dk.in.t.nstatc = 1;
+        dk.in.t.pnums[29] = 0.f;
+        dk.in.t.have_rdtim = true;
+        dk.in.t.rdtim = 1.0 / 60.0;
+        dk.in.t.dyndep = dyndep;
+        dk.in.t.itfre = 1;
+        dk.in.t.pnums[6] = 0.5f;
+        dk.in.t.pnums[7] = 1.f;
+        dk.in.t.pnums[11] = 1.e-6f;
+        dk.in.t.pnums[12] = 0.f;
+        dk.in.t.pnums[13] = 40.f;
+        dk.in.t.itermx = 2;
+      };
+      prep_ctrl(d0, 0);
+      prep_ctrl(d1, 1);
+      std::vector<float> ac1_c(d0.ac2.begin(), d0.ac2.end());
+      d0.in.t.ac1 = ac1_c.data();
+      d1.in.t.ac1 = ac1_c.data();
+      swg::M1PosTables tc0, tc1;
+      check(swg::build_m1pos_tables(d0.in, swg::M1PosBuildOptions{}, &tc0, &e10) &&
+                swg::build_m1pos_tables(d1.in, swg::M1PosBuildOptions{}, &tc1, &e10),
+            "10c DEP1==DEP2 control tables: " + e10);
+      std::vector<float> a_c0, cd_c0, a_c1, cd_c1;
+      unsigned long long cc0[swg::kM1NumCounters] = {}, cc1[swg::kM1NumCounters] = {};
+      check(run_cpu_deck(d0.in, tc0, ac1_c.data(), 1, swg::kOrderLevels, 1, &a_c0, nullptr, &cd_c0, cc0, false, &e10) &&
+                run_cpu_deck(d1.in, tc1, ac1_c.data(), 1, swg::kOrderLevels, 1, &a_c1, nullptr, &cd_c1, cc1, false, &e10),
+            "10c DEP1==DEP2 control solves: " + e10);
+      double max_ctrl_diff = 0.0, max_ref = 0.0;
+      for (size_t i = 0; i < a_c0.size(); ++i) {
+        const double d = std::fabs(static_cast<double>(a_c1[i]) - static_cast<double>(a_c0[i]));
+        if (d > max_ctrl_diff) max_ctrl_diff = d;
+        const double r = std::fabs(static_cast<double>(a_c0[i]));
+        if (r > max_ref) max_ref = r;
+      }
+      check(max_ref > 0.0 && max_ctrl_diff <= 1.e-4 * max_ref,
+            "10c DEP1==DEP2 SWSIP matches DYNDEP=0 SOLMAT (max_diff=" + std::to_string(max_ctrl_diff) +
+                ", max_ref=" + std::to_string(max_ref) + ")");
+      ++spb_probes;
+    }
+
+    // (10d) PROPSC=3 S&L: 13-pt stencil, dry-neighbor downgrade, upwind_depth=3 DAG, 4-order bit identity, CFL refusal
+    {
+      FullDeck dsl(false, 12, 10, 200.f, 16);
+      dsl.in.t.nstatc = 1;
+      dsl.in.t.propsc = 3;
+      dsl.in.t.pnums[29] = 0.f;
+      dsl.in.t.have_rdtim = true;
+      dsl.in.t.rdtim = 1.0 / 60.0;
+      dsl.in.t.have_dt = true;
+      dsl.in.t.dt = 60.0;
+      dsl.in.t.itermx = 2;
+      dsl.in.have_wavage = true;
+      dsl.in.wavage = 0.f;
+      // Smooth 2..7.6 m depths (MYU <= 2.6 < 10 at dt=60s) + dry NE corner block (ix>=9, iy>=7) for PROPSL=1 downgrades
+      for (int32_t iy = 0; iy < dsl.myc; ++iy) {
+        for (int32_t ix = 0; ix < dsl.mxc; ++ix) {
+          const int32_t kp = dsl.kgrpnt[static_cast<size_t>(ix + iy * dsl.mxc)] - 1;
+          const float dep = (ix >= 9 && iy >= 7) ? 0.f : (2.0f + 0.4f * static_cast<float>((ix + iy) % 15));
+          dsl.compda[static_cast<size_t>((dsl.in.t.jdp1 - 1) * dsl.mcgrd + kp)] = dep;
+          dsl.compda[static_cast<size_t>((dsl.in.t.jdp2 - 1) * dsl.mcgrd + kp)] = dep;
+        }
+      }
+      std::vector<float> ac1_sl(dsl.ac2.size());
+      for (size_t i = 0; i < ac1_sl.size(); ++i) ac1_sl[i] = 0.6f * dsl.ac2[i];
+      dsl.in.t.ac1 = ac1_sl.data();
+      std::string e10;
+      swg::M1PosTables tsl;
+      check(swg::m1pos_supported(dsl.in, &e10) && swg::build_m1pos_tables(dsl.in, swg::M1PosBuildOptions{}, &tsl, &e10),
+            "10d PROPSC=3 S&L tables: " + e10);
+      check(tsl.has_sl && tsl.sl_active_tasks > 0 && tsl.sl_downgraded_tasks > 0 && tsl.t.proof_violations == 0 &&
+                tsl.cgo_dep1.empty(),
+            "10d S&L built active + downgraded tasks with 0 proof violations & zero cgo_dep1 when DEP1==DEP2");
+      for (int s = 0; s < 4; ++s) {
+        const swg::SweepSchedule& es = tsl.t.exec_sched[s];
+        check(es.succ2.empty() && !es.roots.empty() && es.ntasks > 0 &&
+                  static_cast<int64_t>(es.succ.size()) <= 6 * static_cast<int64_t>(es.ntasks),
+              "10d S&L sweep " + std::to_string(s + 1) + " uses <= 6*n CSR schedule with non-empty roots");
+      }
+      // Run all 4 task execution orders on CPU and require 0 bit diffs!
+      std::vector<float> a_lev, cd_lev;
+      unsigned long long cnt_lev[swg::kM1NumCounters] = {};
+      check(run_cpu_deck(dsl.in, tsl, ac1_sl.data(), 2, swg::kOrderLevels, 1, &a_lev, nullptr, &cd_lev, cnt_lev, false, &e10),
+            "10d PROPSC=3 kOrderLevels solve: " + e10);
+      check(cnt_lev[swg::kM1CntSandlTasks] > 0 && cnt_lev[swg::kM1CntSandlDowngrade] > 0 && cnt_lev[swg::kM1CntNstatTime] > 0 &&
+                cnt_lev[swg::kM1CntNonFinite] == 0,
+            "10d PROPSC=3 fired both active S&L and BSBT-downgrade tasks with 0 non-finite");
+      for (const int32_t ord : {swg::kOrderSerial, swg::kOrderShuffled, swg::kOrderTopo}) {
+        std::vector<float> a_o, cd_o;
+        unsigned long long cnt_o[swg::kM1NumCounters] = {};
+        check(run_cpu_deck(dsl.in, tsl, ac1_sl.data(), 2, ord, 42, &a_o, nullptr, &cd_o, cnt_o, false, &e10),
+              "10d PROPSC=3 order solve: " + e10);
+        int64_t odiffs = 0;
+        for (size_t i = 0; i < a_lev.size(); ++i)
+          if (fbits(a_o[i]) != fbits(a_lev[i])) ++odiffs;
+        for (size_t i = 0; i < cd_lev.size(); ++i)
+          if (fbits(cd_o[i]) != fbits(cd_lev[i])) ++odiffs;
+        check(odiffs == 0, "10d PROPSC=3 upwind_depth=3 DAG order bit-identical (diffs=" + std::to_string(odiffs) + ")");
+      }
+      // DEP1 != DEP2 allocates cgo_dep1 via kscip1(DEP1)
+      dsl.compda[static_cast<size_t>((dsl.in.t.jdp1 - 1) * dsl.mcgrd + 2)] += 0.5f;
+      swg::M1PosTables tsl_d1;
+      check(swg::build_m1pos_tables(dsl.in, swg::M1PosBuildOptions{}, &tsl_d1, &e10) &&
+                tsl_d1.cgo_dep1.size() == static_cast<size_t>(dsl.mcgrd) * static_cast<size_t>(dsl.msc),
+            "10d PROPSC=3 builds cgo_dep1 when DEP1 != DEP2");
+      // CFL guard MYU > 10 fails closed
+      dsl.in.t.dt = 600.0;
+      dsl.in.t.rdtim = 1.0 / 600.0;
+      swg::M1PosTables tsl_bad;
+      std::string cfl_err;
+      check(!swg::build_m1pos_tables(dsl.in, swg::M1PosBuildOptions{}, &tsl_bad, &cfl_err) &&
+                cfl_err.find("MYU > 10") != std::string::npos,
+            "10d PROPSC=3 refuses CFL MYU > 10: " + cfl_err);
+      // A2 anti-GSE fail-closed: PROPSC=3 refuses missing WAVAGE and WAVAGE > 0
+      {
+        swg::M1PosInput wmiss = dsl.in;
+        wmiss.have_wavage = false;
+        std::string we;
+        check(!swg::m1pos_supported(wmiss, &we) && we.find("WAVAGE") != std::string::npos,
+              "10d PROPSC=3 refuses missing WAVAGE export: " + we);
+        swg::M1PosInput wgse = dsl.in;
+        wgse.have_wavage = true;
+        wgse.wavage = 43200.f;  // 12 HR
+        we.clear();
+        check(!swg::m1pos_supported(wgse, &we) && we.find("WAVAGE > 0") != std::string::npos,
+              "10d PROPSC=3 refuses anti-GSE WAVAGE > 0: " + we);
+      }
+      ++spb_probes;
+    }
+
+    // (10e) SINTGRL EMAX rescale MAX(0., fac*AC2) (swancom1.ftn:5819): IEEE -0.0f -> +0.0f is exact Fortran
+    // and device-counted in kM1CntEmaxNegZero in both strict and prod, while true x < 0 or NaN stays strictly
+    // fail-closed in kM1CntEmaxClamp (witnessed bit-exact on operational martianez & punta-hidalgo-este).
+    {
+      const float pos = 1.25f, pzero = 0.0f, nzero = -0.0f, neg = -1.e-30f;
+      const float qnan = std::numeric_limits<float>::quiet_NaN();
+      float out = 0.f;
+      check(!swg::phys::m1_max0_changed(pos, true, &out) && fbits(out) == fbits(pos), "10e m1_max0 +1.25");
+      check(!swg::phys::m1_max0_changed(pzero, true, &out) && fbits(out) == 0u, "10e m1_max0 +0.0");
+      check(!swg::phys::m1_max0_changed(nzero, true, &out) && fbits(out) == 0u, "10e m1_max0 -0.0 -> +0.0 allowed");
+      check(swg::phys::m1_max0_changed(neg, true, &out) && fbits(out) == 0u, "10e m1_max0 -1e-30 stays uncovered");
+      check(swg::phys::m1_max0_changed(qnan, true, &out) && fbits(out) == 0u, "10e m1_max0 NaN stays uncovered");
+      check(!swg::phys::m1f_max0_changed(pos, true, &out) && fbits(out) == fbits(pos), "10e m1f_max0 +1.25");
+      check(!swg::phys::m1f_max0_changed(pzero, true, &out) && fbits(out) == 0u, "10e m1f_max0 +0.0");
+      check(!swg::phys::m1f_max0_changed(nzero, true, &out) && fbits(out) == 0u, "10e m1f_max0 -0.0 -> +0.0 allowed");
+      check(swg::phys::m1f_max0_changed(neg, true, &out) && fbits(out) == 0u, "10e m1f_max0 -1e-30 stays uncovered");
+      check(swg::phys::m1f_max0_changed(qnan, true, &out) && fbits(out) == 0u, "10e m1f_max0 NaN stays uncovered");
+      // End-to-end CPU M1PosPointFn solve with ETOT > EMAX and one -0.0f bin vs one -1e-30f bin:
+      FullDeck em(false);
+      em.in.t.icond = 4;  // skip SPREDT predictor so iter-1 SINTGRL sees the exact seeded AC2 bins
+      em.in.t.pnums[29] = 0.f;
+      for (int32_t k = 1; k < em.mcgrd; ++k) {
+        em.compda[static_cast<size_t>((em.in.t.jdp1 - 1) * em.mcgrd + k)] = 0.2f;
+        em.compda[static_cast<size_t>((em.in.t.jdp2 - 1) * em.mcgrd + k)] = 0.2f;
+      }
+      const size_t nb = static_cast<size_t>(em.mdc) * static_cast<size_t>(em.msc);
+      for (int32_t k = 1; k < em.mcgrd; ++k) {
+        for (size_t bi = 0; bi < nb; ++bi) em.ac2[static_cast<size_t>(k) * nb + bi] = 1.0f;
+      }
+      const int32_t k_int = em.kgrpnt[static_cast<size_t>(2 + 2 * em.mxc)] - 1;
+      em.ac2[static_cast<size_t>(k_int) * nb] = -0.0f;
+      std::string em_err;
+      swg::M1PosTables em_tab;
+      check(swg::m1pos_supported(em.in, &em_err) && swg::build_m1pos_tables(em.in, swg::M1PosBuildOptions{}, &em_tab, &em_err),
+            "10e EMAX -0.0f tables: " + em_err);
+      std::vector<float> em_a, em_cd;
+      unsigned long long em_cnt[swg::kM1NumCounters] = {};
+      check(run_cpu_deck(em.in, em_tab, nullptr, 1, swg::kOrderLevels, 1, &em_a, nullptr, &em_cd, em_cnt, false, &em_err),
+            "10e EMAX -0.0f solve succeeded: " + em_err);
+      check(em_cnt[swg::kM1CntEmaxRescale] > 0 && em_cnt[swg::kM1CntEmaxNegZero] > 0 && em_cnt[swg::kM1CntEmaxClamp] == 0,
+            "10e EMAX -0.0f counted in emax_negzero with emax_clamp==0");
+      em.ac2[static_cast<size_t>(k_int) * nb] = -1.e-10f;
+      unsigned long long em_cnt_neg[swg::kM1NumCounters] = {};
+      std::string neg_err;
+      const bool neg_ok = run_cpu_deck(em.in, em_tab, nullptr, 1, swg::kOrderLevels, 1, &em_a, nullptr, &em_cd, em_cnt_neg, false, &neg_err);
+      check(!neg_ok && neg_err.find("emax_clamp") != std::string::npos,
+            "10e EMAX true negative -1e-10f stays fail-closed in emax_clamp (err=" + neg_err + ")");
+    }
+
+    // (10f) KSCIP1 exact threshold (SND == 2.5f, 1e-6f) & shallow-water arm (SND < 1e-6f) bit-exact vs
+    // verbatim oracle/build/serial/swanser.o (swanser.ftn:694-725, L0333; operational la-tejita 04Z).
+    {
+      const float grav = 9.81f, d = 9.81f;  // sqrt(d/grav) == 1.0f -> snd == sig exactly
+      const float sig[7] = {2.5f, std::nextafterf(2.5f, 0.f), std::nextafterf(2.5f, 10.f),
+                            1.e-6f, std::nextafterf(1.e-6f, 0.f), 5.e-7f, std::nextafterf(1.e-6f, 1.f)};
+      const uint32_t exp_k[7] = {0x3F231950u, 0x3F23216Au, 0x3F231952u, 0x33DAE858u, 0x33DAE857u, 0x335AE858u, 0x33DAE85Au};
+      const uint32_t exp_cg[7] = {0x3FFB22D2u, 0x3FFB1C51u, 0x3FFB22D0u, 0x411CF5C3u, 0x411CF5C3u, 0x411CF5C3u, 0x411CF5C3u};
+      float kw[7] = {}, cg[7] = {};
+      int64_t arms[4] = {};
+      swg::kscip1(7, sig, d, grav, kw, cg, arms);
+      check(arms[0] == 2 && arms[1] == 3 && arms[2] == 2 && arms[3] == 2, "10f KSCIP1 arm census (2 deep, 3 mid, 2 shallow, 2 tie)");
+      for (int i = 0; i < 7; ++i) {
+        check(fbits(kw[i]) == exp_k[i] && fbits(cg[i]) == exp_cg[i], "10f KSCIP1 bit-exact vs verbatim swanser.o idx=" + std::to_string(i));
+      }
+      // Also prove build_m1pos_tables succeeds cleanly on a wet cell hitting SND == 2.5f exactly!
+      FullDeck dk_tie(false);
+      float dhit = 0.f;
+      for (int32_t is = 0; is < dk_tie.msc && dhit == 0.f; ++is) {
+        float cand = dk_tie.in.t.grav * (2.5f / dk_tie.spcsig[static_cast<size_t>(is)]) * (2.5f / dk_tie.spcsig[static_cast<size_t>(is)]);
+        for (int s = 0; s < 400; ++s) cand = std::nextafterf(cand, 0.f);
+        for (int s = 0; s < 800 && dhit == 0.f; ++s, cand = std::nextafterf(cand, 1.e30f))
+          if (dk_tie.spcsig[static_cast<size_t>(is)] * std::sqrt(cand / dk_tie.in.t.grav) == 2.5f) dhit = cand;
+      }
+      check(dhit > 0.f, "10f found exact SND==2.5f depth on FullDeck spectral grid");
+      dk_tie.compda[static_cast<size_t>((dk_tie.in.t.jdp1 - 1) * dk_tie.mcgrd + 2)] = dhit;
+      dk_tie.compda[static_cast<size_t>((dk_tie.in.t.jdp2 - 1) * dk_tie.mcgrd + 2)] = dhit;
+      swg::M1PosTables t_tie;
+      std::string err_tie;
+      check(swg::build_m1pos_tables(dk_tie.in, swg::M1PosBuildOptions{}, &t_tie, &err_tie) && t_tie.t.kscip_arms[3] >= 1,
+            "10f build_m1pos_tables admits SND==2.5f tie cleanly: " + err_tie);
+    }
+  }
+  check(spb_probes == 4, "SP-B probe census");
+
   std::printf("{\"ok\":%s,\"fp_profile\":\"%s\",\"qtl2_checked\":%lld,\"qtl2_diffs\":%lld,\"adddis_diffs\":%lld,"
               "\"nest_bgridp_diffs\":%lld,\"nest_ac2_diffs\":%lld,\"nest_hsibc_diffs\":%lld,\"nest_bnd_written\":%d,"
               "\"b1_probes\":%d,\"b8_probes\":%d,\"r1_budget_36x32\":%llu,\"r1_budget_36x31\":%llu,\"q2_shape_budget\":%llu,"
-              "\"d30b2_probes\":%d,\"d34b1_probes\":%d,\"sbot23_probes\":%d,\"log10f_checked\":%lld,\"log10f_diffs\":%lld,\"failures\":%d}\n",
+              "\"d30b2_probes\":%d,\"d34b1_probes\":%d,\"sbot23_probes\":%d,\"spb_probes\":%d,\"log10f_checked\":%lld,\"log10f_diffs\":%lld,\"failures\":%d}\n",
               g_fails == 0 ? "true" : "false", swg::ActiveFpProfile::name(),
               static_cast<long long>(qtl2_checked), static_cast<long long>(qtl2_diffs),
               static_cast<long long>(adddis_diffs), static_cast<long long>(nest_bgridp_diffs),
               static_cast<long long>(nest_ac2_diffs), static_cast<long long>(nest_hsibc_diffs),
               nest_bnd_written, b1_probes, b8_probes, static_cast<unsigned long long>(r1_budget_36x32),
               static_cast<unsigned long long>(r1_budget_36x31), static_cast<unsigned long long>(q2_shape_budget), q_probes, d34_probes, sb_probes,
-              static_cast<long long>(log10f_checked), static_cast<long long>(log10f_diffs), g_fails);
+              spb_probes, static_cast<long long>(log10f_checked), static_cast<long long>(log10f_diffs), g_fails);
   return g_fails == 0 ? 0 : 1;
 }

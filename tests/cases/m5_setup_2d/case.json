@@ -1,0 +1,187 @@
+{
+ "case": "m5_setup_2d",
+ "title": "LSETUP=1 2D wave-induced set-up (SETUPP + SETUP2D Poisson/SOR) on a 30 deg rotated rectilinear grid with land island, dry beach, inundation and SUPCOR shift",
+ "kind": "structured",
+ "source": "lane stage2-setup-surfbeat synthetic deck (tests/setup_solver/mk_cases.py): analytic geometry, no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "bf3fdf83a7e406857ac4bd4c0e9a317111724651f130463e7ba6c2f451a70120",
+ "deck_origin": {
+  "path": "tests/setup_solver/mk_cases.py",
+  "sha256": "d9951fa733b49c72fad75256743a692265c14b9a7fee43f0424bd45c4652c17a",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after the last COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m5_setup_2d.bot",
+   "src": "tests/cases/m5_setup_2d/m5_setup_2d.bot",
+   "sha256": "0e47fc855dece2a24d29867ac4bbd0c9176c14ace29e74a46686d8793372f7f4"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m5_setup_2d.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 600,
+ "m5_setup": {
+  "branches_targeted": [
+   "SETUPP radiation stress + 2D forces (swancom1.ftn:10232-10400)",
+   "SETUP2D JCTA/RHS/9-point matrix incl. edges, corners and dry/land neighbours (swancom1.ftn:10650-11781)",
+   "SETUP2D adaptive SOR (swancom1.ftn:11814-12121)",
+   "SETUPP SUPCOR shift + depth update + inundation (swancom1.ftn:10410-10496)"
+  ],
+  "gcov_witness": [
+   [
+    "swancom1.f",
+    "RSXX = RSXX + (CK*SPCDIR(ID,4)+CK - SIG(1)/2.) * ELOC",
+    1,
+    "line",
+    "SETUPP RSXX/RSXY/RSYY accumulation"
+   ],
+   [
+    "swancom1.f",
+    "SETPDA(1,16) )",
+    1,
+    "line",
+    "SETUPP 2D WFRCX/WFRCY + CALL SETUP2D"
+   ],
+   [
+    "swancom1.f",
+    "SETUP2(INDX) = SETUP2(INDX) - S_UPCOR",
+    1,
+    "line",
+    "SETUPP LSETUP=1 SUPCOR shift"
+   ],
+   [
+    "swancom1.f",
+    "DEP2(INDX) = DEPSAV(INDX) + SETUP2(INDXL)",
+    1,
+    "line",
+    "SETUPP inundation of a dry point"
+   ]
+  ]
+ },
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 1.279,
+  "label": "[M] single run, nice 19, taskset 5,11, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T15:44:55Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m5_setup_2d.mat": "7b336c5872f97e7ddfe07da890295c82c4533d72607960ca4ea09a18ae26be74",
+   "swg_final.hot": "c0c55d0534afc66a67eb92b401571c4df020575c7211e0c2d921b10267c91575"
+  }
+ },
+ "grid": {
+  "mxc": 41,
+  "myc": 27,
+  "mcgrd": 1087,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 41,
+  "MYC": 27,
+  "MCGRD": 1087,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 8,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 1,
+  "ISURF": 1,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 30.0,
+  "DY": 32.0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 101.0,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "GAMMA": 0.038,
+  "ALPHA": 1.0,
+  "GAMMA#2": 0.73,
+  "SUPCOR": 0.05,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 8,
+ "accuracy_log_last": [
+  98.82,
+  101.0
+ ]
+}

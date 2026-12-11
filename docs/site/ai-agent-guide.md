@@ -8,6 +8,30 @@ This page is a structured, unambiguous operating reference written specifically 
 
 ---
 
+## Scaling & Batch Planning (rules for AI agents)
+
+- GPU speedup is a function of **parallel work per launch**: `grid points per case × cases per batch`. A single small run
+  (`B=1`, `~5k` points) reaches `23.3×` vs serial on a GTX 1080 Ti `[M]`; the same deck as a batch of `B=396` reaches
+  `96.5×` aggregate throughput `[M]`. On an RTX 5090: `48.6×` at `B=1`, `1,079.2×` batched throughput at `B=1024` `[M]`
+  (`0` CRC mismatches across `4,100` CRC-verified copies out of `9,107` timed batched solves; receipts `b6e8837d8919…`, `c1d7728265d7…`).
+- **Plan batches, not runs:** group all variants that share one computational grid (forcing, boundaries, water level,
+  bathymetry, friction, hours of a forecast) into one `swg-serve` / `FullPhysEngine` batch; never launch one CLI process per variant.
+- **Size B from VRAM:** run `B=1` and `B=2`, take the per-case slope, fill to `~85 %` of the card. Measured slope here:
+  `≈ 24.5 MiB/case` (`B=396` → `88 %` of 11 GiB; `B=1146` → `83 %` of 32 GB).
+- **Throughput saturates** once SMs are full (GTX 1080 Ti: near `B=128`); beyond that, larger B only adds VRAM use. On cards
+  with more SMs the knee moves to larger B: RTX 5090 (170 vs 28 SMs) keeps gaining up to `B=512`–`1024` `[M]`.
+- **Quote hero numbers only from `data/benchmarks.json` `hero_vram` cards** (both `measured` `[M]`), each with its card and
+  its own-host serial reference; never mix a card's speedup with another host's serial wall.
+- Speedup definition used everywhere in the hero data: `serial wall (1 core, full run) / (GPU solve wall / B)`.
+
+## `v2.0.0` Option Accounting (quote exactly)
+
+**`v2.0.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
+- **`47` gpu-validated** (`34` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61`).
+- **`74` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
+- **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
+- `gpu-implemented` is **not** `gpu-validated`: never quote `128` as "GPU-validated".
+
 ## 1. Decision Tree — Which Entry Point Should I Call?
 
 | User / Task Goal | Use This Entry Point | Why |

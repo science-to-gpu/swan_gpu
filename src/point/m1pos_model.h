@@ -97,7 +97,7 @@ enum : int32_t {
   kM1CntWindp3Clamp,                  // WINDP3 clamp (PRECOR iter 1)
   kM1CntNonFinite,                    // non-finite value detected in SOURCE or ADDDIS (uncovered, fail closed)
   kM1CntNlUncovered,                  // RANGE4 / PERCIR / MOD bound violation (uncovered, fail closed)
-  kM1CntEmaxNegZero,                  // prod only: SINTGRL MAX(0., fac*AC2) normalised -0.0f -> +0.0f (AGENTS §3 guard count)
+  kM1CntEmaxNegZero,                  // SINTGRL MAX(0., fac*AC2) normalised -0.0f -> +0.0f (AGENTS §3 guard count; strict & prod)
   // lane m3-varcf-b1: SBOT IBOT = 2 (Collins) / IBOT = 3 (Madsen) per-point CFBOT (swancom2.ftn:334-386) branch census
   kM1CntSbotCf,                       // IBOT 2/3 CFBOT evaluated (wet task, SINTGRL lead)
   kM1CntSbotNewton,                   // Madsen ABRBOT/AKN > 1.57: Newton-Raphson FW
@@ -105,6 +105,13 @@ enum : int32_t {
   kM1CntSbotAknDefault,               // Madsen AKN == 0 -> 0.001
   kM1CntSbotNoConv,                   // Madsen Newton 50 steps without |CDUM-ADUM| < 1e-4 (oracle WRITEs, keeps ADUM)
   kM1CntSbotDevUncovered,             // IBOT 2/3 reached a device kernel (b2 not landed: uncovered, fail closed)
+  // lane m3-nstat-fullphys (SP-B): NSTATC=1 full physics, DYNDEP=1 + ITFRE=1 (SWSIP), PROPSC=3 (S&L)
+  kM1CntNstatTime,                    // NSTATC=1 nonstationary RDTIM term applied (BSBT or SANDL)
+  kM1CntDyndepCas,                    // DYNDEP=1 + ITFRE=1 STRSSI + SWSIP executed
+  kM1CntSwsipIter,                    // SWSIP penta-diagonal iterations performed
+  kM1CntSwsipNoConv,                  // SWSIP ICONV == 0 (AC2 restored from AC2OLD, INOCNV += 1)
+  kM1CntSandlTasks,                   // PROPSC=3 PROPSL==3 13-point SANDL tasks executed
+  kM1CntSandlDowngrade,               // PROPSC=3 downgraded to PROPSL==1 BSBT tasks
   kM1NumCounters
 };
 
@@ -117,6 +124,7 @@ inline const char* m1pos_counter_name(int32_t id) {
       "snl2_skipped",   "snl2_floor",    "adddis",       "adddis_serial", "limit_up",      "limit_down",
       "windp3_clamp",   "non_finite",    "nl_uncovered",  "emax_negzero",  "sbot_cf",       "sbot_newton",
       "sbot_fw03",      "sbot_akn_default", "sbot_noconv", "sbot_dev_uncovered",
+      "nstat_time",     "dyndep_cas",    "swsip_iter",   "swsip_noconv",  "sandl_tasks",   "sandl_downgrade",
   };
   return (id >= kTNumCounters && id < kM1NumCounters) ? kNames[id - kTNumCounters] : "unknown";
 }
@@ -150,6 +158,17 @@ enum : int32_t {
   kM1MutLtaUrsell = 10,     // LTA Ursell >= PTRIAD(5) branch inverted
   kM1MutNoLimiter = 11,     // PHILIM action limiter skipped
   kM1MutBsbtCoef = 12,      // ACTION FXY1 *= (1 + 2^-22)
+  kM1MutNstatRdtim = 13,    // NSTATC=1 drops RDTIM time-derivative term
+  kM1MutDyndepCas = 14,     // DYNDEP=1 zeroes CAS frequency-shift velocity
+  kM1MutSandlCoef = 15,     // PROPSC=3 SANDL FXY1 *= (1 + 2^-20)
+};
+
+// Extra 13-point stencil indices for PROPSC=3 S&L (SWAN 41.51 swancom1.ftn:3063-3142 SWOMPU).
+// TTaskGeom holds KCGRD(1..7); this side-table holds KCGRD(8..13) and the PROPSL==3 active bit (0 B when PROPSC != 3).
+struct M1PosSlTask {
+  int32_t k[6] = {1, 1, 1, 1, 1, 1};  // 1-based KCGRD(8..13) = {IND8, IND9, IND10, IND11, IND12, IND13}
+  int32_t active = 0;                 // 1 if PROPSL == 3 on an active wet point; 0 if downgraded to BSBT or inactive
+  int32_t pad = 0;
 };
 
 // Non-mutant execution path selector for ADDDIS equivalence proof (strict + prod):
@@ -241,11 +260,17 @@ struct M1PosWsOff {
   int32_t r0q = 0, r1q = 0;              // DIA REDC0/1(:,:,1)
   int32_t r0t = 0, r1t = 0;              // triad REDC0/1(:,:,2)
   int32_t t01 = 0, t11 = 0, t02 = 0, t12 = 0;  // TRAC0/1(:,:,1..2)
+  // DYNDEP=1 + ITFRE=1 (STRSSI + SWSIP) scratch — ONLY allocated when dyndep_itfre (0 bytes when DYNDEP == 0!)
+  int32_t imat5l = -1, imat6u = -1;      // [nb] sigma-space lower/upper diagonals
+  int32_t cmatda = -1, cmatla = -1, cmatua = -1, cmat5l = -1, cmat6u = -1, sip_res = -1;  // [nb] SWSIP ILU + residual
+  int32_t loperi = -1, upperi = -1;      // [msc] SWSIP periodic theta boundary coeffs
+  int32_t t03 = -1, t13 = -1;            // [nb] TRAC0/1(:,:,3) (only when ladds && dyndep_itfre)
   int32_t total = 0;
 };
 
 inline M1PosWsOff m1pos_ws_layout(int32_t mdc, int32_t msc, bool need_groww, bool need_aold, bool need_cad,
-                                  int32_t itriad, const TriadConst& tc, bool has_snl2, const Snl2Const& qc, bool ladds) {
+                                  int32_t itriad, const TriadConst& tc, bool has_snl2, const Snl2Const& qc, bool ladds,
+                                  bool dyndep_itfre = false) {
   const int32_t nb = mdc * msc;
   M1PosWsOff o;
   int32_t cur = transport_workspace(mdc, msc);  // ra, da, la, ua, ca, cx, cy, fs, mask
@@ -294,6 +319,26 @@ inline M1PosWsOff m1pos_ws_layout(int32_t mdc, int32_t msc, bool need_groww, boo
   } else {
     o.d0s = o.d1s = o.d1b = o.g0 = o.g1 = o.r0q = o.r1q = o.r0t = o.r1t = o.t01 = o.t11 = o.t02 = o.t12 = -1;
   }
+  if (dyndep_itfre) {
+    o.imat5l = cur; cur += nb;
+    o.imat6u = cur; cur += nb;
+    o.cmatda = cur; cur += nb;
+    o.cmatla = cur; cur += nb;
+    o.cmatua = cur; cur += nb;
+    o.cmat5l = cur; cur += nb;
+    o.cmat6u = cur; cur += nb;
+    o.sip_res = cur; cur += nb;
+    o.loperi = cur; cur += msc;
+    o.upperi = cur; cur += msc;
+    if (ladds) {
+      o.t03 = cur; cur += nb;
+      o.t13 = cur; cur += nb;
+    } else {
+      o.t03 = o.t13 = -1;
+    }
+  } else {
+    o.imat5l = o.imat6u = o.cmatda = o.cmatla = o.cmatua = o.cmat5l = o.cmat6u = o.sip_res = o.loperi = o.upperi = o.t03 = o.t13 = -1;
+  }
   o.total = cur;
   return o;
 }
@@ -316,11 +361,18 @@ struct M1PosParams {
   int32_t fulcir = 1;
   int32_t icur = 0;
   int32_t varfr = 0;         // VARFR (IBOT 2/3: FRCOEF = COMPDA(:,JFRC2) through M1PosViews::frcoef)
+  int32_t itermx = 1;        // ITERMX (STRSXY/SANDL ACOLD = AC2 when ITERMX == 1 else AC1)
+  int32_t propsc = 1;        // PROPSC (1=BSBT, 2=SORDUP, 3=S&L)
+  int32_t dyndep_itfre = 0;  // 1 when (DYNDEP || ICUR) && ITFRE != 0 && INT(PNUMS(8)) == 1 (STRSSI + SWSIP)
+  int32_t sip_maxit = 20;    // NINT(PNUMS(14)) SWSIP max iterations
   int32_t ncols_dev = kNumCols;
   int32_t tgt[kM1NumTargets] = {};  // device column index (0..ncols_dev-1) or -1 if unused
   // Physical constants & parameter arrays
   real grav = 0, pi = 0, pi2 = 0, ddir = 0, frintf = 0, frinth = 0, rearth = 0;
   real psurf1 = 0, psurf2 = 0, kteta = real(1);
+  real pn7 = real(0.5);      // PNUMS(7) CSS frequency-shift blending
+  real sip_reps = real(1.e-4);  // PNUMS(12) SWSIP relative residual tolerance
+  real wavage = real(0);     // WAVAGE anti-GSE wave age (PROPSC=3; default 0)
   real pn20 = real(1000), pn28 = real(0), pn30 = real(0);
   real pwind1 = 0, pwind2 = 0, pwind3 = 0, pwind4 = 0, pwind5 = 0, pwind6abs = 0, pwind9 = 0, pwind10 = 0, pwind11 = 0;
   real pwcap1 = 0, brkd = 0;
@@ -387,6 +439,10 @@ struct M1PosViews {
   // Schedule
   const TTaskGeom* geom = nullptr;     // [ntasks]
   const TTaskState* tstate = nullptr;  // [ntasks]
+  // Nonstationary DYNDEP / PROPSC=3 S&L optional tables (all nullptr / 0 bytes when unused)
+  const real* cas = nullptr;           // [npoint][msc] SPROSD CAS(k,is) for DYNDEP=1 + ITFRE=1
+  const real* cgo_dep1 = nullptr;      // [npoint][msc] SWAPAR(DEP1) group velocity for PROPSC=3 (aliases cgo when DEP1==DEP2)
+  const M1PosSlTask* sl_task = nullptr;  // [ntasks] PROPSC=3 13-point stencil & PROPSL==3 flag
   // Worker slots
   real* slots = nullptr;
   int32_t npoint = 0, mdc = 0, msc = 0, nbins = 0;

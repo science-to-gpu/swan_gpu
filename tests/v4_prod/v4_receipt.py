@@ -209,7 +209,7 @@ def run_json_ok(p):
 #                                 key except manifest_sha256 and the per-anchor host ELF hashes attestation.{serial,ref64}_exe_
 #                                 sha256 (which must be 64-hex AND equal the local fingerprints), and every serial anchor run
 #                                 reproduces every pinned reference output of tests/cases/<case>/case.json byte for byte.
-# The reference-output check is required in BOTH modes (stricter on qa-host, never looser).  Committed tests/v4_prod/v4_bands.json
+# The reference-output check is required in BOTH modes (stricter on dev-host, never looser).  Committed tests/v4_prod/v4_bands.json
 # and reference.bands_content_sha256 are never touched; the mode is recorded in W/cache_check.json and W/gate.json only.
 HOST_MODES = ("exact_elf_pin", "cross_host_bitexact_hotfiles")
 HOST_ELF_KEYS = ("serial_exe_sha256", "ref64_exe_sha256")   # the only band keys that may differ across hosts
@@ -220,7 +220,7 @@ FMA_FLAGS = "-O2 -mfma -ffp-contract=fast"                  # oracle/tools/build
 REQUIRED_REFERENCE_CASES = ("haringvliet01", "canairy_parent", "canairy_nest")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 # lane m2-cp2-sm120-fixes (FINDINGS E40c, L0275): on sm120-host (Ubuntu glibc) the 19/19 serial32 reference outputs and
-# every serial32 anchor hotfile were bit-identical to qa-host (Fedora glibc), but ref64 (-fdefault-real-8) differed by ~1 FP64
+# every serial32 anchor hotfile were bit-identical to dev-host (Fedora glibc), but ref64 (-fdefault-real-8) differed by ~1 FP64
 # ULP (glibc libm), e.g. A1 all_energetic hs band 9.69652878102245e-07 vs 9.696528782132674e-07 (1.1e-16), so the ref64
 # hotfile / parent NESTOUT hashes and some float band statistics are not bitwise portable across glibc versions.  ONLY under
 # cross_host_bitexact_hotfiles: (1) the ref64 output hashes XHOST_REF64_HASHES may differ (both 64-hex), (2) every ref64-dependent float (XHOST_BAND_TOL_PATH)

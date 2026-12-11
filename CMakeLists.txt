@@ -99,11 +99,12 @@ else()
   list(APPEND SWG_SOURCES src/backend/backend_nocuda.cpp)
 endif()
 
-# Validated CUDA architecture scope (M1_PROMOTE_DECISION §6e, lane m2-post29-debt): the strict gpu-validated evidence
-# is sm_61 (features.yaml validated_scope.arch). SWG_VALIDATED_CUDA_ARCHS_OK = 1 iff this is a cpu build or EVERY entry
-# of CMAKE_CUDA_ARCHITECTURES (suffix -real / -virtual stripped) is listed in SWG_VALIDATED_CUDA_ARCHS; otherwise 0 and
+# Validated CUDA architecture scope (M1_PROMOTE_DECISION §6e + §8, lanes m2-post29-debt / sm120-v2-promote): the strict
+# gpu-validated evidence is sm_61 + sm_120 (features.yaml validated_scope.arch; sm_120 promoted for v2.0.0).
+# SWG_VALIDATED_CUDA_ARCHS_OK = 1 iff this is a cpu build or EVERY entry of CMAKE_CUDA_ARCHITECTURES (suffix -real /
+# -virtual stripped) is listed in SWG_VALIDATED_CUDA_ARCHS; otherwise 0 and
 # src/abi/gate.cpp caps every gpu-validated row at gpu-implemented (as for prod). Extending the list is a manager DECISION.
-set(SWG_VALIDATED_CUDA_ARCHS "61" CACHE STRING "CUDA architectures (CMake list) whose strict gpu-validated evidence is ratified")
+set(SWG_VALIDATED_CUDA_ARCHS "61;120" CACHE STRING "CUDA architectures (CMake list) whose strict gpu-validated evidence is ratified")
 set(SWG_VALIDATED_CUDA_ARCHS_OK 1)
 if(SWG_CUDA)
   foreach(_swg_arch IN LISTS CMAKE_CUDA_ARCHITECTURES)
@@ -223,7 +224,9 @@ target_link_libraries(m1a_abi_release PRIVATE swgcore)
 set_target_properties(m1a_abi_release PROPERTIES LINKER_LANGUAGE CXX)
 
 add_subdirectory(tests/math)
+add_subdirectory(tests/qcm)  # lane stage2-qcm-gen4 (M-S2D)
 add_subdirectory(tests/exec)  # lane m1a-exec
+add_subdirectory(tests/xnl)   # lane stage2-xnl-exact (M-S2C)
 # lane m4-unstruct-dag (ADR-0007): OPTG=5 sweep DAG proof on synthetic meshes and the committed fixture meshes
 add_executable(test_unstruct_dag tests/exec/test_unstruct_dag.cpp)
 target_compile_options(test_unstruct_dag PRIVATE ${SWG_CXX_FLAGS})
@@ -242,6 +245,38 @@ include(${CMAKE_SOURCE_DIR}/src/nest/nest.cmake)  # lane m1b-canairy-serve
 include(${CMAKE_SOURCE_DIR}/src/batch/batch.cmake)  # lane m2-inverse-engine
 include(${CMAKE_SOURCE_DIR}/cmake/m1pos_targets.cmake)  # lane m1b-m1pos-integrate
 include(${CMAKE_SOURCE_DIR}/cmake/speed_targets.cmake)  # lane m1a-speed
+include(${CMAKE_SOURCE_DIR}/src/unstruct/unstruct.cmake)  # lane stage2-unstruct-exec
+include(${CMAKE_SOURCE_DIR}/src/s2/s2.cmake)  # lane stage2-s2-structured
+
+# lane stage2-host-abi-wire (M-S2W2): wire OPTG=5 UnstructSession + src/unstruct/ into swgcore/swgcore_val/swgcore_prod
+# (and thus libswg_host*.so). Host table builders keep -ffp-contract=off in both strict and prod profiles; release DSOs
+# compile with SWG_UNSTRUCT_MUTANTS=0 and 0 spills (-Xptxas=-warn-spills,-warn-lmem-usage,-Werror).
+set(SWG_UNSTRUCT_HOST_SOURCES
+  src/abi/unstruct_session.cpp
+  src/point/nl_tables.cpp
+  ${SWG_UNSTRUCT_SOURCES})
+set_source_files_properties(src/unstruct/unstruct_case.cpp src/point/nl_tables.cpp
+                            PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+if(SWG_CUDA)
+  set_source_files_properties(src/unstruct/unstruct_exec_cuda.cu
+                              PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Debug>>:-Xptxas=-warn-spills,-warn-lmem-usage,-Werror>")
+endif()
+target_sources(swgcore PRIVATE ${SWG_UNSTRUCT_HOST_SOURCES})
+if(TARGET swgcore_val)
+  target_sources(swgcore_val PRIVATE ${SWG_UNSTRUCT_HOST_SOURCES})
+endif()
+if(TARGET swgcore_prod)
+  target_sources(swgcore_prod PRIVATE ${SWG_UNSTRUCT_HOST_SOURCES})
+endif()
+
+# ADR-0002 row 1: cross-slice single-live-solve (SWG_ERR_BUSY) unit test across {unstruct, transport, m1pos}
+if(TARGET swgcore_val)
+  add_executable(test_unstruct_busy tests/unstruct/test_unstruct_busy.cpp src/abi/hooks_validation.cpp)
+  target_compile_options(test_unstruct_busy PRIVATE ${SWG_CXX_FLAGS})
+  target_link_libraries(test_unstruct_busy PRIVATE swgcore_val)
+  set_target_properties(test_unstruct_busy PROPERTIES LINKER_LANGUAGE CXX)
+  add_test(NAME unstruct_busy COMMAND test_unstruct_busy)
+endif()
 
 if(SWG_BUILD_HOST AND NOT SWG_SANITIZE)
   # Fortran host: fresh copy of the pristine source + host/patches + host/src, built by SWAN's own

@@ -1,10 +1,11 @@
 # features.yaml — feature matrix of SWAN_GPU (design §5). Status: host-io | cpu-only | gpu-implemented | gpu-validated.
 #
-# State of this file: FIRST ROWS ONLY. The denominator of design §5 (every parser command and alias, the
-# effective numerical branch after ERRCHK, dynamic transitions, legal combinations) is not fixed yet
-# (ledger: "feature matrix gpu-validated 22 / n.d.", strict profile). Listed here are the rows the dispatch gate
-# evaluates today (src/abi/gate.cpp evaluate_gate) with the values a lane has covered. Every (id, value)
-# not listed is cpu-only: the solve takes the whole-solve Fortran path.
+# State of this file: the rows the dispatch gate evaluates today (src/abi/gate.cpp evaluate_gate) with the values a
+# lane has covered: 108 rows = 34 gpu-validated (strict profile, sm_61 + sm_120) + 74 gpu-implemented; a prod build or a CUDA
+# arch outside SWG_VALIDATED_CUDA_ARCHS sees all 108 as gpu-implemented (tests/m1a/check_features.py). The release
+# denominator (128 discrete values of 36 numerical switches: 47 gpu-validated incl. gated-off defaults, 74
+# gpu-implemented, 7 host-io, 0 release-2) is the census docs/FULL_RELEASE_MATRIX.json, not this file. Every
+# (id, value) not listed is cpu-only: the solve takes the whole-solve Fortran path.
 #
 # Rules:
 #  - src/abi/gate.cpp kRows must be identical to the rows below (tests/m1a/check_features.py).
@@ -15,16 +16,19 @@
 #    the gate admits a solve only if every reachable row AND the predicate of one slice accept it.
 #  - gpu-validated is PROFILE-SCOPED (`validated_scope` below): the evidence of every gpu-validated row is the
 #    strict FP profile on sm_61 (V3 byte identity with pristine serial SWAN 41.51 bbd80445..., critic-passed
-#    merges #1-#25 + lane m1b-admit-promote gate). A prod-profile build (SWG_FP_PROFILE_PROD) caps every
+#    merges #1-#25 + lane m1b-admit-promote gate) and on sm_120 (RTX 5090: the same promotion gate run natively in
+#    the one-shot v2.0.0 release slot, independently reviewed). A prod-profile build (SWG_FP_PROFILE_PROD) caps every
 #    gpu-validated row at gpu-implemented (src/abi/gate.cpp kValidatedCap) until V4-PROD is ratified: release
 #    prod binaries keep refusing, validation prod binaries admit under SWG_ADMIT=implemented only.
-#    sm_120 (RTX 5090) is not part of the evidence (CP2 pending); see docs/measurements/M1_PROMOTE_DECISION.md.
+#    Validated CUDA architectures and the promotion rule: docs/site/release-policy.md (section 3).
+#    `arch` is one sm_NN or a flow list [sm_NN, sm_MM] and must equal the CMakeLists.txt SWG_VALIDATED_CUDA_ARCHS
+#    default list exactly (check_features.py); adding an architecture needs native gate evidence and a manager DECISION.
 version: 1
 validated_scope:
   fp_profile: strict
   capped_profiles: [prod]
-  arch: sm_61
-  decision: docs/measurements/M1_PROMOTE_DECISION.md
+  arch: [sm_61, sm_120]
+  decision: docs/site/release-policy.md
 slices:
   - slice: m1a-transport
     lane: m1a-transport
@@ -59,15 +63,20 @@ slices:
     predicate: src/point/m1pos_case.cpp m1pos_admissible
     gate: scripts/gate_m1pos.sh
     scope: >
-      Unified composed stationary M1-POS / M1-POS+ GPU solver on regular Cartesian or spherical grids
-      (KSPHER in {0,1}, BSBT/SORDUP, ITEST in {0,1}) combining SBOT (IBOT=1; IBOT=2 Collins / IBOT=3 Madsen with or
-      without VARFR as gpu-implemented rows, lanes m3-varcf-b1/b2), FRABRE/SSURF (ISURF=1),
+      Unified composed M1-POS / M1-POS+ GPU solver on regular Cartesian or spherical grids
+      (KSPHER in {0,1}, BSBT/SORDUP, ITEST in {0,1}) combining SBOT (IBOT=1 JONSWAP, IBOT=2 Collins, IBOT=3 Madsen,
+      with or without VARFR, promoted strict sm_61 L0302), FRABRE/SSURF (ISURF=1),
       EMAX rescale, PHILIM, SWIND5 (IWIND=5, IDRAG=1, VARWI=T/F, PRECOR all 5 overrides), SWCAP (IWCAP=7,
       frozen-P), COSLAT/DSPHER, consolidated SWSNL2 (IQUAD=2), SWLTA (ITRIAD=1), SWDCTA (ITRIAD=5,
-      collinear TCOLL=T, on-the-fly wet-point QTL2), unified non-contracted ADDDIS, and Canairy parent->nest.
-      LADDS=1 (ADDDIS output quantities) only for the exact term sets of a serial ADDDIS fixture: Cartesian SBOT,
-      SBOT+SURF+QUAD, WIND+WCAP, SURF+QUAD+LTA, SURF+QUAD+DCTA, SBOT+SURF+WIND+QUAD+DCTA; spherical (BSBT)
-      SBOT+SURF+WIND+DCTA (Sol #4, lane m1b-admit-promote).
+      collinear TCOLL=T, on-the-fly wet-point QTL2), unified non-contracted ADDDIS, Canairy parent->nest,
+      and (as gpu-implemented only, lane m3-nstat-fullphys SP-B) nonstationary NSTATC=1 full physics
+      (AC1/RDTIM BSBT & PROPSC=3 S&L 13-pt), hosted ICOND=4 hotstart, and DYNDEP=1 + ITFRE=1 (SPROSD CAS +
+      STRSSI + SWSIP penta-diagonal solver).
+      LADDS=1 (ADDDIS output quantities) only for exact (terms, kspher, PROPSC, IBOT, VARFR) tuples of a pinned serial
+      ADDDIS fixture: Cartesian SORDUP (IBOT=0/1, VARFR=0) SBOT, SBOT+SURF+QUAD, WIND+WCAP, SURF+QUAD+LTA,
+      SURF+QUAD+DCTA, SBOT+SURF+WIND+QUAD+DCTA; Cartesian SORDUP SBOT (IBOT=2/3, VARFR=1); Cartesian BSBT
+      SBOT+SURF+WIND+DCTA (m3_ladds_dissurf: IBOT=1 VARFR=0 and IBOT=2/3 VARFR=1); spherical BSBT SBOT (IBOT=2/3,
+      VARFR=1) and SBOT+SURF+WIND+DCTA (IBOT=1, VARFR=0).
     refused_examples: >
       nonstationary M1b runs, IBOT not in {0,1,2,3}, IBOT=1 with VARFR, IBOT=2 with currents, ISURF not in {0,1}, IWIND not in {0,5}, IWCAP not in {0,7},
       IDRAG /= 1, IQUAD not in {0,2}, ITRIAD not in {0,1,5}, noncollinear DCTA (TCOLL=F), IBIPH /= 1,
@@ -75,6 +84,38 @@ slices:
       unfixtured arms (review m1b-m1pos-2026-12-07 §3.4): PNUMS(30) /= 0, spherical x IQUAD=2, spherical x SORDUP,
       ITRIAD=5 without exported MSC4D, unexported or negative NBSPEC, BNAUT outside {0,1}, LADDS=1 with any
       other term set or grid kind.
+  - slice: stage2-unstruct-exec
+    lane: stage2-host-abi-wire
+    predicate: src/unstruct/unstruct_case.cpp load_unstruct_case
+    gate: tests/unstruct/test_unstruct_hosted.sh
+    scope: >
+      OPTG=5 unstructured triangular mesh executor (ADR-0007 exact RAW+WAR level schedule) supporting
+      Cartesian and spherical grids (KSPHER in {0,1}), pure propagation, SBOT (IBOT in {0,1,2,3}, with/without
+      VARFR), SURF (ISURF=1, IFRSRF=IDISRF=0), WIND (IWIND in {0,1,2,3,5}, IDRAG in {1,2}), WCAP (IWCAP in
+      {0,1,2,7}), QUAD (IQUAD in {0,2}), TRIAD (ITRIAD in {0,1,5}, TCOLL=T, IBIPH=1), stationary and
+      nonstationary (NSTATC in {0,1}), ITEST in {0,1}, ITRACE=0, WAVAGE=0; strictly gpu-implemented only
+      (refused by release binaries; admitted only in val/host/swangpu under SWG_ADMIT=implemented).
+    refused_examples: >
+      missing, negative, non-finite, or positive WAVAGE (anti-GSE SwanGSECorr), currents (ICUR /= 0),
+      dynamic depth (DYNDEP /= 0), LADDS /= 0, obstacles, diffraction, wave setup, surfbeat, vegetation,
+      mud, ice, turbulence, Bragg, QCM/GEN4, NPTST /= 0, ITEST > 1, ITRACE /= 0, PARLL /= 0.
+  - slice: stage2-s2-structured
+    lane: stage2-s2-session-glue
+    predicate: src/s2/s2_case.cpp s2_admissible + s2_prepare_hosted (hosted through src/abi/s2_session.cpp S2Session)
+    gate: tests/s2/run_s2_session_gate.sh
+    scope: >
+      Stage-2 full-SWAN structured executor (Merge #58 M-S2W1, src/s2/) as the 4th slice of swg_create after
+      Transport -> M1Pos -> Unstruct: regular and curvilinear grids (OPTG in {1,3}), 1-D and repeating x, refraction /
+      frequency shift off, currents, diffraction, obstacles, GEN1/GEN2/GEN4, every SWAN 41.51 wind / drag / whitecapping
+      / quadruplet (DIA variants, ST6, XNL 51-53) / triad / biphase / breaking / friction variant, vegetation, mud,
+      sea ice, turbulence, Bragg, QC scattering, OFF RESCALE, wave set-up (SETUP / SETUP2D), 2-pass surf beat (SOLVE
+      + SRFBEAT stage); prepared-session contract FINDINGS E46 (owned immutable generation, warm reuse with 0 rebuilds,
+      failed replacement keeps the old generation); strictly gpu-implemented (refused by release binaries; admitted only
+      in validation binaries under SWG_ADMIT=implemented; the prod profile carries a refusing session stub).
+    refused_examples: >
+      OPTG = 5 (unstructured slice), PARLL /= 0, NPTST /= 0, ITEST > 1, ITRACE /= 0, QB output with ISURF = 0 (oracle
+      quirk Q1), non-zero SwanQCM disbk0/disbk1 carried from a previous COMPUTE, a host SwanQCM / SwanIEMncalc state that
+      differs bit for bit from its re-derivation, unknown SWG.STAGE, every combination s2_admissible refuses.
 rows:
   # all 22 rows: gpu-validated for the strict profile on sm_61 (validated_scope; first promotion, lane m1b-admit-promote)
   - {id: grid.type, value: regular, status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
@@ -101,10 +142,97 @@ rows:
   - {id: whitecapping.iwcap, value: "7", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
   - {id: triads.itriad, value: "1", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
   - {id: triads.itriad, value: "5", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
-  # lane m3-varcf-b1 (fixtures + CPU) / m3-varcf-b2 (device): SBOT Collins / Madsen + VARFR; gpu-implemented only
-  - {id: friction.ibot, value: "2", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
-  - {id: friction.ibot, value: "3", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
-  - {id: friction.varfr, value: "1", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  # lane m3-varcf-b1/b2 (promoted strict sm_61 by manager L0302 after D-38-B1 closed L0289+L0300): SBOT Collins/Madsen + VARFR
+  - {id: friction.ibot, value: "2", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: friction.ibot, value: "3", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: friction.varfr, value: "1", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  # lane m3-stage1-seal (closing D-M5-ROWS): explicit rows for the 9 slice-validated defaults/options
+  - {id: depth.dyndep, value: "0", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: propagation.irefr, value: "1", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: limiter.brescl, value: "1", status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
+  - {id: generation.igen, value: "3", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: wind.idrag, value: "1", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: triads.ibiph, value: "1", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: breaking.ifrsrf, value: "0", status: gpu-validated, slice: m1b-coastal-core, tests: [V0C, V2C, V3C]}
+  - {id: breaking.idisrf, value: "0", status: gpu-validated, slice: m1b-coastal-core, tests: [V0C, V2C, V3C]}
+  - {id: friction.varfr, value: "0", status: gpu-validated, slice: m1b-coastal-core, tests: [V0C, V2C, V3C]}
+  # lane m3-nstat-fullphys (SP-B): NSTATC=1 full physics, ICOND=4 hotstart, DYNDEP=1 + ITFRE=1 SWSIP, PROPSC=3 S&L; gpu-implemented only
+  - {id: init.icond, value: "4", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: depth.dyndep, value: "1", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: propagation.scheme, value: PROPSC=3, status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: propagation.itfre, value: "1", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  # lane stage2-host-abi-wire (M-S2W2): OPTG=5 unstructured mesh + Komen wind/wcap (IWIND=3, IWCAP=1); gpu-implemented only
+  - {id: grid.type, value: unstructured, status: gpu-implemented, slice: stage2-unstruct-exec, tests: [V0U, V2U, V3U]}
+  - {id: wind.iwind, value: "3", status: gpu-implemented, slice: stage2-unstruct-exec, tests: [V0U, V2U, V3U]}
+  - {id: whitecapping.iwcap, value: "1", status: gpu-implemented, slice: stage2-unstruct-exec, tests: [V0U, V2U, V3U]}
+  # lane stage2-s2-session-glue (M-S2G): the 67 Stage-2 structured values (Merge #58 executor via S2Session); gpu-implemented only
+  - {id: grid.type, value: curvilinear, status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: grid.oned, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: grid.repeating_x, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: propagation.irefr, value: "0", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: propagation.itfre, value: "0", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: diffraction.idiffr, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: current.icur, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: obstacles.numobs, value: ">0", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: generation.igen, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: generation.igen, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: generation.igen, value: "4", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: wind.iwind, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: wind.iwind, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: wind.iwind, value: "4", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: wind.iwind, value: "8", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: wind.idrag, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: wind.idrag, value: "3", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: wind.idrag, value: "4", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: wind.idrag, value: "5", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: wind.idrag, value: "6", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: whitecapping.iwcap, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: whitecapping.iwcap, value: "3", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: whitecapping.iwcap, value: "4", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: whitecapping.iwcap, value: "5", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: whitecapping.iwcap, value: "8", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: quadruplets.iquad, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: quadruplets.iquad, value: "3", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: quadruplets.iquad, value: "4", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: quadruplets.iquad, value: "8", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: quadruplets.iquad, value: "51", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: quadruplets.iquad, value: "52", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: quadruplets.iquad, value: "53", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: triads.itriad, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: triads.itriad, value: "3", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: triads.itriad, value: "11", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: triads.ibiph, value: "0", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: triads.ibiph, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: triads.ibiph, value: "3", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: breaking.isurf, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: breaking.isurf, value: "3", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: breaking.isurf, value: "4", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: breaking.isurf, value: "6", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: breaking.isurf, value: "7", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: breaking.ifrsrf, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: breaking.idisrf, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: friction.ibot, value: "4", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: friction.ibot, value: "5", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: vegetation.iveg, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: vegetation.iveg, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: turbulence.iturbv, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: mud.imud, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: ice.iice, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: ice.iice, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: ice.iice, value: "3", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: ice.iice, value: "4", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: ice.iice, value: "5", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: ice.iice, value: "6", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: bragg.ibrag, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: bragg.ibrag, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: bragg.ibrag, value: "3", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: bragg.ibrag, value: "4", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: qcm.iqcm, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: qcm.iqcm, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: limiter.brescl, value: "0", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: setup.lsetup, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: setup.lsetup, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: surfbeat.lsrfb, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
 tests:
   V0: tests/m1a/m1a_points (point-phase replay vs oracle savepoints, cpu lane and device kernel; decks m1a_refrac, m1a_harin_sordup, m1a_harin_bsbt, m1a_harin_rot, m1a_nonstat2)
   V2: tests/m1a/m1a_lockstep (state after every sweep vs the instrumented oracle, cuda strict, free-running and resynchronised)
@@ -116,4 +244,10 @@ tests:
   V2M: tests/m1pos/m1pos_lockstep (haringvliet01, canairy_parent, canairy_nest, m1b_wind_cap, m1b_nl_triad lockstep free+resync, CPU orders & CUDA)
   V3M: scripts/gate_m1pos.sh (hosted swangpu strict byte-identical vs serial on haringvliet01, canairy_parent, canairy_nest; prod diagnostic; release-negative)
   BRIDGE: m1a_nonstat2 through swangpu (device SNEXTI handoff, audit, forced fallback)
+  V0U: tests/unstruct/test_unstruct_ref (verbatim oracle .o single-routine CPU+CUDA 0-bit-diff parity for OPTG=5)
+  V2U: tests/unstruct/test_unstruct_exec (OPTG=5 capsule + permuted-within-level + live mutants, CPU+CUDA 0 bit diffs)
+  V3U: tests/unstruct/test_unstruct_hosted.sh (live hosted val/host/swangpu OPTG=5 3/3 decks 0 bit diffs vs bbd80445; release refusal; WAVAGE>0 refusal)
+  V0S: tests/s2/test_s2_exec (verbatim-oracle point / table parity, capsule + permuted-within-level + live mutants, CPU+CUDA 0 bit diffs; Merge #58)
+  V2S: tests/s2/test_s2_session (prepared-session contract E46: caller mutation, failed replacement, warm == fresh with 0 rebuilds, SWG_ERR_BUSY + token expiry across 4 slices, release refusal)
+  V3S: tests/s2/run_s2_session_gate.sh (live hosted val/host/swangpu Stage-2 families 0 bit diffs vs bbd80445 on CPU and CUDA sm_61; release refusal -4 / byte-identical Fortran fallback)
   PROMOTE: scripts/gate_m1b_admit_promote.sh (release strict host/swangpu WITHOUT SWG_ADMIT on cuda: refrac, haringvliet01, canairy_parent, canairy_nest + LADDS=1 fixture decks byte-identical to serial; release prod refuses; unfixtured arms and cpu-only rows refused)

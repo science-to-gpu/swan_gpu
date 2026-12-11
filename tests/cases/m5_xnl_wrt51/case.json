@@ -1,0 +1,187 @@
+{
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m5_xnl_wrt51.mat",
+  "m5_xnl_wrt51.tab",
+  "m5_xnl_wrt51.spc"
+ ],
+ "case": "m5_xnl_wrt51",
+ "deck": "INPUT.swn",
+ "deck_origin": {
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after COMPUTE (bit-preserving output)"
+  ],
+  "path": "tests/xnl/mk_fixtures.py",
+  "sha256": "552570ad61c322f098be1b03af9056622f147531a9debc4e5364ee52fe875198"
+ },
+ "deck_sha256": "8c66c7301e05230853500f5ff1b816066c2b8e736eb1407dde3345fd77d09636",
+ "inputs": [
+  {
+   "name": "m5_xnl_wrt51.bot",
+   "sha256": "abaa9baee074dee33f7616005ac311c5f6f70af7fa18db92bec0cf4a7a580e51",
+   "src": "tests/cases/m5_xnl_wrt51/m5_xnl_wrt51.bot"
+  },
+  {
+   "name": "m5_xnl_wrt.wnd",
+   "sha256": "2543d547a4580110ac0627df506bf6b1d89c2759e0b6be9b9d7c0c36fdddfcd8",
+   "src": "tests/cases/m5_xnl_wrt51/m5_xnl_wrt.wnd"
+  }
+ ],
+ "kind": "structured",
+ "source": "lane stage2-xnl-exact synthetic deck (tests/xnl/mk_fixtures.py): analytic bathymetry/forcing",
+ "stage2_xnl_exact": {
+  "branches_targeted": [
+   "XNL_INIT IQ_QUAD=1",
+   "SWINTFXNL",
+   "Q_XNL4V4",
+   "Q_T13V4",
+   "Q_ADDTAIL",
+   "XC_WEBB"
+  ]
+ },
+ "timeout_s": 120,
+ "title": "IQUAD=51 deep-water exact quadruplets XNL/WRT (IQ_QUAD=1, XC_WEBB)",
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile",
+  "xnl4v5.log",
+  "xnl4v5.prt",
+  "quad99999.bqf"
+ ],
+ "grid": {
+  "mxc": 7,
+  "myc": 5,
+  "mcgrd": 36,
+  "msc": 15,
+  "mdc": 24,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 7,
+  "MYC": 5,
+  "MCGRD": 36,
+  "MSC": 15,
+  "MDC": 24,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 4,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 1,
+  "IWCAP": 1,
+  "IWIND": 3,
+  "ITRIAD": 0,
+  "IQUAD": 51,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 1000.0,
+  "DY": 1000.0,
+  "df/f": 0.1788,
+  "DDIR": 15.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 0.1,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "(CDS2):": 2.36e-05,
+  ":": 0.00302,
+  ":#2": 2.0,
+  ":#3": 1.0,
+  ":#4": 1.0,
+  "ALPHA": 1.0,
+  "GAMMA": 0.73,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Wind drag is Wu",
+  "Snyder/Komen wind input",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [
+  {
+   "IWIND": 2,
+   "IWCAP": 0,
+   "IQUAD": 0
+  },
+  {
+   "IWIND": 3,
+   "IWCAP": 1,
+   "IQUAD": 51
+  }
+ ],
+ "iterations": 4,
+ "accuracy_log_last": [
+  88.58,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 0.513,
+  "label": "[M] single run, nice 19, taskset 3,9, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T13:46:08Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m5_xnl_wrt51.mat": "00a0a2b46744bf293fa742f9f3c98b4a564dfe4e475ee406f956824c89e96a13",
+   "m5_xnl_wrt51.spc": "37ef3ba449184439e81ea7611b0aed13cd5630ba448ffc87ab429a9ede738806",
+   "m5_xnl_wrt51.tab": "d9e276400fabfad87b10440e1fcec4902f1e40677e00ee33d9a1d4a98d3508af",
+   "swg_final.hot": "5aaee059b9149ab5a2237764b0307132faf02ddb0baac8c694013b7f2206bb11"
+  }
+ }
+}

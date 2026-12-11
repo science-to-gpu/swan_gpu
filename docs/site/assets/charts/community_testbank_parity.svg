@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1100" height="764" viewBox="0 0 1100 764" role="img" aria-label="SWAN_GPU Community Validation Scorecard: 14 Real SWAN 41.51 Decks">
+  <title>SWAN_GPU Community Validation Scorecard: 14 Real SWAN 41.51 Decks</title>
+  <desc>Measured bit-exact parity across 14 real SWAN 41.51 decks (144,417,640 float32 words + 1,366 table values, 0 bit diffs).</desc>
+  <defs>
+    <linearGradient id="gradSm61" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0369A1"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="gradSm120" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="gradIndigo" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4338CA"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="gradHsig" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0C1E3E"/>
+      <stop offset="22%" stop-color="#075985"/>
+      <stop offset="46%" stop-color="#0EA5E9"/>
+      <stop offset="70%" stop-color="#2DD4BF"/>
+      <stop offset="88%" stop-color="#FACC15"/>
+      <stop offset="100%" stop-color="#F97316"/>
+    </linearGradient>
+    <linearGradient id="gradDepth" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F5E6C4"/>
+      <stop offset="18%" stop-color="#99D5CA"/>
+      <stop offset="42%" stop-color="#38A3C7"/>
+      <stop offset="72%" stop-color="#13609E"/>
+      <stop offset="100%" stop-color="#0A2452"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="1099" height="763" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="1.0" y="1.0" width="1098.0" height="74.0" fill="#F8FAFC" rx="11"/>
+  <line x1="1.0" y1="75.0" x2="1099.0" y2="75.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="28.0" y="33.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="700" fill="#0F172A" text-anchor="start">Community Validation Scorecard: 14 Real SWAN 41.51 Decks — 100% Bit-Exact [M]</text>
+  <text x="28.0" y="56.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#475569" text-anchor="start">Live pinned serial SWAN 41.51 (bbd80445) vs release CUDA swangpu (15 CUDA dispatches, SWG_FALLBACK=none, SWG_ADMIT unset)</text>
+  <rect x="28.0" y="92.0" width="248.0" height="82.0" fill="#F0F9FF" rx="9" stroke="#BAE6FD" stroke-width="1.2"/>
+  <text x="42.0" y="112.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="700" fill="#475569" text-anchor="start">DECKS VALIDATED</text>
+  <text x="42.0" y="144.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#0369A1" text-anchor="start">14 / 14 PASS</text>
+  <text x="42.0" y="163.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#475569" text-anchor="start">15 release CUDA dispatches</text>
+  <rect x="292.0" y="92.0" width="248.0" height="82.0" fill="#EEF2FF" rx="9" stroke="#C7D2FE" stroke-width="1.2"/>
+  <text x="306.0" y="112.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="700" fill="#475569" text-anchor="start">OUTPUT FILES BYTE-EXACT</text>
+  <text x="306.0" y="144.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#4F46E5" text-anchor="start">52 / 52</text>
+  <text x="306.0" y="163.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#475569" text-anchor="start">100% SHA-256 (.mat/.tab/.spc/.hot)</text>
+  <rect x="556.0" y="92.0" width="248.0" height="82.0" fill="#F8FAFC" rx="9" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="570.0" y="112.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="700" fill="#475569" text-anchor="start">FLOAT32 WORDS COMPARED</text>
+  <text x="570.0" y="144.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="21.5" font-weight="700" fill="#0F172A" text-anchor="start">144,417,640</text>
+  <text x="570.0" y="163.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#475569" text-anchor="start">142.46M AC2 + 1.96M MAT · +1,366 tab</text>
+  <rect x="820.0" y="92.0" width="248.0" height="82.0" fill="#ECFDF5" rx="9" stroke="#A7F3D0" stroke-width="1.2"/>
+  <text x="834.0" y="112.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-weight="700" fill="#475569" text-anchor="start">TOTAL BIT DIFFERENCES</text>
+  <text x="834.0" y="144.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="22" font-weight="700" fill="#047857" text-anchor="start">0</text>
+  <text x="834.0" y="163.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#475569" text-anchor="start">max |Δ| = 0.000000 across all fields</text>
+  <rect x="24.0" y="196.0" width="1052.0" height="28.0" fill="#F1F5F9" rx="6" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="36.0" y="214.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#0F172A" text-anchor="start">SWAN 41.51 Deck</text>
+  <text x="230.0" y="214.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#0F172A" text-anchor="start">Category</text>
+  <text x="382.0" y="214.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#0F172A" text-anchor="start">Grid &amp; Active Physics</text>
+  <text x="648.0" y="214.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#0F172A" text-anchor="start">Float32 Words (AC2+MAT, log)</text>
+  <text x="888.0" y="214.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#0F172A" text-anchor="middle">Files</text>
+  <text x="994.0" y="214.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#0F172A" text-anchor="middle">Parity vs Serial</text>
+  <line x1="24.0" y1="262.0" x2="1076.0" y2="262.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="249.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Haringvliet01 (Estuary)</text>
+  <rect x="226.0" y="235.0" width="144.0" height="20.0" fill="#F0F9FF" rx="10" stroke="#BAE6FD" stroke-width="0.8"/>
+  <text x="298.0" y="248.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0369A1" text-anchor="middle">TU Delft Testbank</text>
+  <text x="382.0" y="245.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">99x89 Cart (dx~151m)</text>
+  <text x="382.0" y="258.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">GEN3 WU + DIA + Triad + Surf + SBOT</text>
+  <rect x="648.0" y="238.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="238.0" width="119.3" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="249.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">6.00M</text>
+  <text x="888.0" y="249.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">6/6</text>
+  <rect x="924.0" y="234.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="248.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <rect x="24.0" y="262.0" width="1052.0" height="34.0" fill="#F8FAFC"/>
+  <line x1="24.0" y1="296.0" x2="1076.0" y2="296.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="283.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Refrac (a11ref01)</text>
+  <rect x="226.0" y="269.0" width="144.0" height="20.0" fill="#F0F9FF" rx="10" stroke="#BAE6FD" stroke-width="0.8"/>
+  <text x="298.0" y="282.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0369A1" text-anchor="middle">TU Delft Testbank</text>
+  <text x="382.0" y="279.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">26x101 Cart SECTOR</text>
+  <text x="382.0" y="292.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">Refraction + Shoaling (BSBT)</text>
+  <rect x="648.0" y="272.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="272.0" width="127.5" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="283.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">10.87M</text>
+  <text x="888.0" y="283.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">4/4</text>
+  <rect x="924.0" y="268.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="282.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <line x1="24.0" y1="330.0" x2="1076.0" y2="330.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="317.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Non-Stat Transport</text>
+  <rect x="226.0" y="303.0" width="144.0" height="20.0" fill="#EEF2FF" rx="10" stroke="#C7D2FE" stroke-width="0.8"/>
+  <text x="298.0" y="316.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#4F46E5" text-anchor="middle">Propagation &amp; Grids</text>
+  <text x="382.0" y="313.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">99x89 Cart, dt=10 min</text>
+  <text x="382.0" y="326.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">NSTATC=1 BSBT + TPAR</text>
+  <rect x="648.0" y="306.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="306.0" width="119.3" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="317.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">6.00M</text>
+  <text x="888.0" y="317.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">7/7</text>
+  <rect x="924.0" y="302.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="316.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <rect x="24.0" y="330.0" width="1052.0" height="34.0" fill="#F8FAFC"/>
+  <line x1="24.0" y1="364.0" x2="1076.0" y2="364.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="351.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Spherical + Collins</text>
+  <rect x="226.0" y="337.0" width="144.0" height="20.0" fill="#EEF2FF" rx="10" stroke="#C7D2FE" stroke-width="0.8"/>
+  <text x="298.0" y="350.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#4F46E5" text-anchor="middle">Propagation &amp; Grids</text>
+  <text x="382.0" y="347.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">31x21 Sph (28N, BSBT)</text>
+  <text x="382.0" y="360.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">KSPHER=1 CCM + IBOT=2 VARFR</text>
+  <rect x="648.0" y="340.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="340.0" width="90.9" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="351.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">757.1k</text>
+  <text x="888.0" y="351.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">4/4</text>
+  <rect x="924.0" y="336.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="350.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <line x1="24.0" y1="398.0" x2="1076.0" y2="398.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="385.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Nonlinear DIA+DCTA</text>
+  <rect x="226.0" y="371.0" width="144.0" height="20.0" fill="#F0FDFA" rx="10" stroke="#99F6E4" stroke-width="0.8"/>
+  <text x="298.0" y="384.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F766E" text-anchor="middle">Coastal Physics</text>
+  <text x="382.0" y="381.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">51x31 Cart (40m)</text>
+  <text x="382.0" y="394.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">IQUAD=2 DIA + ITRIAD=5 DCTA</text>
+  <rect x="648.0" y="374.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="374.0" width="103.1" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="385.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">1.84M</text>
+  <text x="888.0" y="385.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">4/4</text>
+  <rect x="924.0" y="370.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="384.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <rect x="24.0" y="398.0" width="1052.0" height="34.0" fill="#F8FAFC"/>
+  <line x1="24.0" y1="432.0" x2="1076.0" y2="432.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="419.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Nonlinear DIA+LTA</text>
+  <rect x="226.0" y="405.0" width="144.0" height="20.0" fill="#F0FDFA" rx="10" stroke="#99F6E4" stroke-width="0.8"/>
+  <text x="298.0" y="418.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F766E" text-anchor="middle">Coastal Physics</text>
+  <text x="382.0" y="415.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">51x31 Cart (40m)</text>
+  <text x="382.0" y="428.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">IQUAD=2 DIA + ITRIAD=1 LTA</text>
+  <rect x="648.0" y="408.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="408.0" width="103.1" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="419.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">1.84M</text>
+  <text x="888.0" y="419.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">4/4</text>
+  <rect x="924.0" y="404.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="418.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <line x1="24.0" y1="466.0" x2="1076.0" y2="466.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="453.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Wind + Whitecapping</text>
+  <rect x="226.0" y="439.0" width="144.0" height="20.0" fill="#F0FDFA" rx="10" stroke="#99F6E4" stroke-width="0.8"/>
+  <text x="298.0" y="452.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F766E" text-anchor="middle">Coastal Physics</text>
+  <text x="382.0" y="449.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">41x31 Cart (500m)</text>
+  <text x="382.0" y="462.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">GEN3 WESTH (SWIND5 + IWCAP=7)</text>
+  <rect x="648.0" y="442.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="442.0" width="100.1" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="453.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">1.48M</text>
+  <text x="888.0" y="453.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">4/4</text>
+  <rect x="924.0" y="438.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="452.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <rect x="24.0" y="466.0" width="1052.0" height="34.0" fill="#F8FAFC"/>
+  <line x1="24.0" y1="500.0" x2="1076.0" y2="500.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="487.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Bottom Friction</text>
+  <rect x="226.0" y="473.0" width="144.0" height="20.0" fill="#F0FDFA" rx="10" stroke="#99F6E4" stroke-width="0.8"/>
+  <text x="298.0" y="486.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F766E" text-anchor="middle">Coastal Physics</text>
+  <text x="382.0" y="483.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">41x31 Cart (100m)</text>
+  <text x="382.0" y="496.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">IBOT=1 JONSWAP (UBOT+DISBOT)</text>
+  <rect x="648.0" y="476.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="476.0" width="100.1" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="487.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">1.48M</text>
+  <text x="888.0" y="487.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">4/4</text>
+  <rect x="924.0" y="472.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="486.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <line x1="24.0" y1="534.0" x2="1076.0" y2="534.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="521.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Surf Breaking (B-J)</text>
+  <rect x="226.0" y="507.0" width="144.0" height="20.0" fill="#F0FDFA" rx="10" stroke="#99F6E4" stroke-width="0.8"/>
+  <text x="298.0" y="520.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F766E" text-anchor="middle">Coastal Physics</text>
+  <text x="382.0" y="517.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">61x31 Cart (50m)</text>
+  <text x="382.0" y="530.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">ISURF=1 + IBOT=1 (QB+DISSURF)</text>
+  <rect x="648.0" y="510.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="510.0" width="105.6" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="521.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">2.20M</text>
+  <text x="888.0" y="521.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">4/4</text>
+  <rect x="924.0" y="506.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="520.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <rect x="24.0" y="534.0" width="1052.0" height="34.0" fill="#F8FAFC"/>
+  <line x1="24.0" y1="568.0" x2="1076.0" y2="568.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="555.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Coastal DISSURF (JON)</text>
+  <rect x="226.0" y="541.0" width="144.0" height="20.0" fill="#FFFBEB" rx="10" stroke="#FDE68A" stroke-width="0.8"/>
+  <text x="298.0" y="554.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#92400E" text-anchor="middle">Variable Friction &amp; Surf</text>
+  <text x="382.0" y="551.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">25x17 Cart (200m)</text>
+  <text x="382.0" y="564.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">WESTH+DCTA+SURF+IBOT=1 LADDS=1</text>
+  <rect x="648.0" y="544.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="544.0" width="84.6" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="555.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">478.1k</text>
+  <text x="888.0" y="555.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">2/2</text>
+  <rect x="924.0" y="540.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="554.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <line x1="24.0" y1="602.0" x2="1076.0" y2="602.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="589.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Collins VARFR+DISSURF</text>
+  <rect x="226.0" y="575.0" width="144.0" height="20.0" fill="#FFFBEB" rx="10" stroke="#FDE68A" stroke-width="0.8"/>
+  <text x="298.0" y="588.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#92400E" text-anchor="middle">Variable Friction &amp; Surf</text>
+  <text x="382.0" y="585.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">25x17 Cart (200m)</text>
+  <text x="382.0" y="598.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">WESTH+DCTA+SURF+IBOT=2 VARFR=1</text>
+  <rect x="648.0" y="578.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="578.0" width="84.6" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="589.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">478.1k</text>
+  <text x="888.0" y="589.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">2/2</text>
+  <rect x="924.0" y="574.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="588.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <rect x="24.0" y="602.0" width="1052.0" height="34.0" fill="#F8FAFC"/>
+  <line x1="24.0" y1="636.0" x2="1076.0" y2="636.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="623.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Madsen VARFR+DISSURF</text>
+  <rect x="226.0" y="609.0" width="144.0" height="20.0" fill="#FFFBEB" rx="10" stroke="#FDE68A" stroke-width="0.8"/>
+  <text x="298.0" y="622.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#92400E" text-anchor="middle">Variable Friction &amp; Surf</text>
+  <text x="382.0" y="619.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">25x17 Cart (200m)</text>
+  <text x="382.0" y="632.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">WESTH+DCTA+SURF+IBOT=3 VARFR=1</text>
+  <rect x="648.0" y="612.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="612.0" width="84.6" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="623.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">478.1k</text>
+  <text x="888.0" y="623.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">2/2</text>
+  <rect x="924.0" y="608.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="622.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <line x1="24.0" y1="670.0" x2="1076.0" y2="670.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="657.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Island Parent (Sph)</text>
+  <rect x="226.0" y="643.0" width="144.0" height="20.0" fill="#ECFDF5" rx="10" stroke="#A7F3D0" stroke-width="0.8"/>
+  <text x="298.0" y="656.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="middle">Operational Nesting</text>
+  <text x="382.0" y="653.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">291x195 Sph (48k pts)</text>
+  <text x="382.0" y="666.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">KSPHER=1 WESTH+DCTA+SURF+SBOT</text>
+  <rect x="648.0" y="646.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="646.0" width="149.5" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="657.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">54.28M</text>
+  <text x="888.0" y="657.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">3/3</text>
+  <rect x="924.0" y="642.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="656.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <rect x="24.0" y="670.0" width="1052.0" height="34.0" fill="#F8FAFC"/>
+  <line x1="24.0" y1="704.0" x2="1076.0" y2="704.0" stroke="#E2E8F0" stroke-width="0.7"/>
+  <text x="36.0" y="691.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Island Nest (Sph)</text>
+  <rect x="226.0" y="677.0" width="144.0" height="20.0" fill="#ECFDF5" rx="10" stroke="#A7F3D0" stroke-width="0.8"/>
+  <text x="298.0" y="690.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#047857" text-anchor="middle">Operational Nesting</text>
+  <text x="382.0" y="687.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">315x246 Sph (49.5k pts)</text>
+  <text x="382.0" y="700.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.3" font-weight="400" fill="#475569" text-anchor="start">BOUNDNEST1 + Full Coastal Physics</text>
+  <rect x="648.0" y="680.0" width="150.0" height="13.0" fill="#F1F5F9" rx="3"/>
+  <rect x="648.0" y="680.0" width="150.0" height="13.0" fill="url(#gradSm61)" rx="3"/>
+  <text x="806.0" y="691.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#0F172A" text-anchor="start">56.23M</text>
+  <text x="888.0" y="691.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.8" font-weight="700" fill="#0369A1" text-anchor="middle">2/2</text>
+  <rect x="924.0" y="676.0" width="140.0" height="22.0" fill="#ECFDF5" rx="11" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="994.0" y="690.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="middle">0 bit diffs · 0.0 m</text>
+  <line x1="24.0" y1="721.0" x2="1076.0" y2="721.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="28.0" y="735.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">Every deck verified via PRINT + swg_run.jsonl on shipped release host/swangpu (sm_61, libswg=706ee83650dc, 34 gpu-validated rows).</text>
+  <text x="28.0" y="750.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">Live fail-closed control (m1b_spherical KSPHER=1+SORDUP): SWG_FALLBACK=none refused (advance_status=-4, 0 scored outputs); SWG_FALLBACK=cpu 4/4 exact (advance_status=1).</text>
+</svg>

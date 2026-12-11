@@ -139,7 +139,7 @@ def f2(x):
     return "%.2f" % x if type(x) in (int, float) else "BAD:%r" % (x,)
 
 
-# ---------------------------------------------------------------------------------------------------- stage (CPU, qa-host)
+# ---------------------------------------------------------------------------------------------------- stage (CPU, dev-host)
 def stage_profile_job(args):
     """one (profile, which) job: serial oracle run + capsule of one deck -> part record (json) in the work dir"""
     kit, prof, which, swangpu, replay = args

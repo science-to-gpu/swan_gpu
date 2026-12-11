@@ -125,7 +125,19 @@ int main(int argc, char** argv) {
   spec.budget_bytes = swg::m1pos_budget_bytes(
       batch, nforcing, in.t.mcgrd, in.t.mdc, in.t.msc, tab.base.ncols_dev, tab.ws_reals, tab.t.max_width, !tab.sbot.empty(),
       !tab.coslat.empty(), tab.base.iwind != 0, tab.forcing.frozen_p_ok, tab.base.itriad, tab.base.triad.msc4d,
-      static_cast<int32_t>(tab.af11.size()));
+      static_cast<int32_t>(tab.af11.size()), /*has_ac1=*/false, tab.has_dyndep_itfre, tab.has_sl);
+  // S7 / E51(d) (Review #5): m1pos_budget_bytes sizes the worker scratch slots for the RESIDENT executors (queue / coop:
+  // <= 2048 workers). levels / graph instead reserve one exclusive fallback slot per task instance of the widest level
+  // (plan_levels, backend/exec_limits.h: ceil(max_width * B / wpb) * wpb slots of ws_reals + 2 * kTSlotGuard reals), which
+  // under-predicted the arena by 2.2-3.8 % at B >= 256 on haringvliet01 (graph refused at admission). Add the difference
+  // (wpb <= 32 workers per block bounds the rounding), so the bench budget is never below the arena the executor reserves.
+  if (executor == "levels" || executor == "graph") {
+    const uint64_t wi = static_cast<uint64_t>(tab.t.max_width > 0 ? tab.t.max_width : 1) * static_cast<uint64_t>(batch);
+    const uint64_t lv = (wi + 31ull) / 32ull * 32ull;
+    const uint64_t resident = std::min<uint64_t>(wi, 2048ull);
+    const uint64_t stride_b = static_cast<uint64_t>(tab.ws_reals + 2 * swg::kTSlotGuard) * sizeof(swg::real);
+    if (lv > resident) spec.budget_bytes += ((lv - resident) * stride_b + 255ull) & ~255ull;
+  }
   if (tab.base.itriad == 5 && tab.base.triad.msc4d > 0 && qtl2_mode != swg::M1Qtl2Mode::ForceOtf) {
     const uint64_t q2_b = static_cast<uint64_t>(in.t.mcgrd) * static_cast<uint64_t>(2 * tab.base.triad.msc4d) * sizeof(swg::real);
     constexpr uint64_t kStoredSoftCap = 256ull * 1024ull * 1024ull;

@@ -1,0 +1,185 @@
+{
+ "case": "m5_setup_unstr",
+ "title": "OPTG=5 unstructured: sub-grid obstacles (SwanFindObstacles/SwanCrossObstacle), DIFFRAC (SwanDiffPar) and FORCE output (SwanComputeForce)",
+ "kind": "unstructured",
+ "source": "lane stage2-setup-surfbeat synthetic deck (tests/setup_solver/mk_cases.py): analytic geometry, no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "a50eefbda3b9d3697a3a53a28857583f80cafd580cbbd936ed269d4f25e9d949",
+ "deck_origin": {
+  "path": "tests/setup_solver/mk_cases.py",
+  "sha256": "d9951fa733b49c72fad75256743a692265c14b9a7fee43f0424bd45c4652c17a",
+  "changes": [
+   "generated; HOTFILE 'swg_final.hot' UNFORMATTED after the last COMPUTE (bit-preserving output)"
+  ]
+ },
+ "inputs": [
+  {
+   "name": "m5_setup_unstr.node",
+   "src": "tests/cases/m5_setup_unstr/m5_setup_unstr.node",
+   "sha256": "8ec89bbecb387dab3fc34b418043cc6bad64277a0e4628413b16f04e7817d3a5"
+  },
+  {
+   "name": "m5_setup_unstr.ele",
+   "src": "tests/cases/m5_setup_unstr/m5_setup_unstr.ele",
+   "sha256": "f3464a05d7d5a09817baa0a63980c8c7f58ce746ad86bf999f6f3b685dcbe8b3"
+  },
+  {
+   "name": "m5_setup_unstr.bot",
+   "src": "tests/cases/m5_setup_unstr/m5_setup_unstr.bot",
+   "sha256": "dc6db4cf0a477a5506ea28b946f49ba8b4fedc2071a917cf490494451b47f363"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m5_setup_unstr.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 600,
+ "m5_setup": {
+  "branches_targeted": [
+   "SwanFindObstacles face crossing (SwanFindObstacles.ftn90)",
+   "SwanDiffPar vertex diffraction parameter + gradients",
+   "SwanComputeForce radiation-stress force on vertices"
+  ],
+  "gcov_witness": [
+   [
+    "SwanFindObstacles.f90",
+    "if ( SwanCrossObstacle( xv, yv, xobs, yobs ) ) cross(iface) = j",
+    1,
+    "both",
+    "SwanFindObstacles face crossing"
+   ],
+   [
+    "SwanDiffPar.f90",
+    "if ( delta > -1. ) DIFPARAM(ivert) = sqrt(1.+delta)",
+    1,
+    "line",
+    "SwanDiffPar DIFPARAM"
+   ],
+   [
+    "SwanComputeForce.f90",
+    "fx(ivert) = -RHO * GRAV * ( dsxxdx  + dsxydy )",
+    1,
+    "line",
+    "SwanComputeForce fx/fy"
+   ]
+  ]
+ },
+ "grid": {
+  "nverts": 425,
+  "ncells": 768,
+  "msc": 32,
+  "mdc": 36,
+  "type": "unstructured"
+ },
+ "effective_options": {
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 6,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 0,
+  "ISURF": 1,
+  "IWCAP": 0,
+  "IWIND": 0,
+  "ITRIAD": 0,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "df/f": 0.1015,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 0.0,
+  "DIR": 0.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 101.0,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "ALPHA": 1.0,
+  "GAMMA": 0.73,
+  "SMPAR": 0.2,
+  "SMNUM": 3,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13,
+  "NVERTS": 425,
+  "NCELLS": 768,
+  "NFACES": 1192
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is BSBT",
+  "Current is off",
+  "Quadruplets is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Bottom friction is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Whitecapping is off",
+  "Set-up is off"
+ ],
+ "iteration_option_switch": [],
+ "iterations": 6,
+ "accuracy_log_last": [
+  92.95,
+  101.0
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 0.946,
+  "label": "[M] single run, nice 19, taskset 5,11, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T15:45:05Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m5_setup_unstr.mat": "c0166f3c012c02e6d696b8099cfee75500c18aff6b07afd44414e0db9f3a8797",
+   "swg_final.hot": "1807c7713b658ffbdae0be9ce4cd741983127f3aa63cb2f5b57d8434084527a7"
+  }
+ }
+}

@@ -50,6 +50,9 @@ class TransportSession {
   // independently unpredictable 63-bit OS-random positive token (never sequential, never reused) and
   // arms it for the ONE next admit(). Returns 0 if `owner` has no eligible synced end state.
   int64_t issue_token(const void* owner);
+  // Expire any armed or eligible handoff token without disturbing a live owner's pending solve
+  // (swg.h:69-78: a token is valid only for the ONE next swg_create of the process, even if busy).
+  void expire_token();
   // a solve of `owner` runs on the host, not on the device: the device state is no predecessor any more
   void not_on_device(const void* owner);
   void release(const void* owner);  // the owner's handle is destroyed

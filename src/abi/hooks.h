@@ -33,6 +33,10 @@ struct ValidationHooks {
   std::string m1pos_mapping;   // SWG_M1POS_MAPPING=cta|warp
   bool m1pos_counters_fault = false;  // SWG_M1POS_COUNTERS_FAULT=1: read the counters of a case index the executor
                                       // does not have (fail-first witness of the checked m1_counters return)
+  // lane stage21-val-dump (D-S21-H115, L0397): swg-serve run_stage21 writes the exact post-replacement state (KGRPNT,
+  // COMPDA, AC2, meta.json) of every hour whose label matches into <stage21_dump_dir>/<label>/ right before the solve.
+  std::string stage21_dump_dir;    // SWG_STAGE21_DUMP_DIR   ("" = off)
+  std::string stage21_dump_label;  // SWG_STAGE21_DUMP_LABEL ("" = every hour)
   std::string error;               // a hook variable holds an invalid value: swg_create fails with SWG_ERR_ARG
 };
 

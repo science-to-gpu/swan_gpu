@@ -160,6 +160,9 @@ bool M1PosSession::solve(const void* owner, int64_t dispatch, M1PosOutcome* out)
     else if (mutant == "lta") { mut = kM1MutLtaUrsell; need_mut_exec = true; }
     else if (mutant == "nolim") { mut = kM1MutNoLimiter; need_mut_exec = true; }
     else if (mutant == "bsbt") { mut = kM1MutBsbtCoef; need_mut_exec = true; }
+    else if (mutant == "nstat-rdtim") { mut = kM1MutNstatRdtim; need_mut_exec = true; }
+    else if (mutant == "dyndep-cas") { mut = kM1MutDyndepCas; need_mut_exec = true; }
+    else if (mutant == "sandl") { mut = kM1MutSandlCoef; need_mut_exec = true; }
     else if (mutant == "early-task") { bopt.tb.mutant_early_task = bopt.tb.allow_unproven = true; }
     else if (mutant == "drop-edge") { bopt.tb.mutant_drop_edge = bopt.tb.allow_unproven = true; }
     else if (mutant == "dep2") { bopt.tb.mutant_sprosd_dep2 = true; }
@@ -197,14 +200,14 @@ bool M1PosSession::solve(const void* owner, int64_t dispatch, M1PosOutcome* out)
   spec.ncase = 1;
   spec.tab = &tab_.t;
   spec.spcsig = in_.t.spcsig;
-  spec.ac1 = false;
+  spec.ac1 = (in_.t.nstatc == 1) && (in_.t.itermx > 1 || in_.t.propsc == 3);
   spec.executor = run.executor;
   spec.mapping = run.mapping;
   spec.allow_unproven_dag = bopt.tb.allow_unproven;
   spec.budget_bytes = m1pos_budget_bytes(
       1, 1, in_.t.mcgrd, in_.t.mdc, in_.t.msc, tab_.base.ncols_dev, tab_.ws_reals, tab_.t.max_width, !tab_.sbot.empty(),
       !tab_.coslat.empty(), tab_.base.iwind != 0, tab_.forcing.frozen_p_ok, tab_.base.itriad, tab_.base.triad.msc4d,
-      static_cast<int32_t>(tab_.af11.size()));
+      static_cast<int32_t>(tab_.af11.size()), spec.ac1, tab_.has_dyndep_itfre, tab_.has_sl);
   M1PosExecOptions eopt;
   eopt.canary = kM1CanaryNone;
   eopt.frozen_p = true;
@@ -214,7 +217,7 @@ bool M1PosSession::solve(const void* owner, int64_t dispatch, M1PosOutcome* out)
   const double t2 = now();
 
   solver_ = std::make_unique<M1PosSolver>(in_, tab_, exec_.get(), cfg, 1);
-  if (!exec_->upload_state(0, in_.t.ac2, nullptr, &err)) return abandon(err);
+  if (!exec_->upload_state(0, in_.t.ac2, spec.ac1 ? in_.t.ac1 : nullptr, &err)) return abandon(err);
   std::vector<real> init_cols(static_cast<size_t>(tab_.base.ncols_dev) * static_cast<size_t>(in_.t.mcgrd));
   solver_->pack_m1cols(in_.t.compda, init_cols.data());
   if (!exec_->upload_m1cols(0, init_cols.data(), &err)) return abandon(err);

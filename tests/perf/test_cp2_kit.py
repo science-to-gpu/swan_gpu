@@ -848,7 +848,7 @@ class TestSerialAttest(unittest.TestCase):
                 S.write_atomic(os.path.join(rd, "run.json"), {"exe_sha256": "e" * 64, "status": "ok"})
             r = S.serial_attest(ser, ["haringvliet01", "canairy_nest"])
             self.assertTrue(r["all_match"])
-            self.assertFalse(r["pin_match"])            # sm120-host binary differs from the qa-host pin: recorded
+            self.assertFalse(r["pin_match"])            # sm120-host binary differs from the dev-host pin: recorded
             self.assertEqual(r["local_exe_sha256"], "e" * 64)
             with open(os.path.join(ser, "canairy_nest", "n.mat"), "wb") as f:
                 f.write(b"MAT")                         # one flipped output byte
@@ -1645,7 +1645,7 @@ class TestHooksV4Prewarm(unittest.TestCase):
 class TestXhostV4(Hooks):
     """lane m2-cp2-v4-xhost: P5 accepts the V4-PROD CPU chain of another host (cross_host_bitexact_hotfiles: same tarball,
     patches, flags, compile lines; bands bit-exact except host ELF hashes; every case.json reference output reproduced) exactly
-    like the qa-host exact_elf_pin chain, and rejects every inconsistent / tampered host attestation (prewarm AND adapter)."""
+    like the dev-host exact_elf_pin chain, and rejects every inconsistent / tampered host attestation (prewarm AND adapter)."""
     TAMPER = (("mode unknown", dict(mode="relaxed"), None), ("mode null", dict(mode=None), None),
               ("exact_elf_pin with a non-pinned serial ELF", dict(mode="exact_elf_pin"), dict(serial_exe_sha256="013bcd2f" + "a" * 56)),
               ("cross host with the pinned serial ELF", dict(mode="cross_host_bitexact_hotfiles"), dict(serial_exe_sha256="PIN")),
@@ -1816,7 +1816,7 @@ class TestGateV4CpuSplit(unittest.TestCase):
             for x in parts:
                 self.assertRegex(x, r"^[0-9]+(,[0-9]+)*$")
         self.assertEqual(self.split("4-9,14-19")[1], ["4,6,8,14,16,18", "5,7,9,15,17,19"])
-        self.assertEqual(self.split("0,1,6,7")[1], ["0,6", "1,7"])       # qa-host SMT pairs N/N+6 stay together
+        self.assertEqual(self.split("0,1,6,7")[1], ["0,6", "1,7"])       # dev-host SMT pairs N/N+6 stay together
         self.assertEqual(self.split("5"), (0, ["5", "5"]))               # one CPU: both queues share it
 
     def test_malformed_lists_refused(self):

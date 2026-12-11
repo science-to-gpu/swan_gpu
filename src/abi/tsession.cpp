@@ -139,6 +139,12 @@ void TransportSession::drop() {
   solver_.reset();
 }
 
+void TransportSession::expire_token() {
+  std::lock_guard<std::mutex> lock(mu_);
+  chain_token_ = 0;
+  token_eligible_ = false;
+}
+
 void TransportSession::not_on_device(const void* owner) {
   std::lock_guard<std::mutex> lock(mu_);
   chain_token_ = 0;  // a solve was announced: the last token names no predecessor any more

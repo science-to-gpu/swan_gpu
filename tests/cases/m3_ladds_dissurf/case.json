@@ -1,0 +1,160 @@
+{
+ "id": "m3_ladds_dissurf",
+ "origin": "lane m3-stage1-seal (D-CANAIRY-DISSURF): Cartesian LADDS=1 DISSURF+DISBOT + SBOT+SURF+WIND+WCAP+DCTA (IQUAD=0, matching real Tenerife child physics)",
+ "kind": "regular",
+ "deck": "INPUT.swn",
+ "deck_sha256": "c2f1fea90571e63fcd12eea59303dcbacec87d41a5223d36118219128065f672",
+ "inputs": [
+  {
+   "name": "m3_ladds.bot",
+   "src": "tests/cases/m3_ladds_dissurf/m3_ladds.bot",
+   "sha256": "78f0167521bb9d05d217169d27f496c62dfd9bdc4c9a2523a06dc9250caf980c"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m3_ladds.mat"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "Errfile"
+ ],
+ "timeout_s": 120,
+ "notes": "Cartesian SBOT+SURF+WIND+WCAP+DCTA (IQUAD=0) with LADDS=1 (DISSURF + DISBOT); variants INPUT_collins_varfr.swn (IBOT=2, VARFR=1) and INPUT_madsen_varfr.swn (IBOT=3, VARFR=1) share the same grid/bathymetry.",
+ "grid": {
+  "mxc": 25,
+  "myc": 17,
+  "mcgrd": 426,
+  "msc": 31,
+  "mdc": 36,
+  "type": "regular"
+ },
+ "effective_options": {
+  "MXC": 25,
+  "MYC": 17,
+  "MCGRD": 426,
+  "MSC": 31,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 15,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 1,
+  "ISURF": 1,
+  "IWCAP": 7,
+  "IWIND": 5,
+  "ITRIAD": 5,
+  "IQUAD": 0,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 200.0,
+  "DY": 200.0,
+  "df/f": 0.08784,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 12.0,
+  "DIR": -10.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.02,
+  "NPNTS": 98.0,
+  "DHABS": 0.02,
+  "CURVAT": 0.02,
+  "GRWMX": 1e+20,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 1,
+  "ICMAX": 5,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "TRFAC": 4.4,
+  "POWER": 1.333,
+  "URCRI": 0.63,
+  "GAMMA": 0.067,
+  "CDS2": 5e-05,
+  "BR": 0.00175,
+  "ALPHA": 1.0,
+  "GAMMA#2": 0.73,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The nautical  convention for wind and wave directions is used",
+  "Scheme for geographic propagation is BSBT",
+  "Current is off",
+  "Quadruplets is off",
+  "DCTA (Booij et al, 2009) is employed",
+  "Biphase based on Eldeberky (1996)",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Wind drag is Wu",
+  "Yan/Westhuysen wind input",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [
+  {
+   "IWIND": 2,
+   "IWCAP": 0,
+   "IQUAD": 0
+  },
+  {
+   "IWIND": 5,
+   "IWCAP": 7,
+   "IQUAD": 0
+  }
+ ],
+ "iterations": 7,
+ "accuracy_log_last": [
+  100.0,
+  98.0
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "wall_s": 0.59,
+  "label": "[M] single run, nice 19, taskset 0,1,6,7, shared host (not a benchmark timing)",
+  "utc": "2026-12-08T13:43:41Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m3_ladds.mat": "9c89032fecf6b4b5d53313bf6f5e4f059fd94db18014c7c6748f874c0b29fa8c",
+   "norm_end": "70c36296fb2a7114ccf2fe70f089ec7661990f57f1b5b6d77534fcdabe8e4177",
+   "swg_final.hot": "f3bcb80996ac91bf0ca84951feffed9a594a553142bca3fd2a9dfbdeb14c9cf6"
+  }
+ }
+}

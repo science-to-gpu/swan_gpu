@@ -19,6 +19,8 @@
 #include "abi/hooks.h"
 #include "abi/m1pos_session.h"
 #include "abi/tsession.h"
+#include "abi/s2_session.h"
+#include "abi/unstruct_session.h"
 #include "capsule/capsule.h"
 #include "capsule/crc32.h"
 #include "core/policy.h"
@@ -78,12 +80,15 @@ struct swg_handle {
   bool busy = false;                      // another live handle owns the device solve: this one is refused (SWG_ERR_BUSY)
   bool transport = false;                 // the transport/coastal slice accepted this solve
   bool m1pos = false;                     // the unified M1-POS slice accepted this solve
+  bool unstruct = false;                  // the OPTG=5 unstructured slice accepted this solve
+  bool s2 = false;                        // the Stage-2 structured slice accepted this solve (SOLVE or SRFBEAT stage)
   bool solved = false;                    // the core solved it; the state waits for swg_sync(to host)
   bool snapshot_elided = false;           // transactional solve: the host buffers are not written before the sync
   bool have_crc_restore = false;
   uint32_t crc_restore = 0;
   bool synced_to_host = false;            // swg_sync(SWG_TO_HOST) completed on this handle
   std::vector<swg::TIterRecord> solve_log;
+  std::vector<swg::S2PrintSetup> setup_log;  // S2 slice only (empty for the other slices)
   std::string solve_json;                 // run-record fragment of the solve (or of its abandonment)
   std::string error;
 };
@@ -92,6 +97,8 @@ namespace {
 
 thread_local std::string g_last_error;
 std::mutex g_mutex;
+std::mutex g_active_mutex;
+const swg_handle* g_active_owner = nullptr;  // ADR-0002 row 1: single live GPU-admitted handle across ALL slices
 std::set<const swg_spec*> g_live_specs;
 int64_t g_dispatch_count = 0;
 bool g_record_started = false;
@@ -454,34 +461,86 @@ int32_t swg_create(const swg_spec* spec, swg_handle** out) {
     hook_error = vh.error;
   }
   h->gate = swg::evaluate_gate(SpecOptions(h->iopt), h->admit_implemented ? swg::FeatureStatus::GpuImplemented : swg::FeatureStatus::GpuValidated);
-  if (h->gate.gpu_admitted) {
-    // every reachable row is admitted: the combination must also be accepted by a slice predicate
-    std::string why;
-    if (swg::TransportSession::get().admit(h, SpecSource(spec), spec->predecessor, &why, &h->busy)) {
-      h->transport = true;
-      swg::M1PosSession::get().not_on_device(h);
-    } else if (!h->busy) {
-      std::string m1why;
-      if (swg::M1PosSession::get().admit(h, SpecSource(spec), &m1why, &h->busy)) {
-        h->m1pos = true;
-        swg::TransportSession::get().not_on_device(h);
-      } else {
-        const bool prefer_transport = m1why.find("use transport slice") != std::string::npos;
-        const std::string& pick = (!h->busy && prefer_transport) ? why : m1why;
+  {
+    std::lock_guard<std::mutex> active_lock(g_active_mutex);
+    if (h->gate.gpu_admitted) {
+      // ADR-0002 row 1: enforce the single-live-solve invariant globally BEFORE selecting a slice,
+      // so a second live solve is refused with SWG_ERR_BUSY regardless of slice order.
+      if (g_active_owner != nullptr && g_active_owner != h) {
+        // swg.h:69-78: a predecessor token is valid only for the ONE next swg_create of the process;
+        // expire any armed/eligible transport token without disturbing the active live solve.
+        swg::TransportSession::get().expire_token();
+        const std::string msg = "another live solve owns the device (destroy that handle first)";
+        h->busy = true;
         h->gate.gpu_admitted = false;
-        h->gate.blockers.push_back(pick);
-        h->gate.reason = pick;
+        h->gate.blockers.push_back(msg);
+        h->gate.reason = msg;
+      } else {
+        // every reachable row is admitted: the combination must also be accepted by a slice predicate
+        std::string why;
+        if (swg::TransportSession::get().admit(h, SpecSource(spec), spec->predecessor, &why, &h->busy)) {
+          h->transport = true;
+          g_active_owner = h;
+          swg::M1PosSession::get().not_on_device(h);
+          swg::UnstructSession::get().not_on_device(h);
+          swg::S2Session::get().not_on_device(h);
+        } else if (!h->busy) {
+          std::string m1why;
+          if (swg::M1PosSession::get().admit(h, SpecSource(spec), &m1why, &h->busy)) {
+            h->m1pos = true;
+            g_active_owner = h;
+            swg::TransportSession::get().not_on_device(h);
+            swg::UnstructSession::get().not_on_device(h);
+            swg::S2Session::get().not_on_device(h);
+          } else if (!h->busy) {
+            std::string uwhy;
+            std::string s2why;
+            if (h->admit_implemented && swg::UnstructSession::get().admit(h, SpecSource(spec), &uwhy, &h->busy)) {
+              h->unstruct = true;
+              g_active_owner = h;
+              swg::TransportSession::get().not_on_device(h);
+              swg::M1PosSession::get().not_on_device(h);
+              swg::S2Session::get().not_on_device(h);
+            } else if (!h->busy && h->admit_implemented &&
+                       swg::S2Session::get().admit(h, SpecSource(spec), &s2why, &h->busy)) {
+              // lane stage2-s2-session-glue (M-S2G): 4th slice, after the unchanged Transport -> M1Pos -> Unstruct;
+              // gated behind h->admit_implemented until formally promoted to gpu-validated (L0363/L0364).
+              h->s2 = true;
+              g_active_owner = h;
+              swg::TransportSession::get().not_on_device(h);
+              swg::M1PosSession::get().not_on_device(h);
+              swg::UnstructSession::get().not_on_device(h);
+            } else {
+              const auto it_optg = h->iopt.find("OPTG");
+              const bool is_unstruct = (it_optg != h->iopt.end() && it_optg->second == 5);
+              const bool prefer_transport = m1why.find("use transport slice") != std::string::npos;
+              std::string pick = h->busy ? (s2why.empty() ? uwhy : s2why)
+                                         : (is_unstruct ? (uwhy.empty() ? "unstruct slice is gpu-implemented" : uwhy)
+                                                        : (prefer_transport ? why : m1why));
+              if (!h->busy && !is_unstruct && !s2why.empty()) pick += " | s2: " + s2why;
+              h->gate.gpu_admitted = false;
+              h->gate.blockers.push_back(pick);
+              h->gate.reason = pick;
+            }
+          } else {
+            h->gate.gpu_admitted = false;
+            h->gate.blockers.push_back(m1why);
+            h->gate.reason = m1why;
+          }
+        } else {
+          h->gate.gpu_admitted = false;
+          h->gate.blockers.push_back(why);
+          h->gate.reason = why;
+        }
       }
-    } else {
-      h->gate.gpu_admitted = false;
-      h->gate.blockers.push_back(why);
-      h->gate.reason = why;
     }
-  }
-  // a solve that does not run on the device ends the device ownership of the state
-  if (!h->gate.gpu_admitted && !h->busy) {
-    swg::TransportSession::get().not_on_device(h);
-    swg::M1PosSession::get().not_on_device(h);
+    // a solve that does not run on the device ends the device ownership of the state
+    if (!h->gate.gpu_admitted && !h->busy) {
+      swg::TransportSession::get().not_on_device(h);
+      swg::M1PosSession::get().not_on_device(h);
+      swg::UnstructSession::get().not_on_device(h);
+      swg::S2Session::get().not_on_device(h);
+    }
   }
   h->reason = h->gate.reason;
   h->fallback = env("SWG_FALLBACK", "cpu");
@@ -518,8 +577,8 @@ int32_t swg_snapshot(swg_handle* h) {
   if (!spec_live(h->spec)) return fail(h, SWG_ERR_STATE, "swg_snapshot: host buffers are not bound");
   h->snapshot.clear();
   h->snapshot_bytes = 0;
-  if ((h->transport || h->m1pos) && h->seam_test.empty()) {
-    // Both transport and M1-POS solves are transactional: they read the host buffers at the start and the core
+  if ((h->transport || h->m1pos || h->unstruct || h->s2) && h->seam_test.empty()) {
+    // Transport, M1-POS, and Unstruct solves are transactional: they read the host buffers at the start and the core
     // writes them only in swg_sync(to host) after the solve completed. No copy is needed to be able
     // to hand the untouched state back (verified in the gate through SWG_STATE_CRC).
     h->has_snapshot = true;
@@ -576,7 +635,7 @@ int32_t swg_advance(swg_handle* h, int32_t until, int32_t* backend) {
     return fail(h, SWG_ERR_BUSY, "swg_advance: " + h->reason);
   }
   if (h->gate.gpu_admitted && h->seam_test.empty()) {
-    if (!h->transport && !h->m1pos) {
+    if (!h->transport && !h->m1pos && !h->unstruct && !h->s2) {
       h->advance_status = SWG_ERR_INTERNAL;
       return fail(h, SWG_ERR_INTERNAL, "gate admitted the device path but no slice accepted the solve");
     }
@@ -585,6 +644,7 @@ int32_t swg_advance(swg_handle* h, int32_t until, int32_t* backend) {
     bool ok = false;
     std::string out_backend, out_why, out_json;
     std::vector<swg::TIterRecord> out_log;
+    std::vector<swg::S2PrintSetup> out_setup;
     if (h->transport) {
       swg::TransportOutcome o;
       ok = swg::TransportSession::get().solve(h, h->dispatch, &o);
@@ -592,13 +652,28 @@ int32_t swg_advance(swg_handle* h, int32_t until, int32_t* backend) {
       out_why = std::move(o.why);
       out_json = std::move(o.json);
       out_log = std::move(o.log);
-    } else {
+    } else if (h->m1pos) {
       swg::M1PosOutcome o;
       ok = swg::M1PosSession::get().solve(h, h->dispatch, &o);
       out_backend = std::move(o.backend);
       out_why = std::move(o.why);
       out_json = std::move(o.json);
       out_log = std::move(o.log);
+    } else if (h->unstruct) {
+      swg::UnstructOutcome o;
+      ok = swg::UnstructSession::get().solve(h, h->dispatch, &o);
+      out_backend = std::move(o.backend);
+      out_why = std::move(o.why);
+      out_json = std::move(o.json);
+      out_log = std::move(o.log);
+    } else {
+      swg::S2Outcome o;
+      ok = swg::S2Session::get().solve(h, h->dispatch, &o);
+      out_backend = std::move(o.backend);
+      out_why = std::move(o.why);
+      out_json = std::move(o.json);
+      out_log = std::move(o.log);
+      out_setup = std::move(o.setup_log);
     }
     h->solve_json = out_json;
     if (ok) {
@@ -606,6 +681,7 @@ int32_t swg_advance(swg_handle* h, int32_t until, int32_t* backend) {
       *backend = h->backend;
       h->solved = true;
       h->solve_log = std::move(out_log);
+      h->setup_log = std::move(out_setup);
       h->advance_status = SWG_OK;
       return SWG_OK;
     }
@@ -651,6 +727,29 @@ int32_t swg_sync(swg_handle* h, const swg_spec* host, const char* columns, int32
   if (direction != SWG_TO_HOST && direction != SWG_FROM_HOST) return fail(h, SWG_ERR_ARG, "swg_sync: invalid direction");
   if (direction == SWG_TO_HOST) {
     if (!h->solved) return fail(h, SWG_ERR_STATE, "swg_sync(to host): the core owns no solve state on the Fortran path");
+    if (h->s2 && swg::S2Session::get().owns_srfbeat(h)) {
+      // SwanIEMsrfbeat dispatch seam (host/src/swghost.f90 SWGSRFB): exactly Ebig(MDC, NTF, MCGRD), nothing else
+      if (std::string(columns) != "SRFB.EBIG")
+        return fail(h, SWG_ERR_ARG, "swg_sync(to host): the SRFBEAT stage hands over exactly SRFB.EBIG");
+      const SpecEntry* eb = host->find("SRFB.EBIG");
+      const auto it_mdc = h->iopt.find("MDC");
+      const auto it_mcgrd = h->iopt.find("MCGRD");
+      if (!eb || !eb->data || eb->meta.dtype != SWG_F32 || eb->meta.rank != 3 || eb->meta.klass != SWG_STATE ||
+          eb->meta.lbound[0] != 1 || eb->meta.lbound[1] != 1 || eb->meta.lbound[2] != 1 || it_mdc == h->iopt.end() ||
+          it_mcgrd == h->iopt.end() || eb->meta.shape[0] != it_mdc->second || eb->meta.shape[2] != it_mcgrd->second)
+        return fail(h, SWG_ERR_ARG, "swg_sync(to host): SRFB.EBIG of the host spec is not an F32 SWG_STATE array "
+                                    "Ebig(MDC, NTF, MCGRD) of the admitted stage");
+      std::string err;
+      if (!swg::S2Session::get().srfb_to_host(h, static_cast<float*>(eb->data), eb->meta.shape[0], eb->meta.shape[1],
+                                              eb->meta.shape[2], &err))
+        return fail(h, SWG_ERR_ARG, err);
+      h->solved = false;
+      h->synced_to_host = true;
+      ++h->epoch;
+      if (h->state_crc) { h->crc_post = state_crc(host); h->have_crc_post = true; }
+      if (epoch) *epoch = h->epoch;
+      return SWG_OK;
+    }
     if (std::string(columns) != "*") return fail(h, SWG_ERR_ARG, "swg_sync(to host): the transport slice hands over the whole state class");
     const SpecEntry* ac2 = host->find("AC2");
     const SpecEntry* compda = host->find("COMPDA");
@@ -675,7 +774,10 @@ int32_t swg_sync(swg_handle* h, const swg_spec* host, const char* columns, int32
     // declared is refused before anything is written; the solve result stays for a valid sync.
     if (ac2->meta.klass != SWG_STATE || compda->meta.klass != SWG_STATE)
       return fail(h, SWG_ERR_ARG, "swg_sync(to host): AC2/COMPDA of the host spec are not in the SWG_STATE class");
-    const std::vector<const char*>& map_names = h->m1pos ? swg::m1pos_state_map_names() : swg::transport_state_map_names();
+    const std::vector<const char*>& map_names =
+        h->m1pos ? swg::m1pos_state_map_names()
+                 : (h->unstruct ? swg::unstruct_state_map_names()
+                                : (h->s2 ? swg::s2_state_map_names() : swg::transport_state_map_names()));
     for (const char* name : map_names) {
       const SpecEntry* e = host->find(name);
       const auto admitted = h->iopt.find(name);
@@ -690,7 +792,10 @@ int32_t swg_sync(swg_handle* h, const swg_spec* host, const char* columns, int32
     std::string err;
     const bool synced = h->m1pos
                             ? swg::M1PosSession::get().to_host(h, static_cast<float*>(ac2->data), static_cast<float*>(compda->data), &err)
-                            : swg::TransportSession::get().to_host(h, static_cast<float*>(ac2->data), static_cast<float*>(compda->data), &err);
+                            : (h->unstruct
+                                   ? swg::UnstructSession::get().to_host(h, static_cast<float*>(ac2->data), static_cast<float*>(compda->data), &err)
+                                   : (h->s2 ? swg::S2Session::get().to_host(h, static_cast<float*>(ac2->data), static_cast<float*>(compda->data), &err)
+                                            : swg::TransportSession::get().to_host(h, static_cast<float*>(ac2->data), static_cast<float*>(compda->data), &err)));
     if (!synced) return fail(h, SWG_ERR_INTERNAL, err);
     h->solved = false;
     h->synced_to_host = true;
@@ -732,6 +837,34 @@ int32_t swg_solve_iteration(const swg_handle* h, int32_t iter, float* accur) {
   return SWG_OK;
 }
 
+int32_t swg_solve_setup(const swg_handle* h, int32_t iter, int32_t* ran, int32_t* nit, int32_t* iconv, int32_t* iamout,
+                        float* resm0, float* resm, float* reps) {
+  if (!h || !ran || !nit || !iconv || !iamout || !resm0 || !resm || !reps || iter < 1 ||
+      iter > static_cast<int32_t>(h->solve_log.size())) {
+    return SWG_ERR_ARG;
+  }
+  *ran = 0;
+  *nit = 0;
+  *iconv = 0;
+  *iamout = 0;
+  *resm0 = 0.f;
+  *resm = 0.f;
+  *reps = 0.f;
+  if (h->setup_log.size() == h->solve_log.size()) {
+    const swg::S2PrintSetup& s = h->setup_log[static_cast<size_t>(iter - 1)];
+    if (s.ran != 0) {
+      *ran = 1;
+      *nit = s.it;
+      *iconv = s.iconv;
+      *iamout = s.iamout;
+      *resm0 = s.resm0;
+      *resm = s.resm;
+      *reps = s.reps;
+    }
+  }
+  return SWG_OK;
+}
+
 int32_t swg_reason(const swg_handle* h, char* buf, int32_t len) {
   if (!h || !buf || len < 1) return SWG_ERR_ARG;
   const std::string& s = h->error.empty() ? h->reason : h->error;
@@ -744,8 +877,14 @@ int32_t swg_reason(const swg_handle* h, char* buf, int32_t len) {
 int32_t swg_destroy(swg_handle* h) {
   if (!h) return fail(SWG_ERR_ARG, "swg_destroy: null handle");
   write_run_record(h);
-  swg::TransportSession::get().release(h);
-  swg::M1PosSession::get().release(h);
+  {
+    std::lock_guard<std::mutex> active_lock(g_active_mutex);
+    swg::TransportSession::get().release(h);
+    swg::M1PosSession::get().release(h);
+    swg::UnstructSession::get().release(h);
+    swg::S2Session::get().release(h);
+    if (g_active_owner == h) g_active_owner = nullptr;
+  }
   delete h;
   return SWG_OK;
 }

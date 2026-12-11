@@ -2,7 +2,7 @@
 # Compiled into libswg (capsule meta.reference) and checked by scripts/gate_m0_core.sh against the
 # fingerprint that scripts/build_oracle.sh serial prints. Reproduced by the author and independently by
 # the critic (review m0-core-2026-12-05). A different oracle binary needs a manager decision.
-# 2026-12-05 L0039: host move to qa-host — same tarball and flags, conda gcc 14.3.0-20 (was -19, exe af337272…);
+# 2026-12-05 L0039: host move to dev-host — same tarball and flags, conda gcc 14.3.0-20 (was -19, exe af337272…);
 # the new binary reproduces the old host's refrac outputs byte-for-byte; the full 14-case cross-host proof
 # is the first job of lane m0-oracle on this host (old-host outputs archived for it).
 # 2026-12-06 K6 (ADR-0006 §4, lane m1b-math): pin dynamic runtime libm/libgfortran/glibc/IFUNC/MXCSR

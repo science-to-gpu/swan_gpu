@@ -68,7 +68,7 @@
   "status": "written after the o3 twin was found BIT-IDENTICAL to serial32 (hotfile SHA-256 equal on m1b_wind_cap, haringvliet01, canairy_parent, m1b_nl_triad, m1b_surf) and BEFORE any o3n run existed; only hotfile hashes of o3 were inspected, no magnitude",
   "reason": "x86-64 baseline (SSE2) has no fused multiply-add: -ffp-contract=fast has nothing to contract and -O3 vectorisation keeps the REAL*4 results, so o3 carries no information beyond serial32",
   "added_twin": {
-   "o3n": "-O3 -march=native -ffp-contract=fast on the qa-host Ryzen 5 5500 (Zen 3: AVX2 + FMA3; scratch build from a fresh copy of the pristine tree)"
+   "o3n": "-O3 -march=native -ffp-contract=fast on the dev-host Ryzen 5 5500 (Zen 3: AVX2 + FMA3; scratch build from a fresh copy of the pristine tree)"
   },
   "effect": "rules A and B unchanged; the CPU REAL*4 twin set of A becomes {serial32, fma, o3, o3n} (A leave-one-out: band from {serial32, fma}, o3n judged); the B twins become {fma, o3, o3n}"
  },

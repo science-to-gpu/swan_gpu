@@ -4,11 +4,11 @@
 #   1. Strict CPU C++17 (-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Werror -ffp-contract=off)
 #      + ASan/UBSan build & test_special_phys
 #   2. Verbatim SWAN 41.51 Fortran oracle driver (swan_verbatim_driver.f90 linked directly against
-#      pinned oracle/build/serial/*.o, sha256 bbd80445...) -> 0 bit diffs on all 65 entries
+#      pinned oracle/build/serial/*.o, sha256 bbd80445...) -> 0 bit diffs on all 158 entries
 #   3. Strict CUDA sm_61 (--fmad=false -Werror all-warnings, 0 spills) + live GPU run via scripts/gpu_run.sh
 #      proving STRICT 0 ULP (0 bit diffs) on EVERY CUDA check AND 0 bit diffs vs verbatim SWAN 41.51
 #      + offline sm_120 compile proving 0 warnings & 0 spills
-#   4. 8 live mutant kills on isolated scratch copies of all 4 production headers (including NG B2 SIN*COS mutant)
+#   4. 10 live mutant kills on isolated scratch copies of all 4 production headers (incl. NG B2 SIN*COS, R19 f5 & f6)
 #   5. Pinned serial SWAN 41.51 (bbd80445...) oracle runs on m4_spec_{diffrac,obstacle,veg,ice_mud}
 #      (pass --adopt-fixtures to freeze reference SHA-256s in tests/cases/m4_spec_*/case.json)
 #
@@ -94,7 +94,7 @@ CPU_VEC="$SCRATCH/cpu_vec.bin"
 timeout 60 nice -n 19 taskset -c "$SWG_CPUS" "$BIN_CPU" --dump-vec "$CPU_VEC" | tee "$LOG_DIR/cpu_test.log"
 timeout 60 nice -n 19 taskset -c "$SWG_CPUS" "$BIN_ASAN" | tee "$LOG_DIR/asan_test.log"
 
-echo "=== [2/5] Verbatim precompiled SWAN 41.51 (.o) Fortran oracle (0 bit diffs, 65 entries) ==="
+echo "=== [2/5] Verbatim precompiled SWAN 41.51 (.o) Fortran oracle (0 bit diffs, 158 entries) ==="
 BIN_FORT="$SCRATCH/swan_verbatim_driver"
 FORT_VEC="$SCRATCH/swan_verbatim_vec.bin"
 cp "$ORACLE_DIR/swanmain.o" "$SCRATCH/swanmain_lib.o"
@@ -144,12 +144,13 @@ check_zero_spills() {
 check_zero_spills "$PTX_LOG_DEV" "sm_${SWG_CUDA_ARCH}"
 check_zero_spills "$PTX_LOG_120" "sm_120"
 
-"$ROOT/scripts/gpu_run.sh" --label m4-special-phys-pack --timeout 120 -- \
+GPU_LABEL="${SWG_GPU_LABEL:-m4-special-phys-pack}"
+"$ROOT/scripts/gpu_run.sh" --label "$GPU_LABEL" --timeout 120 -- \
   "$BIN_CUDA" --compare-vec "$FORT_VEC" | tee "$LOG_DIR/cuda_test.log"
 
 echo "=== [4/5] Live mutant kills on isolated copies of all 4 production headers ==="
 MUT_KILLED=0
-MUT_TOTAL=8
+MUT_TOTAL=10
 
 run_live_mutant() {
   local name="$1"
@@ -211,6 +212,14 @@ run_live_mutant "ice_sice_factor" "mud_ice.h" \
   "return real(2.0f) * sice_ki(ip, sig, hiceloc) * cg * aiceloc;" \
   "return real(1.0f) * sice_ki(ip, sig, hiceloc) * cg * aiceloc;"
 
+run_live_mutant "ice_r19_f5_order" "mud_ice.h" \
+  "const real f5 = f2 * f3;" \
+  "const real f5 = f4 * freq;"
+
+run_live_mutant "ice_r19_f6_order" "mud_ice.h" \
+  "const real f6 = f3 * f3;" \
+  "const real f6 = f4 * f2;"
+
 run_live_mutant "setup_force_sign" "mud_ice.h" \
   "wf.wfrcx = -(rsxxi * dix + rsxxj * djx + rsxyi * diy + rsxyj * djy);" \
   "wf.wfrcx =  (rsxxi * dix + rsxxj * djx + rsxyi * diy + rsxyj * djy);"
@@ -250,26 +259,27 @@ PY
 fi
 
 GATE_JSON="$LANE_DIR/gate.json"
-"$PY" - "$GATE_JSON" "$MUT_KILLED" "$MUT_TOTAL" "$ORACLE_STATUS" "$SWG_CUDA_ARCH" "$ACTUAL_SHA" <<'PY'
-import datetime, json, sys
+"$PY" - "$ROOT" "$GATE_JSON" "$MUT_KILLED" "$MUT_TOTAL" "$ORACLE_STATUS" "$SWG_CUDA_ARCH" "$ACTUAL_SHA" <<'PY'
+import datetime, json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+sys.path.insert(0, str(root / "tests" / "lib"))
+import swg_evidence
 gate = {
     "lane": "m4-special-phys-pack",
     "utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-    "oracle_sha256": sys.argv[6],
+    "oracle_sha256": sys.argv[7],
     "cpu_strict_werror": "PASS",
     "cpu_asan_ubsan": "PASS",
-    "swan_verbatim_o_0bit_diffs_65_entries": "PASS",
-    "cuda_arch": f"sm_{sys.argv[5]}",
+    "swan_verbatim_o_0bit_diffs_158_entries": "PASS",
+    "cuda_arch": f"sm_{sys.argv[6]}",
     "cuda_0_ulp_bit_identity": "PASS",
     "cuda_0_spills": "PASS",
     "sm120_offline_0_spills": "PASS",
-    "live_mutants_killed": f"{sys.argv[2]}/{sys.argv[3]}",
-    "serial_oracle_fixtures": sys.argv[4],
+    "live_mutants_killed": f"{sys.argv[3]}/{sys.argv[4]}",
+    "serial_oracle_fixtures": sys.argv[5],
     "verdict": "PASS",
 }
-with open(sys.argv[1], "w", encoding="utf-8") as f:
-    json.dump(gate, f, indent=2)
-    f.write("\n")
+swg_evidence.atomic_dump_json(gate, sys.argv[2], indent=2)
 print(json.dumps(gate, indent=2))
 PY
 
