@@ -173,6 +173,7 @@ int main(int argc, char** argv) {
   swg::M1PosBuildOptions bopt;
   bopt.mutant = mut;
   bopt.q3_canary = (canary & swg::kM1CanaryQ3Cad) != 0;
+  bopt.force_generic_adddis = force_serial_adddis;
   swg::M1PosTables tab;
   if (!swg::build_m1pos_tables(in, bopt, &tab, &err)) {
     std::fprintf(stderr, "build_m1pos_tables failed: %s\n", err.c_str());
@@ -420,6 +421,7 @@ int main(int argc, char** argv) {
             }
           }
           for (int32_t j = 1; j <= in.t.mcmvar; ++j) {
+            if (j == 1 && tab.base.dsxs_fast != 0) continue;  // SWAN dummy sink col 1 (disabled J*=1 targets; never read)
             if (in.t.isurf == 0 && j == in.t.jqb) continue;
             const size_t off = static_cast<size_t>(j - 1) * np;
             for (size_t k = 0; k < np; ++k) {
@@ -466,7 +468,9 @@ int main(int argc, char** argv) {
           finish_err = err;
           break;
         }
-        final_compda_crc = swg::crc32_update(0u, out_compda.data(), out_compda.size() * sizeof(float));
+        // Hash all allocated COMPDA columns j = 2..MCMVAR (column 1 is SWAN's unread dummy sink for disabled J*=1 targets)
+        const size_t real_off = (in.t.mcmvar > 1) ? np : 0;
+        final_compda_crc = swg::crc32_update(0u, out_compda.data() + real_off, (out_compda.size() - real_off) * sizeof(float));
       }
       total_nonfinite += count_nonfinite(out_ac2.data(), out_ac2.size());
       const bool inactive = active_odd && ((c & 1) == 0);
@@ -518,6 +522,8 @@ int main(int argc, char** argv) {
   out += ",\"stored_qtl2\":" + std::string(ex->stored_qtl2_active() ? "true" : "false");
   out += ",\"no_dia\":" + std::string(ex->no_dia_active() ? "true" : "false");
   out += ",\"smem_tile\":" + std::string(ex->smem_tile_active() ? "true" : "false");
+  out += ",\"dsxs_fast\":" + std::string(tab.base.dsxs_fast != 0 ? "true" : "false");
+  out += ",\"mode\":\"" + std::string(tab.mode == swg::kM1ModeFast ? "fast" : (tab.mode == swg::kM1ModeAdddis ? "adddis" : "wcap_prod")) + "\"";
   out += ",\"resync\":" + std::string(resync ? "true" : "false");
   out += ",\"perturb_frcoef\":\"" + esc(perturb.empty() ? "none" : perturb) + "\",\"perturbed\":" + std::to_string(perturbed);
   out += ",\"admissible_refused\":" + std::string(admitted ? "false" : "true");

@@ -30,6 +30,9 @@ def main():
     ap.add_argument("--hours", type=int, default=16)
     ap.add_argument("--streams", type=int, default=2)
     ap.add_argument("--max-tile", type=int, default=1)
+    ap.add_argument("--heterogeneous-wlev", action="store_true")
+    ap.add_argument("--executor", default="")
+    ap.add_argument("--prep-threads", type=int, default=0)
     a = ap.parse_args()
     kit = os.path.abspath(a.kit)
     info = ev.load_strict(os.path.join(kit, "kit.json"))
@@ -67,8 +70,15 @@ def main():
                     "output": os.path.join(odir, f"dcart_{tag}{i:03d}.mat")}
 
         for name, cap, mk in (("bs_no", "bs_no_base.0001.swgc", bs_hour), ("dcart", "dcart_base.0001.swgc", cart_hour)):
-            ld = srv.must({"op": "load_stage21", "name": name, "capsule": os.path.join(kit, "caps", cap),
-                           "streams": a.streams, "max_tile": a.max_tile})
+            load_req = {"op": "load_stage21", "name": name, "capsule": os.path.join(kit, "caps", cap),
+                        "streams": a.streams, "max_tile": a.max_tile}
+            if a.heterogeneous_wlev:
+                load_req["heterogeneous_wlev"] = True
+            if a.executor:
+                load_req["executor"] = a.executor
+            if a.prep_threads > 0:
+                load_req["prep_threads"] = a.prep_threads
+            ld = srv.must(load_req)
             srv.must({"op": "run_stage21", "name": name, "hours": [mk(i, "w") for i in range(2)], "job": "warm"})
             st0 = srv.must({"op": "stats"})
             t0 = time.monotonic()

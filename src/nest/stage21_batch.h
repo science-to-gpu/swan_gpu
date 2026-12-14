@@ -36,6 +36,14 @@ bool m1pos_cuda_bind_thread(const M1PosExec* exec, std::string* err);
 bool m1pos_cuda_clear_state(M1PosExec* exec, std::string* err);
 bool m1pos_cuda_upload_state_sparse(M1PosExec* exec, int32_t icase, const int32_t* bpt_k0, const real* bpt_vals,
                                     int32_t nbpt, std::string* err);
+bool m1pos_cuda_upload_state_sparse_async(M1PosExec* exec, int32_t icase, const int32_t* bpt_k0, const real* bpt_vals,
+                                          int32_t nbpt, std::string* err);
+bool m1pos_cuda_upload_depth_slot_async(M1PosExec* exec, int32_t icase, const M1PosDepthSlotUpload& u, std::string* err);
+bool m1pos_cuda_upload_forcing_async(M1PosExec* exec, int32_t icase, const M1PosForcingUpload& u, std::string* err);
+bool m1pos_cuda_upload_m1cols_async(M1PosExec* exec, int32_t icase, const real* cols, std::string* err);
+bool m1pos_cuda_stream_sync(const M1PosExec* exec, std::string* err);
+bool m1pos_cuda_host_alloc(size_t bytes, void** out, std::string* err);
+void m1pos_cuda_host_free(void* ptr);
 bool m1pos_cuda_roi_view(const M1PosExec* exec, int32_t icase, int32_t jqb, int32_t jdsxs, int32_t jubot,
                          void** out_stream, const float** out_ac2, const float** out_dep2, const float** out_qb,
                          const float** out_dsxs, const float** out_ubot, std::string* err);
@@ -262,6 +270,13 @@ int32_t stage21_apply_inactive_dep(const int32_t* kgrpnt_h, int32_t ngrid, int32
 // raw masks (-1 = no mask). Tiles group hours ONLY when wlev_bits AND mask_id are equal (mask_id equality is exact
 // byte equality of the raw masks, never a hash).
 void stage21_plan_tiles_masked(const std::vector<float>& wlevs, const std::vector<int32_t>& mask_ids, int32_t max_tile,
+                               bool group_by_wlev, std::vector<Stage21TilePlan>* tiles, int32_t* n_groups);
+
+// Stage-21 v4 heterogeneous depth-epoch tile plan (G = B): packs ANY <= max_tile hours into each tile regardless of
+// distinct (wlev, mask_id). When group_by_wlev == true, sorts hours deterministically by (mask_id, wlev_bits, hour_idx)
+// for fast-rebind delta locality; when false, chunks hours sequentially. Always reports truthful distinct (wlev, mask_id)
+// count in *n_groups.
+void stage21_plan_tiles_hetero(const std::vector<float>& wlevs, const std::vector<int32_t>& mask_ids, int32_t max_tile,
                                bool group_by_wlev, std::vector<Stage21TilePlan>* tiles, int32_t* n_groups);
 
 // Default Stage-21 ROI keywords: DEP, HS, RTP, TM01, DIR, DSPR (+ QB when has_isurf, + DISSURF when has_dissurf).

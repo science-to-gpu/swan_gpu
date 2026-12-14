@@ -76,6 +76,12 @@ bool M1PosSolver::begin(std::string* err) {
     if (err) *err = fatal_err_;
     return false;
   }
+  if (ex_ && ex_->ndepth() > 1 && !dev_conv_) {
+    fatal_ = true;
+    fatal_err_ = "m1pos solve: ndepth > 1 requires per-slot device convergence (host base-mask fallback refused)";
+    if (err) *err = fatal_err_;
+    return false;
+  }
   const TInput& t = in_.t;
   const size_t np = static_cast<size_t>(t.mcgrd);
   if (dev_conv_) {
@@ -395,7 +401,7 @@ void M1PosSolver::pack_m1cols(const float* compda, real* devcols) const {
 }
 
 bool M1PosSolver::materialize(int32_t icase, const real* devcols, int32_t iters_begun, int32_t iters_done, float* compda,
-                              std::string* err) const {
+                              std::string* err, const uint8_t* conv_mask_override) const {
   if (fatal_) {
     if (err) *err = fatal_err_;
     return false;
@@ -441,11 +447,13 @@ bool M1PosSolver::materialize(int32_t icase, const real* devcols, int32_t iters_
   if (iters_done >= 1) {
     float* dhs = col(t.jdhs);
     float* dtm = col(t.jdtm);
-    for (size_t k = 0; k < np; ++k)
-      if (visited_[k]) {
+    for (size_t k = 0; k < np; ++k) {
+      const bool vis = conv_mask_override ? ((conv_mask_override[k] & kConvMaskVisited) != 0u) : (visited_[k] != 0u);
+      if (vis) {
         dhs[k] = delhs_tmp_[k];
         dtm[k] = deltm_tmp_[k];
       }
+    }
   }
   return true;
 }

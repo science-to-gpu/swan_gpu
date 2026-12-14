@@ -66,7 +66,7 @@ The detailed per-option tables below list the validated rows; the `features.yaml
 | `FRICTION JONSWAP` (`IBOT=1`) | `1` | **`gpu-validated`** | Uniform JONSWAP bottom friction (`SBOT`) |
 | `FRICTION COLLINS` (`IBOT=2`) | `2` | **`gpu-validated`** | Collins bottom friction; promoted (`strict`, `sm_61`; `sm_120` sealed by the `v2.0.0` release slot) |
 | `FRICTION MADSEN` (`IBOT=3`) | `3` | **`gpu-validated`** | Madsen bottom friction; promoted (`strict`, `sm_61`; `sm_120` sealed by the `v2.0.0` release slot) |
-| Spatially variable friction (`VARFR=1`) | `1` | **`gpu-validated`** | `INPGRID FRICTION` + `FullPhysEngine::update_friction()` (sand vs volcanic reef); promoted (`strict`, `sm_61`) |
+| Spatially variable friction (`VARFR=1`) | `1` | **`gpu-validated`** | `INPGRID FRICTION` + `FullPhysEngine::update_friction()` (sand vs volcanic reef); promoted (`strict`, `sm_61` and `sm_120`) |
 | Dissipation outputs (`LADDS=1`) | Exact fixture sets | **`gpu-validated`** | Registered term sets in `kLaddsFixtures` (`SBOT`, `SBOT+SURF+QUAD`, `WIND+WCAP`, `SURF+QUAD+LTA`, `SURF+QUAD+DCTA`, `SBOT+SURF+WIND+QUAD+DCTA` Cartesian, `SBOT+SURF+WIND+DCTA` spherical BSBT). Unlisted `LADDS=1` combinations fail closed to Fortran. |
 
 ---

@@ -66,6 +66,9 @@ struct M1PosBuildOptions {
   // D-S21-SPEED: skip the default forcing epoch (tab.forcing tables left empty, frozen_p_ok still set) when the
   // caller uploads build_m1pos_forcing output for every solved case (Stage-21 CUDA rebind). IWIND == 0: no effect.
   bool skip_forcing = false;
+  // Disable SMEM DISSURF-only (dsxs_fast) routing and build generic kM1ModeAdddis tables (used for forced-serial
+  // ADDDIS reference checks and generic-v3 benchmarks).
+  bool force_generic_adddis = false;
 };
 
 // Forcing-epoch frozen tables (can be shared G_f=1 or per-case G_f=B for heterogeneous P2 batches).
@@ -255,6 +258,6 @@ constexpr uint64_t kM1Qtl2StoredSoftCapBytes = 256ull * 1024ull * 1024ull;
 uint64_t m1pos_budget_bytes(int32_t ncase, int32_t nforcing, int32_t npoint, int32_t mdc, int32_t msc, int32_t ncols_dev,
                             int32_t ws_reals, int32_t max_width, bool has_sbot, bool has_sph, bool has_wind, bool has_wcap,
                             int32_t itriad, int32_t msc4d, int32_t af11_len, bool has_ac1 = false, bool has_dyndep_itfre = false,
-                            bool has_sl = false);
+                            bool has_sl = false, int32_t ndepth = 1);
 
 }  // namespace swg

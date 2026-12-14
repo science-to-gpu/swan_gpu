@@ -36,10 +36,17 @@ class CudaExtractor {
   std::string prepare(const NestPlan& plan);
   // one extraction from device AC2 (mcgrd*mdc*msc floats) and DEP2 (mcgrd floats); async on stream 0
   std::string run(const float* d_ac2, const float* d_dep2);
+  // stream-ordered extraction on an opaque cudaStream_t (nullptr = stream 0); never touches stream 0 when non-null
+  std::string run_stream(const float* d_ac2, const float* d_dep2, void* cuda_stream);
   std::string sync();
+  std::string sync_stream(void* cuda_stream);
   std::string fetch_raw(ExtractRaw* raw);  // status + FACTOR + values (+ non-finite count)
+  // async D2H on cuda_stream followed by cudaStreamSynchronize(cuda_stream) (no cudaDeviceSynchronize)
+  std::string fetch_raw_stream(ExtractRaw* raw, void* cuda_stream);
   // status + FACTOR as computed + non-finite count only (8 bytes per location)
   std::string fetch_head(std::vector<int32_t>* status, std::vector<float>* facout, int64_t* nonfinite);
+  std::string fetch_head_stream(std::vector<int32_t>* status, std::vector<float>* facout, int64_t* nonfinite,
+                                void* cuda_stream);
   const DeviceNestBnd& device() const { return out_; }
   int64_t bytes_device() const { return bytes_; }
   std::string ptx_free_note() const;  // build provenance (arch, PTX policy)
@@ -65,6 +72,9 @@ std::string dev_download(void* dst, const void* src, size_t bytes);
 std::string dev_scale(float* d, int64_t n, float s);  // d[i] = d[i] * s  (test-state derivation)
 std::string dev_add(float* d, int64_t n, float s);    // d[i] = d[i] + s
 std::string dev_sync();                                // wait for every queued device operation
+std::string dev_stream_create(void** stream);          // create a cudaStreamNonBlocking stream
+std::string dev_stream_destroy(void* stream);          // destroy stream (nullptr = no-op)
+std::string dev_stream_sync(void* stream);             // cudaStreamSynchronize(stream)
 std::string dev_copy(void* dst, const void* src, size_t bytes);
 std::string dev_info(std::string* name, int* cc_major, int* cc_minor, size_t* free_b, size_t* total_b);
 // page-lock an existing host buffer (cudaHostRegister) so the copies from/to it run at DMA speed; no device memory.

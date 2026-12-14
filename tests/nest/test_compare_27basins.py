@@ -232,6 +232,417 @@ class TestMat5AndEvaluator(unittest.TestCase):
         )
         self.assertEqual(r_inf["verdict"], "FAIL")
 
+    def test_l0505_ssurf_wet_neg_bit_identical_rule(self):
+        """L0505: negative wet Ssurf (<-1e-6) passes ONLY when IEEE-754 bit-identical to wet finite CPU cell."""
+        dg = cmp27._clean_diag(True)
+        dc = cmp27._clean_diag(False)
+        tol = _tol()
+
+        # 1. medano-like: 6 negative wet Ssurf cells, ALL 6 IEEE-754 bit-identical to CPU -> PASS (bitgleich)
+        medano_neg = {
+            200: -2.0e-6,
+            201: -5.5e-6,
+            202: -1.2e-5,
+            203: -4.7e-5,
+            204: -1.42e-4,
+            205: -3.1e-4,
+        }
+        p_med_cpu = os.path.join(self.td, "medano_cpu.mat")
+        p_med_gpu = os.path.join(self.td, "medano_gpu.mat")
+        cmp27.write_mat5(p_med_cpu, cmp27._make_sample_fields(ssurf_override=medano_neg), header_text="CPU HDR")
+        cmp27.write_mat5(p_med_gpu, cmp27._make_sample_fields(ssurf_override=medano_neg), header_text="GPU HDR")
+        r_med = cmp27.evaluate_mat_pair(
+            p_med_gpu, p_med_cpu, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS,
+        )
+        self.assertEqual(r_med["verdict"], "PASS (bitgleich)")
+        self.assertEqual(r_med["total_bit_diffs"], 0)
+        sf_med = r_med["fields"]["Ssurf"]
+        self.assertIs(sf_med["pass"], True)
+        self.assertEqual(sf_med["bit_diffs"], 0)
+        self.assertEqual(sf_med["wet_neg"], 6)
+        self.assertEqual(sf_med["wet_neg_lt_m1e6_cells"], 6)
+        self.assertEqual(sf_med["wet_neg_cpu"], 6)
+        self.assertEqual(sf_med["wet_neg_unmatched"], 0)
+        exp_min_f32 = struct.unpack("<f", struct.pack("<f", -3.1e-4))[0]
+        self.assertEqual(sf_med["min_wet_raw"], exp_min_f32)
+        self.assertEqual(sf_med["min_wet_raw_cpu"], exp_min_f32)
+
+        # 1b. 6 bit-identical negative wet Ssurf cells + 1 positive wet cell off by 1 ULP -> PASS (in Toleranz)
+        pos_1ulp = cmp27.nextafter_f32(0.25 + 0.0001 * 300, 1)
+        ov_pos_1ulp = dict(medano_neg)
+        ov_pos_1ulp[300] = pos_1ulp
+        p_med_pos1 = os.path.join(self.td, "medano_gpu_pos1ulp.mat")
+        cmp27.write_mat5(p_med_pos1, cmp27._make_sample_fields(ssurf_override=ov_pos_1ulp))
+        r_pos1 = cmp27.evaluate_mat_pair(
+            p_med_pos1, p_med_cpu, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS,
+        )
+        self.assertEqual(r_pos1["verdict"], "PASS (in Toleranz)")
+        self.assertIs(r_pos1["fields"]["Ssurf"]["pass"], True)
+        self.assertEqual(r_pos1["fields"]["Ssurf"]["bit_diffs"], 1)
+        self.assertEqual(r_pos1["fields"]["Ssurf"]["wet_neg"], 6)
+        self.assertEqual(r_pos1["fields"]["Ssurf"]["wet_neg_cpu"], 6)
+        self.assertEqual(r_pos1["fields"]["Ssurf"]["wet_neg_unmatched"], 0)
+
+        # 2. 1 negative wet cell differing by EXACTLY 1 float32 ULP (+1 or -1 ULP) -> wet_neg_unmatched=1 -> FAIL!
+        #    Even though |gpu - cpu| ~ 1e-13 is orders of magnitude inside Ssurf abs tolerance (0.05)!
+        for step_label, step in (("plus1ulp", 1), ("minus1ulp", -1)):
+            ov_1ulp = dict(medano_neg)
+            ov_1ulp[200] = cmp27.nextafter_f32(-2.0e-6, step)
+            self.assertLess(ov_1ulp[200], -1.0e-6)
+            p_1ulp = os.path.join(self.td, f"medano_neg_{step_label}.mat")
+            cmp27.write_mat5(p_1ulp, cmp27._make_sample_fields(ssurf_override=ov_1ulp))
+            r_1ulp = cmp27.evaluate_mat_pair(
+                p_1ulp, p_med_cpu, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS,
+            )
+            self.assertEqual(r_1ulp["verdict"], "FAIL", msg=step_label)
+            sf_1 = r_1ulp["fields"]["Ssurf"]
+            self.assertIs(sf_1["pass"], False, msg=step_label)
+            self.assertEqual(sf_1["bit_diffs"], 1, msg=step_label)
+            self.assertEqual(sf_1["cap_fails"], 0, msg=step_label)
+            self.assertEqual(sf_1["frac_within"], 1.0, msg=step_label)
+            self.assertEqual(sf_1["wet_neg"], 6, msg=step_label)
+            self.assertEqual(sf_1["wet_neg_lt_m1e6_cells"], 6, msg=step_label)
+            self.assertEqual(sf_1["wet_neg_cpu"], 6, msg=step_label)
+            self.assertEqual(sf_1["wet_neg_unmatched"], 1, msg=step_label)
+            self.assertIn("wet_neg=6", sf_1["reason"])
+            self.assertIn("wet_neg_cpu=6", sf_1["reason"])
+            self.assertIn("wet_neg_unmatched=1", sf_1["reason"])
+
+        # 3. GPU < -1e-6 where CPU is +0.0, -0.0, positive, -5e-7, NaN, or -999.0 -> wet_neg_unmatched=1 -> FAIL!
+        for lbl, cpu_val, exp_exc in (
+            ("pos_zero", 0.0, 0),
+            ("neg_zero", -0.0, 0),
+            ("positive", 0.275, 0),
+            ("above_thresh", -5.0e-7, 0),
+            ("nan", float("nan"), 1),
+            ("exc_m999", -999.0, 1),
+        ):
+            p_c = os.path.join(self.td, f"cpu_case_{lbl}.mat")
+            p_g = os.path.join(self.td, f"gpu_case_{lbl}.mat")
+            cmp27.write_mat5(p_c, cmp27._make_sample_fields(ssurf_override={250: cpu_val}))
+            cmp27.write_mat5(p_g, cmp27._make_sample_fields(ssurf_override={250: -2.0e-6}))
+            r_c = cmp27.evaluate_mat_pair(p_g, p_c, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+            self.assertEqual(r_c["verdict"], "FAIL", msg=lbl)
+            sf_c = r_c["fields"]["Ssurf"]
+            self.assertIs(sf_c["pass"], False, msg=lbl)
+            self.assertEqual(sf_c["exc_diff"], exp_exc, msg=lbl)
+            self.assertEqual(sf_c["wet_neg"], 1, msg=lbl)
+            self.assertEqual(sf_c["wet_neg_lt_m1e6_cells"], 1, msg=lbl)
+            self.assertEqual(sf_c["wet_neg_cpu"], 0, msg=lbl)
+            self.assertEqual(sf_c["wet_neg_unmatched"], 1, msg=lbl)
+
+        # 3b. GPU wet with Ssurf=-2e-6 while CPU is DRY (Depth=-1.0, Hsig=NaN) even with identical Ssurf bits -> FAIL!
+        p_c_dry = os.path.join(self.td, "cpu_dry_same_ssurf.mat")
+        p_g_wet = os.path.join(self.td, "gpu_wet_same_ssurf.mat")
+        cmp27.write_mat5(p_c_dry, cmp27._make_sample_fields(ssurf_override={10: -2.0e-6}))
+        cmp27.write_mat5(
+            p_g_wet,
+            cmp27._make_sample_fields(dep_override={10: 5.0}, hs_override={10: 1.5}, ssurf_override={10: -2.0e-6}),
+        )
+        r_dw = cmp27.evaluate_mat_pair(p_g_wet, p_c_dry, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_dw["verdict"], "FAIL")
+        self.assertIs(r_dw["fields"]["Ssurf"]["pass"], False)
+        self.assertEqual(r_dw["fields"]["Ssurf"]["bit_diffs"], 0)
+        self.assertEqual(r_dw["fields"]["Ssurf"]["wet_neg"], 1)
+        self.assertEqual(r_dw["fields"]["Ssurf"]["wet_neg_cpu"], 0)
+        self.assertEqual(r_dw["fields"]["Ssurf"]["wet_neg_unmatched"], 1)
+
+        # 4. GPU positive/zero where CPU < -1e-6 -> caught by existing bit_diffs / max_abs / cap parity checks!
+        p_c_neg1 = os.path.join(self.td, "cpu_neg1.mat")
+        cmp27.write_mat5(p_c_neg1, cmp27._make_sample_fields(ssurf_override={250: -2.0e-6}))
+
+        p_g_zero = os.path.join(self.td, "gpu_zero_vs_neg.mat")
+        cmp27.write_mat5(p_g_zero, cmp27._make_sample_fields(ssurf_override={250: 0.0}))
+        r_gz = cmp27.evaluate_mat_pair(p_g_zero, p_c_neg1, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_gz["verdict"], "PASS (in Toleranz)")
+        self.assertEqual(r_gz["fields"]["Ssurf"]["bit_diffs"], 1)
+        self.assertGreater(r_gz["fields"]["Ssurf"]["max_abs"], 1.0e-6)
+        self.assertEqual(r_gz["fields"]["Ssurf"]["wet_neg"], 0)
+        self.assertEqual(r_gz["fields"]["Ssurf"]["wet_neg_cpu"], 1)
+        self.assertEqual(r_gz["fields"]["Ssurf"]["wet_neg_unmatched"], 0)
+
+        p_g_bigpos = os.path.join(self.td, "gpu_bigpos_vs_neg.mat")
+        cmp27.write_mat5(p_g_bigpos, cmp27._make_sample_fields(ssurf_override={250: 2.0}))
+        r_gb = cmp27.evaluate_mat_pair(p_g_bigpos, p_c_neg1, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_gb["verdict"], "FAIL")
+        self.assertEqual(r_gb["fields"]["Ssurf"]["cap_fails"], 1)
+        self.assertEqual(r_gb["fields"]["Ssurf"]["wet_neg"], 0)
+        self.assertEqual(r_gb["fields"]["Ssurf"]["wet_neg_cpu"], 1)
+        self.assertEqual(r_gb["fields"]["Ssurf"]["wet_neg_unmatched"], 0)
+
+        # 5. Non-stationary Ssurf_<timestamp> AND f64 MAT-5 bit-identical PASS / 1-ULP FAIL
+        ns_base = [
+            ("Depth", 2, 2, [5.0, 6.0, -999.0, 7.0]),
+            ("Hsig_20261209_060000", 2, 2, [1.2, 1.3, float("nan"), 1.4]),
+            ("RTpeak_20261209_060000", 2, 2, [8.0, 8.1, float("nan"), 8.2]),
+            ("Tm01_20261209_060000", 2, 2, [6.5, 6.6, float("nan"), 6.7]),
+            ("Dir_20261209_060000", 2, 2, [180.0, 181.0, float("nan"), 182.0]),
+            ("Dspr_20261209_060000", 2, 2, [20.0, 21.0, float("nan"), 22.0]),
+            ("Qb_20261209_060000", 2, 2, [0.01, 0.02, float("nan"), 0.03]),
+            ("Ssurf_20261209_060000", 2, 2, [-2.5e-5, 0.2, -999.0, 0.3]),
+        ]
+        ns_1ulp = list(ns_base[:-1]) + [
+            ("Ssurf_20261209_060000", 2, 2, [cmp27.nextafter_f32(-2.5e-5, 1), 0.2, -999.0, 0.3]),
+        ]
+        p_ns_c = os.path.join(self.td, "ns_cpu.mat")
+        p_ns_g_ok = os.path.join(self.td, "ns_gpu_ok.mat")
+        p_ns_g_bad = os.path.join(self.td, "ns_gpu_1ulp.mat")
+        cmp27.write_mat5(p_ns_c, ns_base)
+        cmp27.write_mat5(p_ns_g_ok, ns_base)
+        cmp27.write_mat5(p_ns_g_bad, ns_1ulp)
+        r_ns_ok = cmp27.evaluate_mat_pair(p_ns_g_ok, p_ns_c, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_ns_ok["verdict"], "PASS (bitgleich)")
+        self.assertEqual(r_ns_ok["fields"]["Ssurf_20261209_060000"]["wet_neg"], 1)
+        self.assertEqual(r_ns_ok["fields"]["Ssurf_20261209_060000"]["wet_neg_cpu"], 1)
+        self.assertEqual(r_ns_ok["fields"]["Ssurf_20261209_060000"]["wet_neg_unmatched"], 0)
+        r_ns_bad = cmp27.evaluate_mat_pair(p_ns_g_bad, p_ns_c, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_ns_bad["verdict"], "FAIL")
+        self.assertEqual(r_ns_bad["fields"]["Ssurf_20261209_060000"]["wet_neg_unmatched"], 1)
+
+        # f64 MAT-5 test (miDOUBLE=9, mxDOUBLE_CLASS=6)
+        def _write_mat5_f64(path, arrays):
+            hdr = b"MATLAB 5.0 MAT-file, f64 test".ljust(116, b" ") + b"\x00" * 8 + struct.pack("<H", 0x0100) + b"IM"
+            chunks = [hdr]
+            for name, nrow, ncol, vals in arrays:
+                raw = struct.pack(f"<{len(vals)}d", *vals)
+                flags = struct.pack("<IIII", 6, 8, 6, 0)
+                dims = struct.pack("<IIii", 5, 8, nrow, ncol)
+                nb = name.encode("latin-1")
+                if len(nb) <= 4:
+                    name_elem = struct.pack("<HH", 1, len(nb)) + nb + b"\x00" * (4 - len(nb))
+                else:
+                    name_elem = struct.pack("<II", 1, len(nb)) + cmp27._pad8(nb)
+                data_elem = struct.pack("<II", 9, len(raw)) + cmp27._pad8(raw)
+                payload = flags + dims + name_elem + data_elem
+                chunks.append(struct.pack("<II", 14, len(payload)) + payload)
+            with open(path, "wb") as f:
+                for ch in chunks:
+                    f.write(ch)
+
+        f64_base = [
+            ("Depth", 2, 2, [5.0, 6.0, -999.0, 7.0]),
+            ("Hsig", 2, 2, [1.2, 1.3, float("nan"), 1.4]),
+            ("RTpeak", 2, 2, [8.0, 8.1, float("nan"), 8.2]),
+            ("Tm01", 2, 2, [6.5, 6.6, float("nan"), 6.7]),
+            ("Dir", 2, 2, [180.0, 181.0, float("nan"), 182.0]),
+            ("Dspr", 2, 2, [20.0, 21.0, float("nan"), 22.0]),
+            ("Qb", 2, 2, [0.01, 0.02, float("nan"), 0.03]),
+            ("Ssurf", 2, 2, [-2.0e-6, 0.2, -999.0, 0.3]),
+        ]
+        f64_1ulp = list(f64_base[:-1]) + [
+            ("Ssurf", 2, 2, [math.nextafter(-2.0e-6, -math.inf), 0.2, -999.0, 0.3]),
+        ]
+        p_f64_c = os.path.join(self.td, "f64_cpu.mat")
+        p_f64_ok = os.path.join(self.td, "f64_gpu_ok.mat")
+        p_f64_bad = os.path.join(self.td, "f64_gpu_bad.mat")
+        _write_mat5_f64(p_f64_c, f64_base)
+        _write_mat5_f64(p_f64_ok, f64_base)
+        _write_mat5_f64(p_f64_bad, f64_1ulp)
+        r_f64_ok = cmp27.evaluate_mat_pair(p_f64_ok, p_f64_c, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_f64_ok["verdict"], "PASS (bitgleich)")
+        self.assertEqual(r_f64_ok["fields"]["Ssurf"]["wet_neg"], 1)
+        self.assertEqual(r_f64_ok["fields"]["Ssurf"]["wet_neg_cpu"], 1)
+        self.assertEqual(r_f64_ok["fields"]["Ssurf"]["wet_neg_unmatched"], 0)
+        r_f64_bad = cmp27.evaluate_mat_pair(p_f64_bad, p_f64_c, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_f64_bad["verdict"], "FAIL")
+        self.assertEqual(r_f64_bad["fields"]["Ssurf"]["wet_neg_unmatched"], 1)
+
+        # 6. Non-Ssurf nonnegative fields (Hsig, Tm01) negative GPU wet cell against positive ref still FAIL!
+        p_hs_neg = os.path.join(self.td, "hs_neg.mat")
+        cmp27.write_mat5(p_hs_neg, cmp27._make_sample_fields(hs_override={250: -0.02}))
+        r_hs_neg = cmp27.evaluate_mat_pair(p_hs_neg, self.ref, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_hs_neg["verdict"], "FAIL")
+        self.assertIs(r_hs_neg["fields"]["Hsig"]["pass"], False)
+        self.assertNotIn("wet_neg_unmatched", r_hs_neg["fields"]["Hsig"])
+
+        p_tm_neg = os.path.join(self.td, "tm_neg.mat")
+        cmp27.write_mat5(p_tm_neg, cmp27._make_sample_fields(tm01_override={250: -0.05}))
+        r_tm_neg = cmp27.evaluate_mat_pair(p_tm_neg, self.ref, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_tm_neg["verdict"], "FAIL")
+        self.assertIs(r_tm_neg["fields"]["Tm01"]["pass"], False)
+        self.assertNotIn("wet_neg_unmatched", r_tm_neg["fields"]["Tm01"])
+
+        # 7. summary.md transparently shows wet_neg, wet_neg_cpu, and wet_neg_unmatched
+        summary_p = os.path.join(self.td, "summary_ssurf.md")
+        rep = {
+            "updated_utc": "2026-12-14T02:00:00Z",
+            "summary": {
+                "overall_verdict": "FAIL",
+                "total_basins": 2,
+                "pass_bitgleich": 1,
+                "pass_in_toleranz": 0,
+                "fail": 1,
+            },
+            "basins": {
+                "medano": {
+                    "verdict": "PASS (bitgleich)",
+                    "modes": {
+                        "with_dissurf": {
+                            "verdict": "PASS (bitgleich)",
+                            "total_bit_diffs": 0,
+                            "mat_results": {"child.mat": r_med},
+                        },
+                    },
+                    "dissurf_invariance": {"applicable": False},
+                    "gpu": {"with_dissurf": {"wall_s": 1.0, "peak_vram_mib": 512.0}},
+                    "cpu": {"with_dissurf": {"wall_s": 2.0}},
+                    "failures": [],
+                },
+                "bad_basin": {
+                    "verdict": "FAIL",
+                    "modes": {
+                        "with_dissurf": {
+                            "verdict": "FAIL",
+                            "total_bit_diffs": 1,
+                            "mat_results": {"child.mat": r_1ulp},
+                        },
+                    },
+                    "dissurf_invariance": {"applicable": False},
+                    "gpu": {"with_dissurf": {"wall_s": 1.0, "peak_vram_mib": 512.0}},
+                    "cpu": {"with_dissurf": {"wall_s": 2.0}},
+                    "failures": [f"[with_dissurf] child.mat: {x}" for x in r_1ulp["failures"]],
+                },
+            },
+        }
+        cmp27.write_summary_md(summary_p, rep)
+        with open(summary_p, encoding="utf-8") as f:
+            sm_txt = f.read()
+        self.assertIn("6/6/0", sm_txt)
+        self.assertIn("6/6/1", sm_txt)
+        self.assertIn("wet_neg=6", sm_txt)
+        self.assertIn("wet_neg_cpu=6", sm_txt)
+        self.assertIn("wet_neg_unmatched=0", sm_txt)
+        self.assertIn("wet_neg_unmatched=1", sm_txt)
+
+    def test_l0505_r2_pass1_critic_a1_a2_a3_and_inf_counts(self):
+        """Pass-1 critic regressions: A1 non-Ssurf nonnegativity, A2 dup canonical key, A3 transposed shape, Inf counts."""
+        dg = cmp27._clean_diag(True)
+        dc = cmp27._clean_diag(False)
+        tol = _tol()
+
+        # --- A1: Non-Ssurf nonnegative fields (Hsig, RTpeak, Tm01, Dspr, Qb) MUST FAIL on wet < 0 ---
+        # (a) Tolerance-bypass probe: GPU=-2e-6 vs CPU=0.0 at wet idx 250 (well inside abs tol!) -> FAIL!
+        # (b) Bit-equality-shortcut probe: GPU=-2e-6 vs CPU=-2e-6 (bdiff==0!) at wet idx 250 -> FAIL!
+        # (c) Low-energy wet cell probe for RTpeak (idx 105, Hs=0.02<0.05) and Dspr (idx 105, Hs=0.0005<=0.001) -> FAIL!
+        # (d) IEEE -0.0 MUST NOT false-fail!
+        for field_name, kw_name in (
+            ("Hsig", "hs_override"),
+            ("RTpeak", "rtp_override"),
+            ("Tm01", "tm01_override"),
+            ("Dspr", "dspr_override"),
+            ("Qb", "qb_override"),
+        ):
+            p_cpu0 = os.path.join(self.td, f"a1_{field_name}_cpu0.mat")
+            p_gpuneg = os.path.join(self.td, f"a1_{field_name}_gpuneg.mat")
+            p_gpunz = os.path.join(self.td, f"a1_{field_name}_gpunz.mat")
+            cmp27.write_mat5(p_cpu0, cmp27._make_sample_fields(**{kw_name: {250: 0.0}}))
+            cmp27.write_mat5(p_gpuneg, cmp27._make_sample_fields(**{kw_name: {250: -2.0e-6}}))
+            cmp27.write_mat5(p_gpunz, cmp27._make_sample_fields(**{kw_name: {250: -0.0}}))
+
+            # Tolerance bypass probe (GPU -2e-6 vs CPU 0.0)
+            r_tol = cmp27.evaluate_mat_pair(p_gpuneg, p_cpu0, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+            self.assertEqual(r_tol["verdict"], "FAIL", msg=f"A1 tol bypass {field_name}")
+            self.assertIs(r_tol["fields"][field_name]["pass"], False, msg=f"A1 tol pass {field_name}")
+            self.assertEqual(r_tol["fields"][field_name]["wet_neg"], 1, msg=f"A1 tol count {field_name}")
+            self.assertIn("wet_neg=1", r_tol["fields"][field_name]["reason"])
+
+            # Bit-equality shortcut probe (GPU -2e-6 vs CPU -2e-6, bdiff==0)
+            r_eq = cmp27.evaluate_mat_pair(p_gpuneg, p_gpuneg, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+            self.assertEqual(r_eq["verdict"], "FAIL", msg=f"A1 bdiff0 bypass {field_name}")
+            self.assertIs(r_eq["fields"][field_name]["pass"], False, msg=f"A1 bdiff0 pass {field_name}")
+            self.assertEqual(r_eq["fields"][field_name]["bit_diffs"], 0, msg=f"A1 bdiff0 diffs {field_name}")
+            self.assertEqual(r_eq["fields"][field_name]["wet_neg"], 1, msg=f"A1 bdiff0 count {field_name}")
+
+            # Signed -0.0 on both sides must NOT trigger wet_neg
+            r_nz = cmp27.evaluate_mat_pair(p_gpunz, p_gpunz, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+            self.assertEqual(r_nz["verdict"], "PASS (bitgleich)", msg=f"A1 -0.0 {field_name}")
+            self.assertEqual(r_nz["fields"][field_name]["wet_neg"], 0, msg=f"A1 -0.0 count {field_name}")
+
+        # Low-energy wet cell (below E05 / energy_mask threshold) negative in RTpeak & Dspr MUST STILL FAIL!
+        p_rtp_lo = os.path.join(self.td, "a1_rtp_low_hs_neg.mat")
+        cmp27.write_mat5(p_rtp_lo, cmp27._make_sample_fields(rtp_override={105: -2.0e-6}))
+        r_rtp_lo = cmp27.evaluate_mat_pair(p_rtp_lo, p_rtp_lo, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_rtp_lo["verdict"], "FAIL")
+        self.assertEqual(r_rtp_lo["fields"]["RTpeak"]["wet_neg"], 1)
+
+        p_dspr_lo = os.path.join(self.td, "a1_dspr_low_hs_neg.mat")
+        cmp27.write_mat5(p_dspr_lo, cmp27._make_sample_fields(hs_override={105: 0.0005}, dspr_override={105: -2.0e-6}))
+        r_dspr_lo = cmp27.evaluate_mat_pair(p_dspr_lo, p_dspr_lo, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_dspr_lo["verdict"], "FAIL")
+        self.assertEqual(r_dspr_lo["fields"]["Dspr"]["wet_neg"], 1)
+
+        # --- A2: Duplicate canonical key per suffix ('Ssurf' + lowercase 'ssurf') MUST FAIL CLOSED! ---
+        base_cpu = cmp27._make_sample_fields(ssurf_override={250: -2.0e-6})
+        base_gpu = cmp27._make_sample_fields(ssurf_override={250: cmp27.nextafter_f32(-2.0e-6, 1)})
+        # Identical lowercase 'ssurf' added to BOTH files previously overwrote 'Ssurf' and hid the 1-ULP diff!
+        clean_ssurf_vals = [e[3] for e in cmp27._make_sample_fields() if e[0] == "Ssurf"][0]
+        p_dup_cpu = os.path.join(self.td, "a2_dup_cpu.mat")
+        p_dup_gpu = os.path.join(self.td, "a2_dup_gpu.mat")
+        cmp27.write_mat5(p_dup_cpu, base_cpu + [("ssurf", 50, 40, clean_ssurf_vals)])
+        cmp27.write_mat5(p_dup_gpu, base_gpu + [("ssurf", 50, 40, clean_ssurf_vals)])
+        r_dup = cmp27.evaluate_mat_pair(p_dup_gpu, p_dup_cpu, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_dup["verdict"], "FAIL")
+        self.assertIsNone(r_dup["total_bit_diffs"])
+        self.assertTrue(any("duplicate canonical" in msg for msg in r_dup["failures"]), str(r_dup["failures"]))
+        # Also rejected in _check_mat5_required_fields and check_dissurf_7field_invariance!
+        self.assertTrue(cmp27._check_mat5_required_fields(p_dup_cpu, cmp27.ALL_KNOWN_FIELDS))
+        p_nodis = os.path.join(self.td, "a2_nodis.mat")
+        cmp27.write_mat5(p_nodis, cmp27._make_sample_fields(include_ssurf=False))
+        inv_dup = cmp27.check_dissurf_7field_invariance(p_dup_cpu, p_nodis)
+        self.assertIs(inv_dup["pass"], False)
+
+        # --- A3: Transposed field vs mask dimensions (40x50 Ssurf vs 50x40 Depth/masks) MUST FAIL CLOSED! ---
+        def _transpose_field(fields_list, target_name, new_nrow, new_ncol):
+            return [
+                (nm, new_nrow, new_ncol, vals) if nm == target_name else (nm, nr, nc, vals)
+                for (nm, nr, nc, vals) in fields_list
+            ]
+
+        tr_cpu = _transpose_field(cmp27._make_sample_fields(ssurf_override={80: -2.0e-6}), "Ssurf", 40, 50)
+        tr_gpu = _transpose_field(
+            cmp27._make_sample_fields(ssurf_override={80: cmp27.nextafter_f32(-2.0e-6, 1)}), "Ssurf", 40, 50
+        )
+        p_tr_cpu = os.path.join(self.td, "a3_tr_cpu.mat")
+        p_tr_gpu = os.path.join(self.td, "a3_tr_gpu.mat")
+        cmp27.write_mat5(p_tr_cpu, tr_cpu)
+        cmp27.write_mat5(p_tr_gpu, tr_gpu)
+        r_tr = cmp27.evaluate_mat_pair(p_tr_gpu, p_tr_cpu, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_tr["verdict"], "FAIL")
+        self.assertIsNone(r_tr["total_bit_diffs"])
+        self.assertTrue(any("grid_shape" in msg for msg in r_tr["failures"]), str(r_tr["failures"]))
+        # Identical transposed 40x50 Ssurf on both sides MUST ALSO FAIL!
+        r_tr_eq = cmp27.evaluate_mat_pair(p_tr_cpu, p_tr_cpu, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_tr_eq["verdict"], "FAIL")
+        self.assertIsNone(r_tr_eq["total_bit_diffs"])
+        self.assertTrue(cmp27._check_mat5_required_fields(p_tr_cpu, cmp27.ALL_KNOWN_FIELDS))
+
+        # --- Bonus: Inf fail-closed still reports Ssurf wet_neg counts + JSON-strict finite min_wet_raw ---
+        p_ss_inf_g = os.path.join(self.td, "bonus_ssurf_neginf_g.mat")
+        p_ss_inf_c = os.path.join(self.td, "bonus_ssurf_posinf_c.mat")
+        cmp27.write_mat5(p_ss_inf_g, cmp27._make_sample_fields(ssurf_override={200: -2.0e-6, 201: float("-inf")}))
+        cmp27.write_mat5(p_ss_inf_c, cmp27._make_sample_fields(ssurf_override={200: -2.0e-6, 201: float("inf")}))
+        r_ss_inf = cmp27.evaluate_mat_pair(p_ss_inf_g, p_ss_inf_c, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS)
+        self.assertEqual(r_ss_inf["verdict"], "FAIL")
+        sf_inf = r_ss_inf["fields"]["Ssurf"]
+        self.assertIs(sf_inf["pass"], False)
+        self.assertEqual(sf_inf["inf_cells"], 1)
+        self.assertEqual(sf_inf["wet_neg"], 2)
+        self.assertEqual(sf_inf["wet_neg_lt_m1e6_cells"], 2)
+        self.assertEqual(sf_inf["wet_neg_cpu"], 1)
+        self.assertEqual(sf_inf["wet_neg_unmatched"], 1)
+        # Must remain strictly JSON-compliant (no -inf in min_wet_raw!)
+        self.assertTrue(ev.is_exact_num(sf_inf["min_wet_raw"]))
+        self.assertTrue(ev.is_exact_num(sf_inf["min_wet_raw_cpu"]))
+        ev.dumps_strict(r_ss_inf)
+
+        # Bit-identical -inf on both sides in Ssurf STILL counts as unmatched + inf_cells=1 + FAIL!
+        r_ss_neginf_eq = cmp27.evaluate_mat_pair(
+            p_ss_inf_g, p_ss_inf_g, dg, dc, tol, required_fields=cmp27.ALL_KNOWN_FIELDS
+        )
+        self.assertEqual(r_ss_neginf_eq["verdict"], "FAIL")
+        self.assertEqual(r_ss_neginf_eq["fields"]["Ssurf"]["wet_neg_unmatched"], 1)
+        ev.dumps_strict(r_ss_neginf_eq)
+
     def test_b2_missing_required_observables_and_missing_accuracy_fail(self):
         # Hsig-only identical pair (missing Depth and other 6 fields) MUST FAIL!
         p_hsonly = os.path.join(self.td, "hsonly.mat")
@@ -423,7 +834,8 @@ class TestRunnerIsolationLockAndDeadlines(unittest.TestCase):
         return pkg_dir
 
     def _make_mock_exe(
-        self, name, is_gpu, write_mat=True, write_acc=True, hsig_only=False, sleep_s=0.0, exit_rc=0
+        self, name, is_gpu, write_mat=True, write_acc=True, hsig_only=False, sleep_s=0.0, exit_rc=0,
+        ssurf_override=None,
     ):
         p = os.path.join(self.td, name)
         print_lines = []
@@ -448,7 +860,9 @@ class TestRunnerIsolationLockAndDeadlines(unittest.TestCase):
             if hsig_only:
                 lines.append("c.write_mat5('child.mat', [('Hsig', 2, 2, [1.0, 1.1, 1.2, 1.3])])")
             else:
-                lines.append("c.write_mat5('child.mat', c._make_sample_fields(include_ssurf=inc))")
+                lines.append(
+                    f"c.write_mat5('child.mat', c._make_sample_fields(ssurf_override={ssurf_override!r}, include_ssurf=inc))"
+                )
         lines.append(f"open('PRINT', 'w').write({print_body!r})")
         if is_gpu:
             lines.append("open('swg_run.jsonl', 'w').write(c.make_real_swg_jsonl())")
@@ -2261,6 +2675,62 @@ class TestRunnerIsolationLockAndDeadlines(unittest.TestCase):
         self.assertFalse(any(console_reads_under_lock), f"console read ran under GPU flock: {console_reads_under_lock}")
         rep = ev.load_strict(os.path.join(out_dir, "report.json"))
         self.assertEqual(rep["basins"]["b1"]["gpu"]["with_dissurf"]["peak_vram_mib"], 512.0)
+
+    def test_l0505_end_to_end_ssurf_wet_neg_pass_and_1ulp_fail(self):
+        """End-to-end --phase all proof: medano-like bit-identical wet_neg=6 -> rc=0 PASS; 1-ULP diff -> rc=1 FAIL."""
+        pkg_dir = self._make_valid_pkg("pkg_l0505", basins=("medano",))
+        lock_p = os.path.join(self.td, "l0505.lock")
+        med_ov = {
+            200: -2.0e-6,
+            201: -5.5e-6,
+            202: -1.2e-5,
+            203: -4.7e-5,
+            204: -1.42e-4,
+            205: -3.1e-4,
+        }
+        m_gpu_ok = self._make_mock_exe("m_gpu_med_ok.py", True, ssurf_override=med_ov)
+        m_cpu_ok = self._make_mock_exe("m_cpu_med_ok.py", False, ssurf_override=med_ov)
+        out_ok = os.path.join(self.td, "out_med_ok")
+        rc_ok = cmp27.main([
+            "--pkg", pkg_dir, "--swangpu", m_gpu_ok, "--nightly-exe", m_cpu_ok,
+            "--out", out_ok, "--phase", "all", "--gpu-lock", lock_p,
+            "--cpus", "4,5", "--nightly-threads", "1", "--cpu-repeat-basins", "0",
+        ])
+        self.assertEqual(rc_ok, 0)
+        rep_ok = ev.load_strict(os.path.join(out_ok, "report.json"))
+        self.assertEqual(rep_ok["summary"]["overall_verdict"], "PASS (bitgleich)")
+        sf_ok = rep_ok["basins"]["medano"]["modes"]["with_dissurf"]["mat_results"]["child.mat"]["fields"]["Ssurf"]
+        self.assertIs(sf_ok["pass"], True)
+        self.assertEqual(sf_ok["wet_neg"], 6)
+        self.assertEqual(sf_ok["wet_neg_cpu"], 6)
+        self.assertEqual(sf_ok["wet_neg_unmatched"], 0)
+        with open(os.path.join(out_ok, "summary.md"), encoding="utf-8") as f:
+            sm_ok = f.read()
+        self.assertIn("6/6/0", sm_ok)
+        self.assertIn("wet_neg=6 wet_neg_cpu=6 wet_neg_unmatched=0", sm_ok)
+
+        # Mutate 1 of the 6 negative wet cells by 1 ULP on GPU -> rc=1 FAIL, wet_neg_unmatched=1!
+        med_1ulp = dict(med_ov)
+        med_1ulp[200] = cmp27.nextafter_f32(-2.0e-6, 1)
+        m_gpu_bad = self._make_mock_exe("m_gpu_med_1ulp.py", True, ssurf_override=med_1ulp)
+        out_bad = os.path.join(self.td, "out_med_bad")
+        rc_bad = cmp27.main([
+            "--pkg", pkg_dir, "--swangpu", m_gpu_bad, "--nightly-exe", m_cpu_ok,
+            "--out", out_bad, "--phase", "all", "--gpu-lock", lock_p,
+            "--cpus", "4,5", "--nightly-threads", "1", "--cpu-repeat-basins", "0",
+        ])
+        self.assertEqual(rc_bad, 1)
+        rep_bad = ev.load_strict(os.path.join(out_bad, "report.json"))
+        self.assertEqual(rep_bad["summary"]["overall_verdict"], "FAIL")
+        sf_bad = rep_bad["basins"]["medano"]["modes"]["with_dissurf"]["mat_results"]["child.mat"]["fields"]["Ssurf"]
+        self.assertIs(sf_bad["pass"], False)
+        self.assertEqual(sf_bad["wet_neg"], 6)
+        self.assertEqual(sf_bad["wet_neg_cpu"], 6)
+        self.assertEqual(sf_bad["wet_neg_unmatched"], 1)
+        with open(os.path.join(out_bad, "summary.md"), encoding="utf-8") as f:
+            sm_bad = f.read()
+        self.assertIn("6/6/1", sm_bad)
+        self.assertIn("wet_neg_unmatched=1", sm_bad)
 
     def test_selftest_cli_flag_fast(self):
         t0 = time.perf_counter()

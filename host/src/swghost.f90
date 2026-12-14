@@ -940,6 +940,7 @@ CONTAINS
     USE M_WCAP, ONLY: SIGPOW
     USE M_SNL3, ONLY: TCOLL, MSC4D
     USE M_PARALL, ONLY: PARLL, NPROC, INODE, LMXF, LMXL, LMYF, LMYL, IHALOX, IHALOY, MXF, MYF
+    USE OUTP_DATA, ONLY: DEC_SPEC
     USE SwanGriddata, ONLY: nverts, ncells, nfaces
     TYPE(C_PTR), INTENT(IN) :: SPEC
     INTEGER, INTENT(IN), TARGET, CONTIGUOUS :: CROSS(:), BGRIDP(:)
@@ -1055,6 +1056,13 @@ CONTAINS
     ! SET NAUTICAL / CARTESIAN convention (SWAN 41.51 swmod1.ftn:2719 SWCOMM3 BNAUT, set swanpre1.ftn:2188-2191):
     ! 0 = Cartesian, 1 = Nautical (lane m1b-promote-debt, INBOX m2-inverse-engine 2026-12-07T04:14)
     CALL PUTL(SPEC, 'BNAUT', SWG_CASE, BNAUT)
+    ! spectral output units, precision, and exception values (SWCOMM1/OUTP_DATA, lane stage21-parent-specout)
+    CALL PUTI(SPEC, 'INRHOG', SWG_CASE, INRHOG)
+    CALL PUTI(SPEC, 'DEC_SPEC', SWG_CASE, DEC_SPEC)
+    CALL PUTR(SPEC, 'OVEXCV1', SWG_CASE, ' ', OVEXCV(1))
+    CALL PUTR(SPEC, 'OVEXCV2', SWG_CASE, ' ', OVEXCV(2))
+    CALL PUTR(SPEC, 'OVEXCV4', SWG_CASE, ' ', OVEXCV(4))
+    CALL PUTR(SPEC, 'OVEXCV22', SWG_CASE, ' ', OVEXCV(22))
     ! number of boundary spectra (swmod1.ftn:1622 SWCOMM2 NBSPEC; review m1b-m1pos §3.4: never assumed)
     CALL PUTI(SPEC, 'NBSPEC', SWG_CASE, NBSPEC)
     CALL PUTR(SPEC, 'REARTH', SWG_CASE, 'm', REARTH)

@@ -150,6 +150,10 @@ void CudaExtractor::release() {
 
 std::string CudaExtractor::prepare(const NestPlan& plan) {
   release();
+  if (plan.mip < 1 || plan.mdc < 1 || plan.msc < 1 ||
+      plan.pts.size() != static_cast<size_t>(plan.mip) ||
+      plan.spcsig.size() != static_cast<size_t>(plan.msc))
+    return "extractor: invalid NestPlan";
   mip_ = plan.mip;
   nbin_ = int64_t(plan.mdc) * plan.msc;
   sc_ = plan.sc;
@@ -172,23 +176,32 @@ std::string CudaExtractor::prepare(const NestPlan& plan) {
     }
     bytes_ += static_cast<int64_t>(a.b);
   }
+  // Sync stream 0 after uploading plan buffers so subsequent run_stream() calls on
+  // cudaStreamNonBlocking streams cannot race with the initial H2D/memset.
   if ((e = cudaMemcpy(d_pts_, plan.pts.data(), up * sizeof(PlanPoint), cudaMemcpyHostToDevice)) != cudaSuccess ||
       (e = cudaMemcpy(d_sig_, plan.spcsig.data(), plan.spcsig.size() * 4, cudaMemcpyHostToDevice)) != cudaSuccess ||
-      (e = cudaMemset(out_.values, 0, up * static_cast<size_t>(nbin_) * 4)) != cudaSuccess) {
+      (e = cudaMemset(out_.values, 0, up * static_cast<size_t>(nbin_) * 4)) != cudaSuccess ||
+      (e = cudaStreamSynchronize(0)) != cudaSuccess) {
     release();
     return cerr("upload plan", e);
   }
   return "";
 }
 
-std::string CudaExtractor::run(const float* d_ac2, const float* d_dep2) {
+std::string CudaExtractor::run_stream(const float* d_ac2, const float* d_dep2, void* cuda_stream) {
   if (!d_pts_) return "extractor not prepared";
-  cudaError_t e = cudaMemsetAsync(out_.nonfinite, 0, 4, 0);
+  if (!d_ac2 || !d_dep2) return "extractor: null device input pointer";
+  const cudaStream_t stream = static_cast<cudaStream_t>(cuda_stream);
+  cudaError_t e = cudaMemsetAsync(out_.nonfinite, 0, 4, stream);
   if (e != cudaSuccess) return cerr("memset", e);
-  nest_extract_kernel<<<mip_, kThreads>>>(d_pts_, d_ac2, d_dep2, d_sig_, sc_, nbin_, out_.status, out_.facout, out_.values,
-                                          out_.nonfinite);
+  nest_extract_kernel<<<mip_, kThreads, 0, stream>>>(d_pts_, d_ac2, d_dep2, d_sig_, sc_, nbin_, out_.status,
+                                                     out_.facout, out_.values, out_.nonfinite);
   if ((e = cudaGetLastError()) != cudaSuccess) return cerr("launch", e);
   return "";
+}
+
+std::string CudaExtractor::run(const float* d_ac2, const float* d_dep2) {
+  return run_stream(d_ac2, d_dep2, nullptr);
 }
 
 std::string CudaExtractor::sync() {
@@ -196,7 +209,14 @@ std::string CudaExtractor::sync() {
   return e == cudaSuccess ? "" : cerr("sync", e);
 }
 
+std::string CudaExtractor::sync_stream(void* cuda_stream) {
+  const cudaError_t e = cudaStreamSynchronize(static_cast<cudaStream_t>(cuda_stream));
+  return e == cudaSuccess ? "" : cerr("sync stream", e);
+}
+
 std::string CudaExtractor::fetch_raw(ExtractRaw* raw) {
+  if (!d_pts_) return "extractor not prepared";
+  if (!raw) return "extractor: null output";
   raw->resize(mip_, nbin_);
   int32_t nf = 0;
   cudaError_t e;
@@ -213,7 +233,35 @@ std::string CudaExtractor::fetch_raw(ExtractRaw* raw) {
   return "";
 }
 
+std::string CudaExtractor::fetch_raw_stream(ExtractRaw* raw, void* cuda_stream) {
+  if (!d_pts_) return "extractor not prepared";
+  if (!raw) return "extractor: null output";
+  raw->resize(mip_, nbin_);
+  int32_t nf = 0;
+  const cudaStream_t stream = static_cast<cudaStream_t>(cuda_stream);
+  cudaError_t e;
+  if ((e = cudaMemcpyAsync(raw->status.data(), out_.status, static_cast<size_t>(mip_) * 4, cudaMemcpyDeviceToHost,
+                           stream)) != cudaSuccess ||
+      (e = cudaMemcpyAsync(raw->facout.data(), out_.facout, static_cast<size_t>(mip_) * 4, cudaMemcpyDeviceToHost,
+                           stream)) != cudaSuccess ||
+      (e = cudaMemcpyAsync(raw->values.data(), out_.values, raw->values.size() * 4, cudaMemcpyDeviceToHost,
+                           stream)) != cudaSuccess ||
+      (e = cudaMemcpyAsync(&nf, out_.nonfinite, 4, cudaMemcpyDeviceToHost, stream)) != cudaSuccess) {
+    (void)cudaStreamSynchronize(stream);
+    return cerr("fetch stream", e);
+  }
+  if ((e = cudaStreamSynchronize(stream)) != cudaSuccess) return cerr("fetch stream sync", e);
+  raw->nonfinite = nf;
+  for (int32_t s : raw->status) {
+    if (s == kZero) ++raw->n_zero;
+    else if (s == kFactor) ++raw->n_factor;
+  }
+  return "";
+}
+
 std::string CudaExtractor::fetch_head(std::vector<int32_t>* status, std::vector<float>* facout, int64_t* nonfinite) {
+  if (!d_pts_) return "extractor not prepared";
+  if (!status || !facout || !nonfinite) return "extractor: null output";
   status->resize(static_cast<size_t>(mip_));
   facout->resize(static_cast<size_t>(mip_));
   int32_t nf = 0;
@@ -222,6 +270,28 @@ std::string CudaExtractor::fetch_head(std::vector<int32_t>* status, std::vector<
       (e = cudaMemcpy(facout->data(), out_.facout, static_cast<size_t>(mip_) * 4, cudaMemcpyDeviceToHost)) != cudaSuccess ||
       (e = cudaMemcpy(&nf, out_.nonfinite, 4, cudaMemcpyDeviceToHost)) != cudaSuccess)
     return cerr("fetch head", e);
+  *nonfinite = nf;
+  return "";
+}
+
+std::string CudaExtractor::fetch_head_stream(std::vector<int32_t>* status, std::vector<float>* facout,
+                                             int64_t* nonfinite, void* cuda_stream) {
+  if (!d_pts_) return "extractor not prepared";
+  if (!status || !facout || !nonfinite) return "extractor: null output";
+  status->resize(static_cast<size_t>(mip_));
+  facout->resize(static_cast<size_t>(mip_));
+  int32_t nf = 0;
+  const cudaStream_t stream = static_cast<cudaStream_t>(cuda_stream);
+  cudaError_t e;
+  if ((e = cudaMemcpyAsync(status->data(), out_.status, static_cast<size_t>(mip_) * 4, cudaMemcpyDeviceToHost,
+                           stream)) != cudaSuccess ||
+      (e = cudaMemcpyAsync(facout->data(), out_.facout, static_cast<size_t>(mip_) * 4, cudaMemcpyDeviceToHost,
+                           stream)) != cudaSuccess ||
+      (e = cudaMemcpyAsync(&nf, out_.nonfinite, 4, cudaMemcpyDeviceToHost, stream)) != cudaSuccess) {
+    (void)cudaStreamSynchronize(stream);
+    return cerr("fetch head stream", e);
+  }
+  if ((e = cudaStreamSynchronize(stream)) != cudaSuccess) return cerr("fetch head stream sync", e);
   *nonfinite = nf;
   return "";
 }
@@ -279,6 +349,26 @@ void host_unpin(void* p) {
 std::string dev_sync() {
   const cudaError_t e = cudaDeviceSynchronize();
   return e == cudaSuccess ? "" : cerr("sync", e);
+}
+std::string dev_stream_create(void** stream) {
+  if (!stream) return "cuda stream create: null output";
+  cudaStream_t s = nullptr;
+  const cudaError_t e = cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking);
+  if (e != cudaSuccess) {
+    *stream = nullptr;
+    return cerr("stream create", e);
+  }
+  *stream = static_cast<void*>(s);
+  return "";
+}
+std::string dev_stream_destroy(void* stream) {
+  if (!stream) return "";
+  const cudaError_t e = cudaStreamDestroy(static_cast<cudaStream_t>(stream));
+  return e == cudaSuccess ? "" : cerr("stream destroy", e);
+}
+std::string dev_stream_sync(void* stream) {
+  const cudaError_t e = cudaStreamSynchronize(static_cast<cudaStream_t>(stream));
+  return e == cudaSuccess ? "" : cerr("stream sync", e);
 }
 std::string dev_info(std::string* name, int* cc_major, int* cc_minor, size_t* free_b, size_t* total_b) {
   int dev = 0;

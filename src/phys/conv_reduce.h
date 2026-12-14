@@ -512,13 +512,13 @@ static __global__ void moments_freq_smem_kernel(const real* ac2, const real* spc
 // --- Device INSAC kernels (zero D2H!) --------------------------------------------------------------
 template <class LayoutPolicy>
 __global__ void insac_direct_kernel(const real* ac2, const real* spcsig, const uint8_t* conv_mask, real* hist, int32_t cap, int32_t np,
-                                    int32_t mdc, int32_t msc, ConvParams cp) {
+                                    int32_t mdc, int32_t msc, ConvParams cp, int64_t mask_stride) {
   const int64_t idx = static_cast<int64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
   const int64_t total = static_cast<int64_t>(cap) * np;
   if (idx >= total) return;
   const int32_t slot = static_cast<int32_t>(idx / np);
   const int64_t k = idx - static_cast<int64_t>(slot) * np;
-  const uint8_t m = conv_mask[k];
+  const uint8_t m = conv_mask[static_cast<int64_t>(slot) * mask_stride + k];
   real m0 = real(0), m1 = real(0);
   if ((m & (kConvMaskVisited | kConvMaskWet)) == (kConvMaskVisited | kConvMaskWet)) {
     const int32_t nb = mdc * msc;
@@ -538,7 +538,7 @@ __global__ void insac_direct_kernel(const real* ac2, const real* spcsig, const u
 }
 
 static __global__ void insac_dir_smem_kernel(const real* ac2, const real* spcsig, const uint8_t* conv_mask, real* hist, int32_t cap, int32_t np,
-                                      int32_t mdc, int32_t msc, ConvParams cp) {
+                                      int32_t mdc, int32_t msc, ConvParams cp, int64_t mask_stride) {
   extern __shared__ real s_mem[];
   const int32_t ws = warpSize;
   const int32_t wid_loc = static_cast<int32_t>(threadIdx.x) / ws;
@@ -550,7 +550,7 @@ static __global__ void insac_dir_smem_kernel(const real* ac2, const real* spcsig
   if (slot >= cap) return;
   const int64_t k_base = static_cast<int64_t>(gw - static_cast<int64_t>(slot) * wpc) * ws;
   const int32_t npts = (np - k_base) < ws ? static_cast<int32_t>(np - k_base) : ws;
-  const uint8_t m = (lane < npts) ? conv_mask[k_base + lane] : uint8_t(0);
+  const uint8_t m = (lane < npts) ? conv_mask[static_cast<int64_t>(slot) * mask_stride + k_base + lane] : uint8_t(0);
   const bool need_any = __any_sync(0xffffffffu, ((m & (kConvMaskVisited | kConvMaskWet)) == (kConvMaskVisited | kConvMaskWet)) ? 1 : 0) != 0;
   real m0 = real(0), m1 = real(0);
   if (need_any) {
@@ -564,7 +564,7 @@ static __global__ void insac_dir_smem_kernel(const real* ac2, const real* spcsig
 }
 
 static __global__ void insac_freq_smem_kernel(const real* ac2, const real* spcsig, const uint8_t* conv_mask, real* hist, int32_t cap, int32_t np,
-                                       int32_t mdc, int32_t msc, int32_t freq_strip, int32_t s_row, ConvParams cp) {
+                                       int32_t mdc, int32_t msc, int32_t freq_strip, int32_t s_row, ConvParams cp, int64_t mask_stride) {
   extern __shared__ real s_mem[];
   const int32_t ws = warpSize;
   const int32_t wid_loc = static_cast<int32_t>(threadIdx.x) / ws;
@@ -576,7 +576,7 @@ static __global__ void insac_freq_smem_kernel(const real* ac2, const real* spcsi
   if (slot >= cap) return;
   const int64_t k_base = static_cast<int64_t>(gw - static_cast<int64_t>(slot) * wpc) * ws;
   const int32_t npts = (np - k_base) < ws ? static_cast<int32_t>(np - k_base) : ws;
-  const uint8_t m = (lane < npts) ? conv_mask[k_base + lane] : uint8_t(0);
+  const uint8_t m = (lane < npts) ? conv_mask[static_cast<int64_t>(slot) * mask_stride + k_base + lane] : uint8_t(0);
   const uint32_t active_mask = __ballot_sync(0xffffffffu, ((m & (kConvMaskVisited | kConvMaskWet)) == (kConvMaskVisited | kConvMaskWet)) ? 1 : 0);
   real m0 = real(0), m1 = real(0);
   if (active_mask != 0u) {
@@ -622,7 +622,8 @@ __device__ inline void flush_warp_conv(ConvCaseSummary* dst, int32_t wet, int32_
 
 template <class LayoutPolicy>
 __global__ void swstpc_direct_kernel(const real* ac2, const real* spcsig, const uint8_t* conv_mask, const int32_t* active_cases, int32_t nactive,
-                                     real* hist, ConvCaseSummary* summaries, int32_t np, int32_t mdc, int32_t msc, ConvParams cp) {
+                                     real* hist, ConvCaseSummary* summaries, int32_t np, int32_t mdc, int32_t msc, ConvParams cp,
+                                     int64_t mask_stride) {
   const int32_t ws = warpSize;
   const int32_t lane = static_cast<int32_t>(threadIdx.x) % ws;
   const int32_t wid_loc = static_cast<int32_t>(threadIdx.x) / ws;
@@ -635,7 +636,7 @@ __global__ void swstpc_direct_kernel(const real* ac2, const real* spcsig, const 
   const int64_t k = static_cast<int64_t>(gw - static_cast<int64_t>(compact) * wpc) * ws + lane;
   ConvPointOut po;
   if (k < np) {
-    const uint8_t m = conv_mask[k];
+    const uint8_t m = conv_mask[static_cast<int64_t>(slot) * mask_stride + k];
     real m0 = real(0), m1 = real(0);
     if ((m & (kConvMaskVisited | kConvMaskWet)) == (kConvMaskVisited | kConvMaskWet)) {
       const int32_t nb = mdc * msc;
@@ -657,7 +658,8 @@ __global__ void swstpc_direct_kernel(const real* ac2, const real* spcsig, const 
 }
 
 static __global__ void swstpc_dir_smem_kernel(const real* ac2, const real* spcsig, const uint8_t* conv_mask, const int32_t* active_cases, int32_t nactive,
-                                       real* hist, ConvCaseSummary* summaries, int32_t np, int32_t mdc, int32_t msc, ConvParams cp) {
+                                       real* hist, ConvCaseSummary* summaries, int32_t np, int32_t mdc, int32_t msc, ConvParams cp,
+                                       int64_t mask_stride) {
   extern __shared__ real s_mem[];
   const int32_t ws = warpSize;
   const int32_t wid_loc = static_cast<int32_t>(threadIdx.x) / ws;
@@ -670,7 +672,7 @@ static __global__ void swstpc_dir_smem_kernel(const real* ac2, const real* spcsi
   const int32_t slot = active_cases[compact];
   const int64_t k_base = static_cast<int64_t>(gw - static_cast<int64_t>(compact) * wpc) * ws;
   const int32_t npts = (np - k_base) < ws ? static_cast<int32_t>(np - k_base) : ws;
-  const uint8_t m = (lane < npts) ? conv_mask[k_base + lane] : uint8_t(0);
+  const uint8_t m = (lane < npts) ? conv_mask[static_cast<int64_t>(slot) * mask_stride + k_base + lane] : uint8_t(0);
   const bool need_any = __any_sync(0xffffffffu, ((m & (kConvMaskVisited | kConvMaskWet)) == (kConvMaskVisited | kConvMaskWet)) ? 1 : 0) != 0;
   real m0 = real(0), m1 = real(0);
   if (need_any) {
@@ -687,7 +689,7 @@ static __global__ void swstpc_dir_smem_kernel(const real* ac2, const real* spcsi
 
 static __global__ void swstpc_freq_smem_kernel(const real* ac2, const real* spcsig, const uint8_t* conv_mask, const int32_t* active_cases, int32_t nactive,
                                         real* hist, ConvCaseSummary* summaries, int32_t np, int32_t mdc, int32_t msc, int32_t freq_strip,
-                                        int32_t s_row, ConvParams cp) {
+                                        int32_t s_row, ConvParams cp, int64_t mask_stride) {
   extern __shared__ real s_mem[];
   const int32_t ws = warpSize;
   const int32_t wid_loc = static_cast<int32_t>(threadIdx.x) / ws;
@@ -700,7 +702,7 @@ static __global__ void swstpc_freq_smem_kernel(const real* ac2, const real* spcs
   const int32_t slot = active_cases[compact];
   const int64_t k_base = static_cast<int64_t>(gw - static_cast<int64_t>(compact) * wpc) * ws;
   const int32_t npts = (np - k_base) < ws ? static_cast<int32_t>(np - k_base) : ws;
-  const uint8_t m = (lane < npts) ? conv_mask[k_base + lane] : uint8_t(0);
+  const uint8_t m = (lane < npts) ? conv_mask[static_cast<int64_t>(slot) * mask_stride + k_base + lane] : uint8_t(0);
   const uint32_t active_mask = __ballot_sync(0xffffffffu, ((m & (kConvMaskVisited | kConvMaskWet)) == (kConvMaskVisited | kConvMaskWet)) ? 1 : 0);
   real m0 = real(0), m1 = real(0);
   if (active_mask != 0u) {

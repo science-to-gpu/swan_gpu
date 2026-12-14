@@ -1,17 +1,24 @@
 #!/usr/bin/env python3
-"""Generate publication-grade vector SVG (and optional PNG) benchmark charts for SWAN_GPU.
+"""Generate publication-grade vector SVG and high-DPI PNG benchmark charts for SWAN_GPU.
 
 Reads strictly verified measured [M] data from docs/site/data/benchmarks.json using
 tests.lib.swg_evidence.load_strict (standard library only, works under `python3 -I`).
-Zero matplotlib or third-party dependencies.
+Zero matplotlib or third-party dependencies. Fails closed if PNG rasterization or PNG
+integrity validation fails.
 """
-import math
-import os
-import shutil
-import subprocess
 import sys
-import xml.etree.ElementTree as ET
-from xml.sax.saxutils import escape
+
+sys.dont_write_bytecode = True
+
+import argparse  # noqa: E402
+import math  # noqa: E402
+import os  # noqa: E402
+import shutil  # noqa: E402
+import struct  # noqa: E402
+import subprocess  # noqa: E402
+import xml.etree.ElementTree as ET  # noqa: E402
+import zlib  # noqa: E402
+from xml.sax.saxutils import escape  # noqa: E402
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 SITE_DIR = os.path.dirname(SCRIPT_DIR)
@@ -235,7 +242,7 @@ def build_speedup_single_run(data):
     # Footnotes
     svg.text(32, 634, "* Tenerife child runs timed at 40fe94f on no-DISSURF diagnostic copies (h01 parent verbatim); v2.0.0 verbatim DISSURF decks: 0 / 3,138,359 float diffs.",
              size=10.5, fill=C_MUTED)
-    svg.text(32, 650, "+ Madsen (IBOT=3) & Collins (IBOT=2) VARFR timed at 40fe94f on the validation build (0 bit diffs); now gpu-validated (strict, sm_61) in v2.0.0.",
+    svg.text(32, 650, "+ Madsen (IBOT=3) & Collins (IBOT=2) VARFR timed at 40fe94f on the validation build (0 bit diffs); now gpu-validated (strict, sm_61 & sm_120) in v2.0.0.",
              size=10.5, fill=C_MUTED)
     svg.text(32, 666, "Source: docs/site/data/benchmarks.json (strict FP, max |\u0394Hs| = 0.000000 m against pinned serial SWAN 41.51 sha256 bbd80445...).",
              size=10.5, fill=C_MUTED)
@@ -511,44 +518,109 @@ def build_vram_and_architecture(data):
     return svg.render()
 
 
-def render_png_if_available(svg_path, png_path):
-    """Rasterize SVG to crisp PNG using ImageMagick (`magick`) when installed."""
+def verify_png_basic(png_path):
+    """Fail-closed PNG signature, chunk CRC, zero metadata text chunk, and IEND validation."""
+    with open(png_path, "rb") as f:
+        raw = f.read()
+    if len(raw) < 33 or raw[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(f"{os.path.basename(png_path)}: invalid PNG signature")
+    pos = 8
+    seen_ihdr = False
+    seen_idat = False
+    seen_iend = False
+    while pos + 12 <= len(raw):
+        length = struct.unpack(">I", raw[pos:pos + 4])[0]
+        ctype = raw[pos + 4:pos + 8]
+        end = pos + 8 + length
+        if end + 4 > len(raw):
+            raise ValueError(f"{os.path.basename(png_path)}: truncated chunk {ctype!r}")
+        payload = raw[pos + 8:end]
+        crc_want = struct.unpack(">I", raw[end:end + 4])[0]
+        if (zlib.crc32(ctype + payload) & 0xFFFFFFFF) != crc_want:
+            raise ValueError(f"{os.path.basename(png_path)}: CRC mismatch in {ctype!r}")
+        if ctype in (b"tEXt", b"zTXt", b"iTXt"):
+            raise ValueError(f"{os.path.basename(png_path)}: unexpected PNG metadata chunk {ctype.decode('ascii')}")
+        if ctype == b"IHDR":
+            if seen_ihdr or length != 13:
+                raise ValueError(f"{os.path.basename(png_path)}: invalid/duplicate IHDR")
+            seen_ihdr = True
+        elif ctype == b"IDAT":
+            seen_idat = True
+        elif ctype == b"IEND":
+            if length != 0 or end + 4 != len(raw):
+                raise ValueError(f"{os.path.basename(png_path)}: invalid IEND or trailing bytes")
+            seen_iend = True
+            break
+        pos = end + 4
+    if not (seen_ihdr and seen_idat and seen_iend):
+        raise ValueError(f"{os.path.basename(png_path)}: incomplete PNG structure")
+
+
+def render_png_required(svg_path, png_path):
+    """Rasterize SVG to crisp PNG using ImageMagick (`magick`); fail closed if unavailable or invalid."""
     magick = shutil.which("magick")
     if not magick:
-        return False
+        raise RuntimeError("ImageMagick 'magick' not found in PATH (PNG rasterization is required)")
     cmd = [
         magick, "-background", "white", "-density", "144", svg_path,
         "-strip", "-define", "png:exclude-chunk=tEXt,zTXt,iTXt,date,time",
         "-define", "png:compression-level=9", png_path,
     ]
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    return res.returncode == 0 and os.path.isfile(png_path)
+    if res.returncode != 0 or not os.path.isfile(png_path):
+        raise RuntimeError(f"magick failed for {os.path.basename(svg_path)} (rc={res.returncode}): {res.stderr.strip()}")
+    verify_png_basic(png_path)
 
 
-def main():
-    data = load_strict(DATA_PATH)
-    os.makedirs(OUT_DIR, exist_ok=True)
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Generate SWAN_GPU legacy benchmark SVG + PNG charts.")
+    ap.add_argument("--data", default=DATA_PATH, help="Path to benchmarks.json")
+    ap.add_argument("--out-dir", default=OUT_DIR, help="Output directory for SVG/PNG charts")
+    ap.add_argument("--only", default="", help="Optional comma-separated chart stems to render")
+    ap.add_argument("--svg-only", action="store_true",
+                    help="Emit validated SVGs only (explicit CI mode; default requires magick PNG rasterization)")
+    args = ap.parse_args(argv)
+
+    data = load_strict(os.path.abspath(args.data))
+    out_dir = os.path.abspath(args.out_dir)
+    os.makedirs(out_dir, exist_ok=True)
     builders = [
         ("speedup_single_run", build_speedup_single_run),
         ("throughput_batched", build_throughput_batched),
         ("fidelity_scorecard", build_fidelity_scorecard),
         ("vram_and_architecture", build_vram_and_architecture),
     ]
+    if args.only:
+        want = {s.strip() for s in args.only.split(",") if s.strip()}
+        known = {s for s, _ in builders}
+        unknown = sorted(want - known)
+        if unknown:
+            print(f"[charts] unknown --only stem(s): {unknown}", file=sys.stderr)
+            return 2
+        builders = [(s, fn) for s, fn in builders if s in want]
+
     total_bytes = 0
     for stem, fn in builders:
         xml_text = fn(data)
         # Validate well-formed XML immediately before writing
         ET.fromstring(xml_text)
-        svg_path = os.path.join(OUT_DIR, stem + ".svg")
+        svg_path = os.path.join(out_dir, stem + ".svg")
         with open(svg_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(xml_text)
         sz_svg = os.path.getsize(svg_path)
         total_bytes += sz_svg
-        png_path = os.path.join(OUT_DIR, stem + ".png")
-        png_ok = render_png_if_available(svg_path, png_path)
-        sz_png = os.path.getsize(png_path) if png_ok else 0
+        if args.svg_only:
+            print(f"[charts] {stem}.svg ({sz_svg} B) (svg-only)")
+            continue
+        png_path = os.path.join(out_dir, stem + ".png")
+        try:
+            render_png_required(svg_path, png_path)
+        except (RuntimeError, ValueError, OSError) as ex:
+            print(f"[charts] FAIL: {ex}", file=sys.stderr)
+            return 1
+        sz_png = os.path.getsize(png_path)
         total_bytes += sz_png
-        print(f"[charts] {stem}.svg ({sz_svg} B)" + (f" + {stem}.png ({sz_png} B)" if png_ok else " (no png rasterizer)"))
+        print(f"[charts] {stem}.svg ({sz_svg} B) + {stem}.png ({sz_png} B)")
     print(f"[charts] total assets: {total_bytes} B ({total_bytes / 1024.0:.1f} KiB)")
     return 0
 

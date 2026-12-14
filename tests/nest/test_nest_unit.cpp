@@ -818,6 +818,208 @@ static void test_serve_spb_release_refusal() {
   CHECK(::rmdir(dir.c_str()) == 0);
 }
 
+// ---------------------------------------------------------------- lane stage21-parent-specout:
+// Arbitrary-point SPECOUT (parse_points_file, build_plan_points AFREQ/RFREQ, ICUR!=0 fail-closed)
+// and stream-ordered CudaExtractor::run_stream / fetch_raw_stream / fetch_head_stream.
+static void test_specout_points_and_streams() {
+  // parse_points_file positive + fail-closed negative cases (A1: strict 1-pair-per-record subset of SWAN REFIXY)
+  {
+    std::vector<double> xy;
+    std::string err;
+    CHECK(parse_points_file("\n-16.75 28.07\n\n-1.6745D+01 2.8045d+01\n", &xy, &err) &&
+          err.empty() && xy.size() == 4u && xy[0] == -16.75 && xy[1] == 28.07 && xy[2] == -16.745 &&
+          xy[3] == 28.045);
+    CHECK(!parse_points_file("", &xy, &err) && xy.empty() && !err.empty());
+    CHECK(!parse_points_file("1200 2100 1300 2200\n", &xy, &err) && xy.empty());  // A1: >2 per record
+    CHECK(!parse_points_file("$ comment\n-16.75 28.07\n", &xy, &err) && xy.empty());  // A1: REFIXY ERR=20
+    CHECK(!parse_points_file("! comment\n-16.75 28.07\n", &xy, &err) && xy.empty());
+    CHECK(!parse_points_file("# comment\n-16.75 28.07\n", &xy, &err) && xy.empty());
+    CHECK(!parse_points_file("-16.75\n28.07\n", &xy, &err) && xy.empty());
+    CHECK(!parse_points_file("-16.75\n", &xy, &err) && xy.empty());
+    CHECK(!parse_points_file("-16.75 28.07 -16.74\n", &xy, &err) && xy.empty());
+    CHECK(!parse_points_file("nan 28.07\n", &xy, &err) && xy.empty());
+    CHECK(!parse_points_file("-16.75 inf\n", &xy, &err) && xy.empty());
+    CHECK(!parse_points_file("1e400 28.07\n", &xy, &err) && xy.empty());
+    CHECK(!parse_points_file("0x1.0p0 28.07\n", &xy, &err) && xy.empty());
+    CHECK(!parse_points_file("1.0 2.0", nullptr, &err));
+  }
+  // build_plan_points + AFREQ/RFREQ + dry/land/ZERO/out-of-grid + ICUR!=0 fail-closed
+  {
+    Synth s = synth(17);
+    s.dep2[static_cast<size_t>(kg(s.g, 4, 2) - 1)] = 0.05f;  // dry corner (DEP <= DEPMIN)
+    const int64_t nbin = int64_t(s.g.mdc) * s.g.msc;
+    for (int64_t b = 0; b < nbin; ++b) s.ac2[static_cast<size_t>(int64_t(kg(s.g, 6, 4) - 1) * nbin + b)] = 0.0f;
+    const std::vector<double> xy = {
+        0.0, 0.0,       // (1,1) land -> NODATA
+        2.0, 2.0,       // wet interior -> FACTOR
+        0.3, 0.5,       // nearshore next to land (1,1) -> partial weight sumww < 1 -> FACTOR
+        3.0, 1.0,       // (4,2) shallow dry -> NODATA
+        5.0, 3.0,       // (6,4) wet zero energy -> ZERO
+        -3.0, 2.0,      // out-of-grid negative -> NODATA
+        10000.0, 2.0,   // far out-of-grid positive -> NODATA (no int32 overflow)
+    };
+    NestPlan p_abs, p_rel;
+    CHECK(build_plan_points(s.g, xy, kAFreq, &p_abs).empty());
+    CHECK(build_plan_points(s.g, xy, kRFreq, &p_rel).empty());
+    CHECK(p_abs.mip == 7 && p_abs.header.freq_kind == kAFreq && p_rel.header.freq_kind == kRFreq);
+    ExtractRaw raw;
+    extract_cpu(p_abs, s.ac2.data(), s.dep2.data(), &raw);
+    CHECK(raw.nonfinite == 0);
+    CHECK(raw.status[0] == kNoData && raw.status[1] == kFactor && raw.status[2] == kFactor &&
+          raw.status[3] == kNoData && raw.status[4] == kZero && raw.status[5] == kNoData && raw.status[6] == kNoData);
+    NestBnd b_abs;
+    std::string txt;
+    CHECK(finalize(p_abs, raw, &b_abs).empty() && write_ascii(b_abs, &txt).empty());
+    CHECK(txt.find("AFREQ") != std::string::npos && txt.find("ZERO\n") != std::string::npos &&
+          txt.find("NODATA\n") != std::string::npos);
+
+    // Fail-closed: ICUR != 0 refused for ABS, allowed for REL; A2 attestation flags; A3 I6 limit; invalid xy refused
+    ParentGrid gc = s.g;
+    gc.icur = 1;
+    NestPlan bad;
+    CHECK(!build_plan_points(gc, xy, kAFreq, &bad).empty());
+    CHECK(build_plan_points(gc, xy, kRFreq, &bad).empty());
+    gc = s.g; gc.have_inrhog = false; CHECK(!build_plan_points(gc, xy, kAFreq, &bad).empty());
+    gc = s.g; gc.have_dec_spec = false; CHECK(!build_plan_points(gc, xy, kAFreq, &bad).empty());
+    gc = s.g; gc.have_ovexcv = false; CHECK(!build_plan_points(gc, xy, kAFreq, &bad).empty());
+    gc = s.g; gc.have_xoffs = false; CHECK(!build_plan_points(gc, xy, kAFreq, &bad).empty());
+    gc = s.g; gc.have_bnaut = false; CHECK(!build_plan_points(gc, xy, kAFreq, &bad).empty());
+    gc = s.g; gc.inrhog = 1; CHECK(!build_plan_points(gc, xy, kAFreq, &bad).empty());
+    gc = s.g; gc.dec_spec = 5; CHECK(!build_plan_points(gc, xy, kAFreq, &bad).empty());
+    CHECK(!build_plan_points(s.g, {}, kAFreq, &bad).empty());
+    CHECK(!build_plan_points(s.g, {1.0}, kAFreq, &bad).empty());
+    CHECK(!build_plan_points(s.g, {std::nan(""), 1.0}, kAFreq, &bad).empty());
+    {  // A3: 1,000,000 locations overflows SWAN I6 -> refused
+      std::vector<double> xy_1m(static_cast<size_t>(kMaxAsciiLoc + 1) * 2u, 2.0);
+      CHECK(!build_plan_points(s.g, xy_1m, kAFreq, &bad).empty());
+      NestGridSpec ns_1m{1.0, 1.0, 0.0f, 1.0f, 1.0f, 250000, 250000};
+      CHECK(!build_plan(s.g, ns_1m, &bad).empty());
+    }
+
+    // Stream-ordered CudaExtractor on a cudaStreamNonBlocking stream vs extract_cpu
+    std::string why;
+    if (CudaExtractor::available(&why)) {
+      void *stream = nullptr, *da = nullptr, *dd = nullptr;
+      CudaExtractor cx;
+      ExtractRaw rg;
+      std::vector<int32_t> hst;
+      std::vector<float> hfac;
+      int64_t hnf = -1;
+      const bool ok = dev_stream_create(&stream).empty() && stream != nullptr && cx.prepare(p_abs).empty() &&
+                      dev_alloc(&da, s.ac2.size() * 4).empty() && dev_alloc(&dd, s.dep2.size() * 4).empty() &&
+                      dev_upload(da, s.ac2.data(), s.ac2.size() * 4).empty() &&
+                      dev_upload(dd, s.dep2.data(), s.dep2.size() * 4).empty() && dev_sync().empty() &&
+                      cx.run_stream(static_cast<const float*>(da), static_cast<const float*>(dd), stream).empty() &&
+                      cx.fetch_raw_stream(&rg, stream).empty() &&
+                      cx.fetch_head_stream(&hst, &hfac, &hnf, stream).empty();
+      CHECK(ok);
+      CHECK(rg.status == raw.status && rg.nonfinite == raw.nonfinite);
+      CHECK(std::memcmp(rg.facout.data(), raw.facout.data(), raw.facout.size() * 4) == 0);
+      CHECK(std::memcmp(rg.values.data(), raw.values.data(), raw.values.size() * 4) == 0);
+      CHECK(hst == rg.status && hnf == rg.nonfinite &&
+            std::memcmp(hfac.data(), rg.facout.data(), rg.facout.size() * 4) == 0);
+      dev_free(da);
+      dev_free(dd);
+      CHECK(dev_stream_destroy(stream).empty());
+    }
+  }
+  // A2: parent_from_capsule_bytes attestation of INRHOG, DEC_SPEC, OVEXCV1/2/4/22, BNAUT, XOFFS/YOFFS
+  {
+    auto make_cap = [&](bool put_inrhog, int32_t inrhog_v, bool put_dec, int32_t dec_v, bool put_ov, float ov4,
+                        float ov22, bool put_bnaut, bool put_offs) -> std::vector<uint8_t> {
+      char tmpl[] = "/dev/shm/swg-spec-cap-XXXXXX";
+      const char* base = ::mkdtemp(tmpl);
+      CHECK(base != nullptr);
+      const std::string p = std::string(base) + "/c.swgc";
+      {
+        swg::FileSink sink(p);
+        swg::CapsuleWriter w(sink);
+        std::string err;
+        bool ok = sink.ok() && w.begin();
+        auto pi = [&](const char* k, int32_t v) {
+          swg::EntryMeta m; m.name = k; m.klass = SWG_CASE; m.dtype = SWG_I32;
+          ok = ok && w.put(m, &v, &err);
+        };
+        auto pl = [&](const char* k, int32_t v) {
+          swg::EntryMeta m; m.name = k; m.klass = SWG_CASE; m.dtype = SWG_LOGICAL;
+          ok = ok && w.put(m, &v, &err);
+        };
+        auto pf = [&](const char* k, float v) {
+          swg::EntryMeta m; m.name = k; m.klass = SWG_CASE; m.dtype = SWG_F32;
+          ok = ok && w.put(m, &v, &err);
+        };
+        auto pa = [&](const char* k, int32_t cls, int32_t dt, std::initializer_list<int64_t> sh, const void* ptr) {
+          swg::EntryMeta m; m.name = k; m.klass = cls; m.dtype = dt; m.rank = static_cast<int32_t>(sh.size());
+          size_t i = 0; for (int64_t d : sh) { m.shape[i] = d; m.lbound[i] = 1; ++i; }
+          ok = ok && w.put(m, ptr, &err);
+        };
+        Synth s = synth(9);
+        const int32_t mcmvar = 4, jdp2 = 2;
+        std::vector<float> xc(static_cast<size_t>(s.g.mxc * s.g.myc), 0.f), yc(xc.size(), 0.f);
+        std::vector<float> spcdir(static_cast<size_t>(s.g.mdc * 6), 0.f);
+        for (int32_t i = 0; i < s.g.mdc; ++i) spcdir[static_cast<size_t>(i)] = s.g.spcdir1[static_cast<size_t>(i)];
+        std::vector<float> compda(static_cast<size_t>(s.g.mcgrd * mcmvar), 10.f);
+        pi("MXC", s.g.mxc); pi("MYC", s.g.myc); pi("MCGRD", s.g.mcgrd); pi("MDC", s.g.mdc); pi("MSC", s.g.msc);
+        pi("MXF", 1); pi("MYF", 1); pi("KREPTX", 0); pi("OPTG", 1); pi("KSPHER", 0); pi("NUMOBS", 0);
+        pi("NSTATM", 0); pi("ICUR", 0); pi("JDP2", jdp2); pi("MCMVAR", mcmvar);
+        pl("ONED", 0);
+        if (put_inrhog) pi("INRHOG", inrhog_v);
+        if (put_dec) pi("DEC_SPEC", dec_v);
+        if (put_bnaut) pl("BNAUT", 0);
+        if (put_offs) { pl("LXOFFS", 1); pf("XOFFS", 10.f); pf("YOFFS", 20.f); }
+        if (put_ov) { pf("OVEXCV1", -1.e10f); pf("OVEXCV2", -1.e10f); pf("OVEXCV4", ov4); pf("OVEXCV22", ov22); }
+        pf("DX", s.g.dx); pf("DY", s.g.dy); pf("XPC", 0.f); pf("YPC", 0.f); pf("ALPC", 0.f);
+        pf("PI", s.g.pi); pf("DNORTH", 90.f); pf("DEPMIN", 0.05f); pf("RHO", 1025.f); pf("GRAV", 9.81f);
+        pa("KGRPNT", SWG_CASE, SWG_I32, {s.g.mxc, s.g.myc}, s.g.kgrpnt.data());
+        pa("SPCSIG", SWG_CASE, SWG_F32, {s.g.msc}, s.g.spcsig.data());
+        pa("SPCDIR", SWG_CASE, SWG_F32, {s.g.mdc, 6}, spcdir.data());
+        pa("XCGRID", SWG_CASE, SWG_F32, {s.g.mxc, s.g.myc}, xc.data());
+        pa("YCGRID", SWG_CASE, SWG_F32, {s.g.mxc, s.g.myc}, yc.data());
+        pa("COMPDA", SWG_STATE, SWG_F32, {s.g.mcgrd, mcmvar}, compda.data());
+        ok = ok && w.finish() && sink.close();
+        CHECK(ok);
+      }
+      std::vector<uint8_t> out;
+      std::FILE* f = std::fopen(p.c_str(), "rb");
+      uint8_t buf[4096];
+      size_t n;
+      while (f && (n = std::fread(buf, 1, sizeof buf, f)) > 0) out.insert(out.end(), buf, buf + n);
+      if (f) std::fclose(f);
+      ::unlink(p.c_str());
+      ::rmdir(base);
+      return out;
+    };
+    const std::vector<double> pt = {12.0, 22.0};
+    ParentGrid g;
+    std::vector<float> dep2;
+    NestPlan plan;
+    // Complete valid capsule with custom OVEXCV4=-55, OVEXCV22=-88 -> accepted & propagated
+    CHECK(parent_from_capsule_bytes(make_cap(true, 0, true, 4, true, -55.f, -88.f, true, true), "ok", &g, &dep2).empty());
+    CHECK(g.have_inrhog && g.have_dec_spec && g.have_ovexcv && g.have_bnaut && g.have_xoffs && g.have_yoffs);
+    CHECK(g.ovexcv4 == -55.f && g.ovexcv22 == -88.f && g.xoffs == 10.f && g.yoffs == 20.f && g.bnaut == 0);
+    CHECK(build_plan_points(g, pt, kAFreq, &plan).empty() && plan.sc.ovexcv4 == -55.f && plan.header.exc_value == -88.f);
+    // SET INRHOG 1 capsule -> refused by BOTH build_plan_points and build_plan
+    CHECK(parent_from_capsule_bytes(make_cap(true, 1, true, 4, true, -99.f, -99.f, true, true), "inrhog1", &g, &dep2).empty());
+    CHECK(!build_plan_points(g, pt, kAFreq, &plan).empty());
+    NestGridSpec ns{11.0, 21.0, 0.f, 2.f, 2.f, 2, 2};
+    CHECK(!build_plan(g, ns, &plan).empty());
+    // DEC_SPEC=5 capsule -> refused
+    CHECK(parent_from_capsule_bytes(make_cap(true, 0, true, 5, true, -99.f, -99.f, true, true), "dec5", &g, &dep2).empty());
+    CHECK(!build_plan_points(g, pt, kAFreq, &plan).empty());
+    // Missing INRHOG / DEC_SPEC / OVEXCV / BNAUT / XOFFS -> refused by build_plan_points
+    CHECK(parent_from_capsule_bytes(make_cap(false, 0, true, 4, true, -99.f, -99.f, true, true), "no_inrhog", &g, &dep2).empty());
+    CHECK(!g.have_inrhog && !build_plan_points(g, pt, kAFreq, &plan).empty());
+    CHECK(parent_from_capsule_bytes(make_cap(true, 0, false, 4, true, -99.f, -99.f, true, true), "no_dec", &g, &dep2).empty());
+    CHECK(!g.have_dec_spec && !build_plan_points(g, pt, kAFreq, &plan).empty());
+    CHECK(parent_from_capsule_bytes(make_cap(true, 0, true, 4, false, -99.f, -99.f, true, true), "no_ov", &g, &dep2).empty());
+    CHECK(!g.have_ovexcv && !build_plan_points(g, pt, kAFreq, &plan).empty());
+    CHECK(parent_from_capsule_bytes(make_cap(true, 0, true, 4, true, -99.f, -99.f, false, true), "no_bnaut", &g, &dep2).empty());
+    CHECK(!g.have_bnaut && !build_plan_points(g, pt, kAFreq, &plan).empty());
+    CHECK(parent_from_capsule_bytes(make_cap(true, 0, true, 4, true, -99.f, -99.f, true, false), "no_offs", &g, &dep2).empty());
+    CHECK(!g.have_xoffs && !build_plan_points(g, pt, kAFreq, &plan).empty());
+  }
+}
+
 int main() {
   test_formats();
   test_branches();
@@ -828,6 +1030,7 @@ int main() {
   test_hotfile_binding();
   test_confined_fs();
   test_serve_spb_release_refusal();
+  test_specout_points_and_streams();
   std::printf("test_nest_unit: %d passed, %d failed\n", g_pass, g_fail);
   return g_fail == 0 ? 0 : 1;
 }

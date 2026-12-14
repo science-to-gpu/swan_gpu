@@ -68,26 +68,7 @@ SWG_FN double m1_load_f64(const real* p) {
 }
 SWG_FN bool m1_finite(real x) { return math::detail::f32_to_u32(x - x) == 0u; }
 
-// Non-contracted ADDDIS arithmetic (strict + prod bitwise parity, FINDINGS E22a).
-SWG_FN real m1_ad_mul(real a, real b) {
-#if defined(__CUDA_ARCH__)
-  return __fmul_rn(a, b);
-#else
-  real p = a * b;
-#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__))
-  __asm__("" : "+x"(p));
-#elif defined(__GNUC__) && defined(__aarch64__)
-  __asm__("" : "+w"(p));
-#else
-  volatile real vp = p;
-  p = vp;
-#endif
-  return p;
-#endif
-}
-SWG_FN real m1_ad_add(real a, real b) { return math::detail::add_f(a, b); }
-SWG_FN real m1_ad_sub(real a, real b) { return math::detail::sub_f(a, b); }
-SWG_FN real m1_ad_abs(real a) { return a < real(0) ? -a : a; }
+// Non-contracted ADDDIS helpers m1_ad_{mul,add,sub,abs} are defined once in phys/m1pos_fast.h.
 SWG_FN real m1_ch_add(real a, real b) { return a + b; }
 SWG_FN real m1_ch_sub(real a, real b) { return a - b; }
 
@@ -251,12 +232,19 @@ SWG_FN uint64_t m1pos_swsip_solve(int32_t mdc, int32_t msc, int32_t idcmin, int3
 }
 
 // Unified ADDDIS column store (swancom5.ftn:5117-5147), scalar arguments (zero local arrays -> zero stack spills!).
+// Returns count of non-finite folded sums or non-finite accumulated COMPDA column stores so callers latch kM1CntNonFinite.
 template <class ColPtr>
-SWG_FN void m1pos_adddis_store(real dis1, real dis2, real dis3, real gen1, real red1, real red2, real tr1, real tr2, real arad,
-                               ColPtr col_ptr, real tr3 = real(0)) {
+SWG_FN uint64_t m1pos_adddis_store(real dis1, real dis2, real dis3, real gen1, real red1, real red2, real tr1, real tr2, real arad,
+                                   ColPtr col_ptr, real tr3 = real(0)) {
+  uint64_t nf = 0ull;
   auto add = [&](int32_t t, real val) {
+    if (!m1_finite(val)) ++nf;
     real* const pc = col_ptr(t);
-    if (pc) *pc = m1_ch_add(*pc, val);
+    if (pc) {
+      const real nv = m1_ch_add(*pc, val);
+      if (!m1_finite(nv)) ++nf;
+      *pc = nv;
+    }
   };
   const real z = real(0);
   add(kM1TgtDSXW, dis1);
@@ -299,15 +287,16 @@ SWG_FN void m1pos_adddis_store(real dis1, real dis2, real dis3, real gen1, real 
   add(kM1TgtTRAN, sum_t);
 
   add(kM1TgtRADS, arad);
+  return nf;
 }
 
 // Full SWAN-ordered serial ADDDIS reference fold (swancom5.ftn:5025-5148), zero local arrays -> zero stack spills!
 // Every product uses m1_ad_mul and every intermediate add/sub uses m1_ad_add/m1_ad_sub so strict & prod match
-// the prepared fast path bit-for-bit across all 8 live terms.
+// the prepared fast path bit-for-bit across all 8 live terms. Returns count of non-finite folds/stores (incl. JLEAK).
 template <class LayoutPolicy, class ColPtr>
-SWG_FN void m1pos_adddis_serial(BinView<const real, LayoutPolicy> own, const real* spcsig, int32_t mdc, int32_t msc,
-                                const M1PosParams& mp, const real* mask, const real* w, bool wcap_on, int32_t idcmin, int32_t idcmax,
-                                ColPtr col_ptr) {
+SWG_FN uint64_t m1pos_adddis_serial(BinView<const real, LayoutPolicy> own, const real* spcsig, int32_t mdc, int32_t msc,
+                                    const M1PosParams& mp, const real* mask, const real* w, bool wcap_on, int32_t idcmin, int32_t idcmax,
+                                    ColPtr col_ptr) {
   const M1PosWsOff& o = mp.ws;
   const int32_t nb = mdc * msc;
   const real* const wcap_c = w + o.wcap;
@@ -402,8 +391,11 @@ SWG_FN void m1pos_adddis_serial(BinView<const real, LayoutPolicy> own, const rea
       arad = m1_ad_abs(arad);
     }
   }
+  uint64_t nf = 0ull;
+  if (!m1_finite(leak)) ++nf;
   if (pleak) *pleak = leak;
-  m1pos_adddis_store(dis1, dis2, dis3, gen1, red1, red2, tr1, tr2, arad, col_ptr, tr3);
+  nf += m1pos_adddis_store(dis1, dis2, dis3, gen1, red1, red2, tr1, tr2, arad, col_ptr, tr3);
+  return nf;
 }
 
 template <class LayoutPolicy>
@@ -512,14 +504,19 @@ struct M1PosPointFn {
   SWG_M1F_NOINLINE static void phase_post_write(const M1PosFastViews* __restrict__ vp, int32_t slot, int32_t itask, real* smem) {
     m1fast_impl::run_post_write<LayoutPolicy, FpProfile, kMutants, Lane>(vp, slot, itask, smem);
   }
+  template <class Lane>
+  SWG_M1F_NOINLINE static void phase_post_dsxs(const M1PosFastViews* __restrict__ vp, int32_t slot, int32_t itask, real* smem) {
+    m1fast_impl::run_post_dsxs<FpProfile, kMutants, Lane>(vp, slot, itask, smem);
+  }
 
   template <class Lane>
   SWG_FN static void run(const M1PosFastViews& v, CaseHandle c, TaskHandle th, M1PosWorkspace<LayoutPolicy>& mws, Lane& lane) {
     if constexpr (kIsSmemFast) {
       const int32_t slot = c.resident_slot;
       const int32_t itask = th.task_idx;
-      const TTaskGeom& g = v.geom[itask];
-      const TTaskState& st = v.tstate[itask];
+      const int64_t d_tk = static_cast<int64_t>(slot) * v.depth_task_stride;
+      const TTaskGeom& g = v.geom[d_tk + itask];
+      const TTaskState& st = v.tstate[d_tk + itask];
       M1PosCaseState& cs = v.cases[slot];
       const bool lead = lane.leader();
       if (lead) lane.count_add_u64(cs.counters, kTCntTasks, 1ull);
@@ -579,6 +576,7 @@ struct M1PosPointFn {
       phase_strsd_solpre<Lane>(vp, slot, itask, smem);
       phase_thomas<Lane>(vp, slot, itask, smem);
       phase_post_write<Lane>(vp, slot, itask, smem);
+      if (ldg_ro(&cs.mp.dsxs_fast) != 0) phase_post_dsxs<Lane>(vp, slot, itask, smem);
       return;
     } else {
     PointWorkspace<LayoutPolicy>& ws = mws.pw;
@@ -586,8 +584,10 @@ struct M1PosPointFn {
     using TCBins = BinView<const real, LayoutPolicy>;
     const int32_t slot = c.resident_slot;
     const int32_t itask = th.task_idx;
-    const TTaskGeom& g = v.geom[itask];
-    const TTaskState& st = v.tstate[itask];
+    const int64_t d_tk = static_cast<int64_t>(slot) * v.depth_task_stride;
+    const int64_t d_pt = static_cast<int64_t>(slot) * v.depth_pt_stride;
+    const TTaskGeom& g = v.geom[d_tk + itask];
+    const TTaskState& st = v.tstate[d_tk + itask];
     M1PosCaseState& cs = v.cases[slot];
     const TParams& p = cs.params;
     const M1PosParams& mp = cs.mp;
@@ -595,6 +595,7 @@ struct M1PosPointFn {
     const int32_t nb = v.nbins, mdc = v.mdc, msc = v.msc;
     const int64_t np = v.npoint;
     const int64_t kown = ldg_ro(&g.k[0]) - 1;
+    const int64_t dkown = d_pt + kown;
     real* const base = v.ac2 + static_cast<int64_t>(slot) * np * nb;
     const TBins own{base + kown * nb, mdc, msc};
     const TCBins own_c{own.p, mdc, msc};
@@ -630,8 +631,10 @@ struct M1PosPointFn {
       return;
     }
 
-    const real* const cg1 = v.cgo + kown * msc;
-    const real* const kw1 = v.kwave + kown * msc;
+    const real* const cgo_slot = v.cgo + d_pt * msc;
+    const real* const kw_slot = v.kwave + d_pt * msc;
+    const real* const cg1 = cgo_slot + kown * msc;
+    const real* const kw1 = kw_slot + kown * msc;
     const int32_t idcmin = ldg_ro(&st.idcmin), idcmax = ldg_ro(&st.idcmax);
     const bool cadzero = (st_flags & kTCadZero) != 0;
     const bool dspher = mp.dspher != 0 && !(kMutants && mp.mutant == kM1MutDspherSkip);
@@ -641,10 +644,10 @@ struct M1PosPointFn {
 
     // ---- Phase 0: prep (SWPSEL mask + SPROSD ca/cx/cy) + DSPHER CTTMP + Q3 canary -----------------------
     {
-      const real* const kw2 = v.kwave + static_cast<int64_t>(ldg_ro(&g.k[1]) - 1) * msc;
-      const real* const kw3 = v.kwave + static_cast<int64_t>(ldg_ro(&g.k[2]) - 1) * msc;
-      const real* const kw4 = v.kwave + static_cast<int64_t>(ldg_ro(&g.k[3]) - 1) * msc;
-      const real* const kw5 = v.kwave + static_cast<int64_t>(ldg_ro(&g.k[4]) - 1) * msc;
+      const real* const kw2 = kw_slot + static_cast<int64_t>(ldg_ro(&g.k[1]) - 1) * msc;
+      const real* const kw3 = kw_slot + static_cast<int64_t>(ldg_ro(&g.k[2]) - 1) * msc;
+      const real* const kw4 = kw_slot + static_cast<int64_t>(ldg_ro(&g.k[3]) - 1) * msc;
+      const real* const kw5 = kw_slot + static_cast<int64_t>(ldg_ro(&g.k[4]) - 1) * msc;
       transport_prep_active(g, cadzero, mdc, msc, cg1, kw1, kw2, kw3, kw4, kw5, v.spcsig, v.ecos, v.esin, ws, lane);
     }
     if (dspher) {
@@ -711,7 +714,7 @@ struct M1PosPointFn {
     }
 
     // ---- Phase 2: SINTGRL (+ EMAX rescale, all moments, URSELL/BIPHAS, BRKPAR/FRABRE, JHS) --------------
-    const real dep = ldg_ro(&v.dep2[kown]);
+    const real dep = ldg_ro(&v.dep2[dkown]);
     const real fxd = ldg_ro(&p.frintf_x_ddir);
     const real frintf = ldg_ro(&p.frintf);
     {
@@ -719,7 +722,7 @@ struct M1PosPointFn {
       const real* const sp2 = v.sigpow6 + msc;
       const real* const sp3 = v.sigpow6 + 2 * msc;
       const real* const sp5 = v.sigpow6 + 4 * msc;
-      const real* const sh2 = v.sinh2 + kown * msc;
+      const real* const sh2 = v.sinh2 + dkown * msc;
       real* const fs = ws.fs;
       real* const fs2 = w + o.fs2;
       lane.for_bins(msc, [=](int32_t is) {
@@ -922,7 +925,7 @@ struct M1PosPointFn {
               scal[kMS_Cfbot] = real(0);
               lane.count_add_u64(cs.counters, kM1CntSbotDevUncovered, 1ull);  // VARFR plane not bound: fail closed
             } else {
-              const real frc = mp.varfr != 0 ? ldg_ro(&v.frcoef[kown]) : mp.frc_const;
+              const real frc = mp.varfr != 0 ? ldg_ro(&v.frcoef[dkown]) : mp.frc_const;
               const M1SbotCf sc = m1_sbot_unpack(m1_sbot_cfbot_packed(mp.ibot, frc, mp.pbot4, ubot, abrbot, mp.grav));
               scal[kMS_Cfbot] = sc.cfbot;
               lane.count_add_u64(cs.counters, kM1CntSbotCf, 1ull);
@@ -1024,12 +1027,12 @@ struct M1PosPointFn {
       if (mp.itriad > 0 && (mp.icur == 0 || cs.iter > 1)) {
         uint32_t tev = 0u;
         if (mp.itriad == 1) {
-          const real* const qtl2 = v.lta_qtl2 + kown * (2 * msc);
+          const real* const qtl2 = v.lta_qtl2 + dkown * (2 * msc);
           tev = lta_prepare<kMutants>(lane, mp.triad, mdc, msc, ac2_at, v.spcsig, qtl2, smebrk, urs, biph, idcmin, idcmax, w + o.tri_buf,
                                       w + o.nl_tmp, &lta_prep);
         } else if (mp.itriad == 5) {
           if (v.dcta_qtl2 != nullptr) {
-            const real* const qtl2 = v.dcta_qtl2 + kown * static_cast<int64_t>(2 * mp.triad.msc4d);
+            const real* const qtl2 = v.dcta_qtl2 + dkown * static_cast<int64_t>(2 * mp.triad.msc4d);
             tev = dcta_prepare_with_qtl2<kMutants>(lane, mp.triad, mdc, msc, ac2_at, v.spcsig, v.qtl1, qtl2, smebrk, urs, biph, dep,
                                                    idcmin, idcmax, w + o.tri_buf, &dcta_prep);
           } else {
@@ -1064,13 +1067,13 @@ struct M1PosPointFn {
       const real* const ecos = v.ecos;
       const real* const esin = v.esin;
       const real* const mask_p = ws.mask;
-      const M1PosSlTask* const sl_ptr = v.sl_task ? &v.sl_task[itask] : nullptr;
+      const M1PosSlTask* const sl_ptr = v.sl_task ? &v.sl_task[d_tk + itask] : nullptr;
       const bool sl_active = (sl_ptr != nullptr && ldg_ro(&sl_ptr->active) != 0);
       const bool dyndep_itfre = (mp.dyndep_itfre != 0);
 
       // ---- Pass 3a: SOURCE (SWAN 41.51 swancom1.ftn:7293-7630) ----
       {
-        const SbotEntry* const sbt = (kHasCoastalNl && mp.ibot >= 1 && v.sbot) ? (v.sbot + kown * msc) : nullptr;
+        const SbotEntry* const sbt = (kHasCoastalNl && mp.ibot >= 1 && v.sbot) ? (v.sbot + dkown * msc) : nullptr;
         const bool sbot_cf = kHasCoastalNl && mp.ibot >= 2;
         const real cfbot = sbot_cf ? scal[kMS_Cfbot] : real(0);
         SurfScalars ss{};
@@ -1197,7 +1200,7 @@ struct M1PosPointFn {
         const real rdx0 = ldg_ro(&g.rdx[0]), rdx1 = ldg_ro(&g.rdx[1]);
         const real rdy0 = ldg_ro(&g.rdy[0]), rdy1 = ldg_ro(&g.rdy[1]);
         const real* const ac1_case = v.ac1 ? (v.ac1 + static_cast<int64_t>(slot) * np * nb) : nullptr;
-        const real* const cgo1_tbl = v.cgo_dep1 ? v.cgo_dep1 : v.cgo;
+        const real* const cgo1_tbl = v.cgo_dep1 ? (v.cgo_dep1 + d_pt * msc) : cgo_slot;
         lane.for_bins(nb, [&](int32_t bi) {
           const int32_t is = bi / mdc, id = bi - is * mdc;
           const int64_t bo = static_cast<int64_t>(LayoutPolicy::off(id, is, mdc, msc));
@@ -1211,7 +1214,7 @@ struct M1PosPointFn {
             return;
           }
           real fxy1, fxy2;
-          m1fast_impl::m1pos_sandl_fxy<kMutants>(g, *sl_ptr, base + bo, ac1_case + bo, v.cgo, cgo1_tbl, v.coslat, msc, nb, is,
+          m1fast_impl::m1pos_sandl_fxy<kMutants>(g, *sl_ptr, base + bo, ac1_case + bo, cgo_slot, cgo1_tbl, v.coslat, msc, nb, is,
                                                  ecos[id], esin[id], rdx0, rdx1, rdy0, rdy1, kspher, omit_cl, mp.wavage, mp.ddir,
                                                  mp.mutant, fxy1, fxy2);
           real imatra = w[bo], imatda = w[nb + bo];
@@ -1266,10 +1269,10 @@ struct M1PosPointFn {
           real fxy1, fxy2;
           if (sordup) {
             const real cax1 = cg1[is] * ec, cay1 = cg1[is] * es;
-            const real cax2 = v.cgo[k2m * msc + is] * ec, cay2 = v.cgo[k2m * msc + is] * es;
-            const real cax3 = v.cgo[k3m * msc + is] * ec, cay3 = v.cgo[k3m * msc + is] * es;
-            const real cax6 = v.cgo[k6m * msc + is] * ec, cay6 = v.cgo[k6m * msc + is] * es;
-            const real cax7 = v.cgo[k7m * msc + is] * ec, cay7 = v.cgo[k7m * msc + is] * es;
+            const real cax2 = cgo_slot[k2m * msc + is] * ec, cay2 = cgo_slot[k2m * msc + is] * es;
+            const real cax3 = cgo_slot[k3m * msc + is] * ec, cay3 = cgo_slot[k3m * msc + is] * es;
+            const real cax6 = cgo_slot[k6m * msc + is] * ec, cay6 = cgo_slot[k6m * msc + is] * es;
+            const real cax7 = cgo_slot[k7m * msc + is] * ec, cay7 = cgo_slot[k7m * msc + is] * es;
             const real xmu1 = rdx0 * cax1 + rdy0 * cay1, ymu1 = rdx1 * cax1 + rdy1 * cay1;
             const real a2 = base[k2m * nb + bo], a3 = base[k3m * nb + bo];
             const real a6 = base[k6m * nb + bo], a7 = base[k7m * nb + bo];
@@ -1290,8 +1293,8 @@ struct M1PosPointFn {
             }
           } else {
             const real cax1 = cg1[is] * ec, cay1 = cg1[is] * es;
-            const real cax2 = v.cgo[k2m * msc + is] * ec, cay2 = v.cgo[k2m * msc + is] * es;
-            const real cax3 = v.cgo[k3m * msc + is] * ec, cay3 = v.cgo[k3m * msc + is] * es;
+            const real cax2 = cgo_slot[k2m * msc + is] * ec, cay2 = cgo_slot[k2m * msc + is] * es;
+            const real cax3 = cgo_slot[k3m * msc + is] * ec, cay3 = cgo_slot[k3m * msc + is] * es;
             fxy1 = (rdx0 + rdx1) * cax1 + (rdy0 + rdy1) * cay1;
             const real a2 = base[k2m * nb + bo], a3 = base[k3m * nb + bo];
             if (kspher) {
@@ -1344,7 +1347,7 @@ struct M1PosPointFn {
 
       // ---- Pass 3c: STRSSI frequency shift (ONLY when DYNDEP=1 && ITFRE=1, BEFORE STRSD per swancom1.ftn:5439-5478) ----
       if (dyndep_itfre) {
-        const real* const cas_k = (v.cas != nullptr) ? (v.cas + kown * msc) : nullptr;
+        const real* const cas_k = (v.cas != nullptr) ? (v.cas + dkown * msc) : nullptr;
         const bool zero_cas = cadzero || cas_k == nullptr || (kMutants && mp.mutant == kM1MutDyndepCas);
         const real pn7 = ldg_ro(&mp.pn7);
         lane.for_bins(nb, [&](int32_t bi) {
@@ -1605,7 +1608,9 @@ struct M1PosPointFn {
         if (use_serial) {
           if (lead) {
             lane_lead_read(lane);
-            m1pos_adddis_serial<LayoutPolicy>(own_c, spcsig_a, mdc, msc, mp, mask_p, w, wcap_on, idcmin, idcmax, col_ptr);
+            const uint64_t nf_ad =
+                m1pos_adddis_serial<LayoutPolicy>(own_c, spcsig_a, mdc, msc, mp, mask_p, w, wcap_on, idcmin, idcmax, col_ptr);
+            if (nf_ad != 0ull) lane.count_add_u64(cs.counters, kM1CntNonFinite, nf_ad);
             lane.count_add_u64(cs.counters, kM1CntAdddisSerial, 1ull);
             lane.count_add_u64(cs.counters, kM1CntAdddis, 1ull);
             lane_lead_write(lane);
@@ -1697,14 +1702,128 @@ struct M1PosPointFn {
           lane.barrier();
           if (lead) {
             lane_lead_read(lane);
-            m1pos_adddis_store(scal[kMS_Chain0 + 0], scal[kMS_Chain0 + 1], scal[kMS_Chain0 + 2], scal[kMS_Chain0 + 3],
-                               scal[kMS_Chain0 + 4], scal[kMS_Chain0 + 5], scal[kMS_Chain0 + 6], scal[kMS_Chain0 + 7],
-                               scal[kMS_Chain0 + 8], col_ptr);
+            const uint64_t nf_ad = m1pos_adddis_store(scal[kMS_Chain0 + 0], scal[kMS_Chain0 + 1], scal[kMS_Chain0 + 2],
+                                                      scal[kMS_Chain0 + 3], scal[kMS_Chain0 + 4], scal[kMS_Chain0 + 5],
+                                                      scal[kMS_Chain0 + 6], scal[kMS_Chain0 + 7], scal[kMS_Chain0 + 8], col_ptr);
+            if (nf_ad != 0ull) lane.count_add_u64(cs.counters, kM1CntNonFinite, nf_ad);
             lane.count_add_u64(cs.counters, kM1CntAdddis, 1ull);
             lane_lead_write(lane);
           }
           lane.barrier();
         }
+      }
+    }
+
+    // ---- Phase 5b: DISSURF-only (JDSXS + JDISS + JLEAK) fast path on CPU / global-slot fallback (!kIsSmemFast) ----
+    if constexpr (!kHasAdddis && kHasCoastalNl) {
+      if (mp.dsxs_fast != 0) {
+        if (lead) {
+          lane_lead_read(lane);
+          const double surf_t1 = m1_load_f64(scal + kMS_SurfTemp1Lo);
+          const real surf_d1s = m1_ad_add(real(0), static_cast<real>(m1_load_f64(scal + kMS_SurfTemp2Lo)));
+          const real* const mask_p = ws.mask;
+          const real* const aold_p = w + o.aold;
+          const real* const wcap_c = w + o.wcap;
+          const SbotEntry* const sbt = (mp.ibot >= 1 && v.sbot) ? (v.sbot + dkown * msc) : nullptr;
+          const real cfbot = (mp.ibot >= 2) ? scal[kMS_Cfbot] : real(0);
+          const real ddir_a = mp.ddir, frintf_a = mp.frintf;
+          const real* const spcsig_a = v.spcsig;
+          real* const p_diss = col_ptr(kM1TgtDISS);
+          real dis1 = real(0), dis2 = real(0), dis3 = real(0);
+          uint64_t nf = 0ull;
+          auto eval_dis2_bin = [&](int32_t idc, int32_t isc, real sdsdd, real act1) -> real {
+            const bool insec = t_in_sector(idc + 1, idcmin, idcmax, mdc);
+            real d0s = real(0), d1s = real(0);
+            if (insec) {
+              const int64_t bo = static_cast<int64_t>(LayoutPolicy::off(idc, isc, mdc, msc));
+              real aold_eff = aold_p[bo];
+              if constexpr (kMutants) {
+                if (mp.mutant == kM1MutDsxsPostSolveAold) aold_eff = act1;
+              }
+              const real rd0 = static_cast<real>(surf_t1 * static_cast<double>(aold_eff));
+              d0s = m1_ad_sub(real(0), rd0);
+              d1s = surf_d1s;
+            }
+            const real ac2 = m1_ad_mul(sdsdd, m1_ad_add(d0s, m1_ad_mul(d1s, act1)));
+            if (!m1_finite(ac2)) ++nf;
+            return ac2;
+          };
+          bool id_outer_mut = false;
+          if constexpr (kMutants) id_outer_mut = (mp.mutant == kM1MutDsxsIdOuterOrder);
+          if (id_outer_mut) {
+            for (int32_t idc = 0; idc < mdc; ++idc) {
+              if (mask_p[idc] == real(0)) continue;
+              for (int32_t isc = 0; isc < msc; ++isc) {
+                const real act1 = own_c(idc, isc);
+                if (!m1_finite(act1)) { ++nf; continue; }
+                const real dsdd = m1_ad_mul(m1_ad_mul(ddir_a, frintf_a), spcsig_a[isc]);
+                const real sdsdd = m1_ad_mul(dsdd, spcsig_a[isc]);
+                dis2 = m1_ch_add(dis2, eval_dis2_bin(idc, isc, sdsdd, act1));
+              }
+            }
+          }
+          for (int32_t isc = 0; isc < msc; ++isc) {
+            const real dsdd = m1_ad_mul(m1_ad_mul(ddir_a, frintf_a), spcsig_a[isc]);
+            const real sdsdd = m1_ad_mul(dsdd, spcsig_a[isc]);
+            const real dc1_s = wcap_on ? m1_ad_add(real(0), wcap_c[isc]) : real(0);
+            real d1b_s = real(0);
+            if (p_diss && sbt) {
+              const SbotEntry e = sbt[isc];
+              if (e.on) {
+                real f = (mp.ibot >= 2) ? math::detail::mul_f(cfbot, e.facb) : e.facb;
+                if constexpr (kMutants) {
+                  if (mp.mutant == kM1MutSbotCoef) f = f * real(1.00000095367431640625);
+                }
+                d1b_s = m1_ad_add(real(0), f);
+              }
+            }
+            for (int32_t idc = 0; idc < mdc; ++idc) {
+              if (mask_p[idc] == real(0)) continue;
+              const real act1 = own_c(idc, isc);
+              if (!m1_finite(act1)) {
+                if (!id_outer_mut) ++nf;
+                continue;
+              }
+              if (!id_outer_mut) dis2 = m1_ch_add(dis2, eval_dis2_bin(idc, isc, sdsdd, act1));
+              if (p_diss) {
+                const bool insec = t_in_sector(idc + 1, idcmin, idcmax, mdc);
+                const real dc1 = insec ? dc1_s : real(0);
+                const real ac1 = m1_ad_mul(sdsdd, m1_ad_add(real(0), m1_ad_mul(dc1, act1)));
+                if (!m1_finite(ac1)) ++nf;
+                dis1 = m1_ch_add(dis1, ac1);
+                const real d1b = insec ? d1b_s : real(0);
+                const real ac3 = m1_ad_mul(sdsdd, m1_ad_add(real(0), m1_ad_mul(d1b, act1)));
+                if (!m1_finite(ac3)) ++nf;
+                dis3 = m1_ch_add(dis3, ac3);
+              }
+            }
+          }
+          if (!m1_finite(dis1) || !m1_finite(dis2) || !m1_finite(dis3)) ++nf;
+          real* const p_dsxs = col_ptr(kM1TgtDSXS);
+          if (p_dsxs) {
+            const real nv_s = m1_ch_add(*p_dsxs, dis2);
+            if (!m1_finite(nv_s)) ++nf;
+            *p_dsxs = nv_s;
+          }
+          if (p_diss) {
+            real sum_d = m1_ch_add(real(0), dis1);
+            sum_d = m1_ch_add(sum_d, dis2);
+            sum_d = m1_ch_add(sum_d, dis3);
+            sum_d = m1_ch_add(sum_d, real(0));
+            if constexpr (kMutants) {
+              if (mp.mutant == kM1MutJdissDropDis13) sum_d = dis2;
+            }
+            if (!m1_finite(sum_d)) ++nf;
+            const real nv_d = m1_ch_add(*p_diss, sum_d);
+            if (!m1_finite(nv_d)) ++nf;
+            *p_diss = nv_d;
+          }
+          if (nf != 0ull) lane.count_add_u64(cs.counters, kM1CntNonFinite, nf);
+          lane.count_add_u64(cs.counters, kM1CntAdddis, 1ull);
+          lane_lead_write(lane);
+        }
+        lane.barrier();
+        lane_lanes_read_lead(lane);
       }
     }
 

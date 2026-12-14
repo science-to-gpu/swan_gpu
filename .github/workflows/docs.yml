@@ -32,7 +32,8 @@ jobs:
           python-version: "3.12"
 
       - name: Verify charts and internal links
-        run: python3 -I docs/site/scripts/check_docs.py
+        # Ubuntu CI lacks ImageMagick/Fedora fonts; local/release gates run full PNG RGBA parity (without --ci-svg-only).
+        run: python3 -I docs/site/scripts/check_docs.py --ci-svg-only
 
       - name: Install MkDocs Material
         run: pip install --no-cache-dir "mkdocs-material>=9.5,<10"

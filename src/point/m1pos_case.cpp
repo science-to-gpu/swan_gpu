@@ -1253,8 +1253,37 @@ bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1Po
     if (std::find(t.zero_cols.begin(), t.zero_cols.end(), j) != t.zero_cols.end()) tab.extra_zero |= (1u << i);
     return kNumCols + i;
   };
+  // Detect DISSURF-only ADDDIS (all operational Stage-21 with_dissurf basins, canairy_nest with_dissurf, and
+  // m3_ladds_dissurf DISSURF-only): SWAN 41.51 unconditionally allocates JDISS=2 (swanmain.ftn:1761) and
+  // JLEAK=21 (swanmain.ftn:1780). Require full circle (FULCIR != 0, so LEAKC1 == 0 identically per
+  // swancom1.ftn:5384 & swancom5.ftn:4234/4272/5371/5433), ISURF >= 1, IFRSRF == 0, no DYNDEP+ITFRE or
+  // PROPSC=3 S&L, JDSXS > 1, JLEAK (if > 1) in zero_cols, every other ADDDIS target besides JDSXS/JDISS/JLEAK
+  // unused (<= 1), and no aliasing among {JDSXS, JDISS, JLEAK, JPBOT, JUSTAR} -> route through SMEM-resident
+  // kM1ModeFast with zero extra SMEM/global workspace bytes and exact bit-for-bit JDSXS + JDISS + JLEAK!
+  auto in_zero_cols = [&](int32_t j) {
+    return std::find(t.zero_cols.begin(), t.zero_cols.end(), j) != t.zero_cols.end();
+  };
+  const int32_t j_dsxs = in.jtgt[kM1TgtDSXS];
+  const int32_t j_diss = in.jtgt[kM1TgtDISS];
+  const int32_t j_leak = in.jtgt[kM1TgtLEAK];
+  const int32_t j_ustar = (t.iwind != 0) ? in.jtgt[kM1TgtUSTAR] : 1;
+  bool dsxs_only_fast = !opt.force_generic_adddis && (t.ladds != 0) && (t.fulcir != 0) && (t.isurf >= 1) && (in.ifrsrf == 0) &&
+                        !tab.has_dyndep_itfre && !tab.has_sl && (j_dsxs > 1) && (j_leak <= 1 || in_zero_cols(j_leak)) &&
+                        (j_dsxs != t.jpbot) && (j_dsxs != j_ustar) &&
+                        (j_diss <= 1 || (j_diss != j_dsxs && j_diss != t.jpbot && j_diss != j_ustar)) &&
+                        (j_leak <= 1 || (j_leak != j_dsxs && j_leak != j_diss && j_leak != t.jpbot && j_leak != j_ustar));
+  if (dsxs_only_fast) {
+    for (int32_t i = kM1TgtDSXW; i < kM1NumTargets; ++i) {
+      if (i != kM1TgtDSXS && i != kM1TgtDISS && in.jtgt[i] > 1) {
+        dsxs_only_fast = false;
+        break;
+      }
+    }
+  }
   for (int32_t i = 0; i < kM1NumTargets; ++i) {
-    const bool used = (i == kM1TgtUSTAR) ? (t.iwind >= 1 && t.iwind != 4) : (t.ladds != 0);
+    const bool used = (i == kM1TgtUSTAR)
+                          ? (t.iwind >= 1 && t.iwind != 4)
+                          : (dsxs_only_fast ? (i == kM1TgtDSXS || i == kM1TgtDISS || i == kM1TgtLEAK) : (t.ladds != 0));
     mp.tgt[i] = used ? devcol(in.jtgt[i]) : -1;
   }
   mp.ncols_dev = kNumCols + tab.nextra;
@@ -1278,6 +1307,7 @@ bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1Po
   mp.pn30 = t.pnums[29];
   mp.limiter = (mp.pn20 < 100.f && msc > 3) ? 1 : 0;
   mp.ladds = t.ladds ? 1 : 0;
+  mp.dsxs_fast = dsxs_only_fast ? 1 : 0;
   mp.adddis_path = kM1AdddisPathAuto;
   mp.canary = opt.q3_canary ? kM1CanaryQ3Cad : kM1CanaryNone;
   mp.mutant = opt.mutant;
@@ -1328,7 +1358,7 @@ bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1Po
   tab.precor_saved.pn30 = t.pnums[29];
 
   // Select minimal compile-time kernel mode (kM1ModeWcapProd stays strictly zero-FP64 in prod -> stationary NSTATC=0 only)
-  if (t.ladds == 0) {
+  if (t.ladds == 0 || dsxs_only_fast) {
     tab.mode = kM1ModeFast;
   } else if (t.ibot == 0 && t.isurf == 0 && t.iquad == 0 && t.itriad == 0 && mp.limiter == 0 && t.nstatc == 0 && !tab.has_sl &&
              !tab.has_dyndep_itfre) {
@@ -1339,9 +1369,9 @@ bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1Po
 
   // Workspace layout
   const bool need_groww = (t.iwind != 0);
-  const bool need_aold = (mp.limiter != 0 || tab.has_dyndep_itfre);  // SWSIP restores AC2OLD on ICONV==0
-  mp.ws = m1pos_ws_layout(mdc, msc, need_groww, need_aold, opt.q3_canary, t.itriad, mp.triad, t.iquad == 2, mp.snl2, t.ladds != 0,
-                          tab.has_dyndep_itfre);
+  const bool need_aold = (mp.limiter != 0 || tab.has_dyndep_itfre || dsxs_only_fast);  // SWSIP / dsxs_fast CPU fallback
+  mp.ws = m1pos_ws_layout(mdc, msc, need_groww, need_aold, opt.q3_canary, t.itriad, mp.triad, t.iquad == 2, mp.snl2,
+                          (t.ladds != 0 && !dsxs_only_fast), tab.has_dyndep_itfre);
   tab.ws_reals = mp.ws.total;
 
   *out = std::move(tab);
@@ -1564,8 +1594,8 @@ bool m1pos_fast_rebind(const M1PosRebindTemplate& P, const M1PosInput& in, const
   if (P.token == 0) return no("no template");
   const TInput& t = in.t;
   if (opt.mutant != kM1MutNone || opt.q3_canary || opt.tb.mutant_sprosd_dep2 || opt.tb.mutant_early_task || opt.tb.mutant_drop_edge ||
-      opt.tb.allow_unproven)
-    return no("mutant / canary build options");
+      opt.tb.allow_unproven || (opt.force_generic_adddis && out->base.dsxs_fast != 0))
+    return no("mutant / canary / generic-adddis build options");
   if (t.mxc != P.mxc || t.myc != P.myc || t.mcgrd != P.mcgrd || t.mdc != P.mdc || t.msc != P.msc || t.xcgrid != P.xcgrid ||
       t.ycgrid != P.ycgrid || t.spcsig != P.spcsig || t.spcdir != P.spcdir || t.grid.kgrpnt != t.kgrpnt || t.compda == nullptr)
     return no("hour input does not borrow the template's base arrays");
@@ -1989,9 +2019,11 @@ std::string m1pos_uncovered_events(const unsigned long long cnt[kM1NumCounters])
 
 uint64_t m1pos_budget_bytes(int32_t ncase, int32_t nforcing, int32_t npoint, int32_t mdc, int32_t msc, int32_t ncols_dev,
                             int32_t ws_reals, int32_t max_width, bool has_sbot, bool has_sph, bool has_wind, bool has_wcap,
-                            int32_t itriad, int32_t msc4d, int32_t af11_len, bool has_ac1, bool has_dyndep_itfre, bool has_sl) {
+                            int32_t itriad, int32_t msc4d, int32_t af11_len, bool has_ac1, bool has_dyndep_itfre, bool has_sl,
+                            int32_t ndepth) {
   const uint64_t b = static_cast<uint64_t>(ncase > 0 ? ncase : 1);
   const uint64_t bf = static_cast<uint64_t>(nforcing > 0 ? nforcing : 1);
+  const uint64_t gd = static_cast<uint64_t>(ndepth > 1 ? ndepth : 1);
   const uint64_t np = static_cast<uint64_t>(npoint > 0 ? npoint : 0);
   const uint64_t umdc = static_cast<uint64_t>(mdc > 0 ? mdc : 0), umsc = static_cast<uint64_t>(msc > 0 ? msc : 0);
   const uint64_t nb = umdc * umsc;
@@ -2006,17 +2038,17 @@ uint64_t m1pos_budget_bytes(int32_t ncase, int32_t nforcing, int32_t npoint, int
   bytes += al(b * sizeof(M1PosCaseState));
   bytes += al(b * static_cast<uint64_t>(phys::kConvNumArrays) * np * rs);
   bytes += al(b * sizeof(phys::ConvCaseSummary));
-  bytes += al(np > 0 ? np : 1);  // conv mask [k] (uint8)
+  bytes += al(gd * (np > 0 ? np : 1));  // conv mask [gd][k] (uint8)
   bytes += al(b * np * 2 * rs);
-  // shared depth/grid tables: DEP2, KWAVE / CGO / SINH2, CLOC + CGO/CLOC (counted always: the cuda executor reserves
-  // them whenever the SMEM tile runs), spectral tables, 4 sweep views, task geometry/state (<= np tasks per sweep)
-  bytes += al(np * rs);
-  bytes += 3 * al(np * umsc * rs);
-  bytes += 2 * al(np * umsc * rs);
+  // depth/grid tables (gd = 1 shared or gd = B heterogeneous depth epochs): DEP2, KWAVE / CGO / SINH2,
+  // CLOC + CGO/CLOC (SMEM-tile SPROSD tables), spectral tables, 4 sweep views, task geometry/state (<= np tasks per sweep)
+  bytes += al(gd * np * rs);
+  bytes += 3 * al(gd * np * umsc * rs);
+  bytes += 2 * al(gd * np * umsc * rs);
   bytes += al(static_cast<uint64_t>(7 * msc + 2 * mdc) * rs);
   bytes += al(4 * sizeof(phys::M1PosFastViews));
-  bytes += 4 * (al(np * sizeof(TTaskGeom)) + al(np * sizeof(TTaskState)));
-  if (has_sbot) bytes += al(np * umsc * sizeof(SbotEntry)) + al(np * rs);  // + IBOT 2/3 VARFR FRCOEF [k]
+  bytes += 4 * (al(gd * np * sizeof(TTaskGeom)) + al(gd * np * sizeof(TTaskState)));
+  if (has_sbot) bytes += al(gd * np * umsc * sizeof(SbotEntry)) + al(gd * np * rs);  // + IBOT 2/3 VARFR FRCOEF [gd][k]
   if (has_sph) bytes += 2 * al(np * rs);
   if (has_dyndep_itfre) bytes += al(np * umsc * rs);  // SPROSD CAS [k][msc]
   if (has_sl) bytes += al(np * umsc * rs) + 4 * al(np * sizeof(M1PosSlTask));  // optional CGO_DEP1 [k][msc] + 4x M1PosSlTask
@@ -2026,14 +2058,14 @@ uint64_t m1pos_budget_bytes(int32_t ncase, int32_t nforcing, int32_t npoint, int
     bytes += al(bf * np * umdc * rs);
   }
   if (has_wcap) bytes += 3 * al(bf * np * umsc * rs);
-  // nonlinear tables: AF11, LTA QTL2 [k][2*msc], DCTA QTL1 [2*msc4d] + pair_is1/pair_is2 [msc4d]
+  // nonlinear tables: AF11, LTA QTL2 [gd][k][2*msc], DCTA QTL1 [2*msc4d] + pair_is1/pair_is2 [msc4d]
   if (af11_len > 0) bytes += al(static_cast<uint64_t>(af11_len) * rs);
-  if (itriad == 1) bytes += al(np * 2 * umsc * rs);
+  if (itriad == 1) bytes += al(gd * np * 2 * umsc * rs);
   if (itriad == 5 && msc4d > 0) {
     const uint64_t m4 = static_cast<uint64_t>(msc4d);
     bytes += al(2 * m4 * rs) + 2 * al(m4 * sizeof(int16_t));
     // stored DCTA QTL2 allowance (the executors store it only under the soft cap; above it they run OTF)
-    const uint64_t q2 = np * 2 * m4 * rs;
+    const uint64_t q2 = gd * np * 2 * m4 * rs;
     if (q2 <= kM1Qtl2StoredSoftCapBytes) bytes += al(q2);
   }
   // cuda queue executor schedule (executor_cuda.cuh plan_and_reserve, review #30 Class-B #2 D-30-B2): "queue slots" +

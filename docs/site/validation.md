@@ -64,13 +64,41 @@ See the full [Feature Coverage Matrix](feature-matrix.md) and [Release Policy](r
 
 ---
 
-## 4. GPU Generation & Inverse Bathymetry Scaling
+## 4. FAQ: FP32 vs FP64 Precision, Convergence & Triads {#precision-convergence-triads-faq}
+
+Common technical questions from the SWAN modeling community, answered strictly from committed repository receipts (`[M]` measured, `[U]` unmeasured):
+
+### How accurate is SWAN's default FP32 (`REAL*4`) versus FP64 (`REAL*8`)?
+
+- Official SWAN 41.51 defaults to single precision (`REAL*4`) with explicit `DOUBLE PRECISION` intermediates at selected numerical sites (see [Architecture](architecture.md)). Release CUDA `swangpu` reproduces pristine serial `REAL*4` SWAN 41.51 (`gfortran -O`, no FMA contraction) with **`0` IEEE-754 bit differences** on every validated path.
+- Separately, a committed CPU precision sensitivity receipt in `tests/v4_prod/v4_bands.json` (anchor **`A3_crossing_swell_dia_triads`**, `haringvliet01`: crossing swell + `IQUAD=2` DIA + `ITRIAD=5` DCTA triads + `SORDUP`) compares pinned `serial32` (`bbd804459840…`, `REAL*4`, `gfortran -O`) against `ref64` (`91ce1915c126…`, `-O -fdefault-real-8 -fdefault-double-8`) `[M]`:
+  - Both `serial32` and `ref64` stopped at **iteration `18`**.
+  - Across **`4,999` energetic points**, the maximum difference in spectrum-integrated `Hs` was **`0.0005042 m`** (`5.042 × 10⁻⁴ m`, point `3719`), and the RMS difference was **`0.00002764 m`** (`2.764 × 10⁻⁵ m`).
+  - The receipt pins both executable SHA-256 hashes, precision checks (`share_not_f32`: `0.0` vs `1.0`), and hotfile digests (`b11fb79da880…` vs `a59670e465d0…`).
+- *Scope note:* This is a deck-specific CPU sensitivity result (from a `PROPOSED` diagnostic band file) and is distinct from SWAN_GPU's strict release tolerance (`0` bit differences vs serial `REAL*4` SWAN 41.51).
+
+### Can iterative convergence (stopping iteration) change?
+
+- SWAN's stopping test (`SWSTPC` / `NUM STOPC`) ends a stationary solve either when the fraction of converged wet points reaches the target percentage (`npnts`, e.g., `99.5%`) or when the iteration cap (`mxitst`) is hit. Committed records illustrate both regimes `[M]`:
+  - **Threshold stopping (1-point margin cliff):** In the pinned `haringvliet01` serial record, convergence reaches **`99.48%`** (`4,973 / 4,999` wet points) at iteration `17` against the **`99.50%`** target — one wet point shy of stopping (`docs/KERNEL_DESIGN.md:429`) — and finishes at **`99.62%`** at iteration `18` (`tests/cases/haringvliet01/case.json`: `iterations: 18`, `accuracy_log_last: [99.62, 99.5]`).
+  - **Iteration-cap stopping:** In the two public triad validation decks (`tests/cases/m1b_nl_triad/case.json` for DCTA and `tests/cases/m1b_nl_triad_lta/case.json` for LTA, both `NUM STOPC 0.005 0.01 0.005 99.5 STAT 12`), both runs hit the **`STAT 12`** iteration cap before reaching `99.5%`, finishing at **`80.23%`** (DCTA) and **`81.34%`** (LTA) vs **`99.5%`** after `12` iterations.
+- *Diagnostic practice:* Always report **iteration count, achieved percentage, and target percentage together**. When diagnosing a discrepancy across compilers or precisions, compare **forced-iteration fields** (fixed `mxitst`) separately from **free-stopping** runs so a 1-iteration stopping shift is not mistaken for per-sweep drift. Because strict CUDA `swangpu` preserves exact serial bit-identity, it stops on the exact same iteration and achieved percentage as serial SWAN 41.51.
+
+### Were the DCTA, LTA, and SPB triad formulations tested in isolation?
+
+- **DCTA (`ITRIAD=5`) and LTA (`ITRIAD=1`) — `gpu-validated`:** In [`docs/site/data/community_validation.json`](data/community_validation.json), both `m1b_nl_triad` (DCTA) and `m1b_nl_triad_lta` (LTA) ran on the shipped release `sm_61` binary (`libswg=706ee83650dc`, `SWG_FALLBACK=none`, `SWG_ADMIT` unset) and matched pinned serial SWAN 41.51 with **`4 / 4` byte-identical output files** and **`0` bit differences** each (`1,821,312` `AC2` float32 words, `17,391` `MAT` float32 words, and `60` table values per deck) `[M]`. Both decks also include **DIA quadruplets (`IQUAD=2`)** and **depth-induced breaking (`ISURF=1`)**, with whitecapping and bottom friction disabled (`OFF WCAP`, `IBOT=0`).
+- **SPB (`ITRIAD=2`) — `gpu-implemented` (validation builds only):** Committed test case `tests/cases/m3_ext_triad_spb` runs `TRIAD SPB` (`ITRIAD=2`) with `BREAKING CONSTANT` (`ISURF=1`) and `OFF WCAP` / `OFF QUAD`. In `features.yaml`, `triads.itriad=2` is classified as **`gpu-implemented`** (admitted on the GPU only in validation builds under `SWG_ADMIT=implemented`; release builds route it fail-closed to SWAN 41.51's embedded Fortran solver).
+- **Unmeasured scope `[U]`:** Release-GPU parity for SPB (`ITRIAD=2`) and a three-way isolated (triads-only, breaking-off) GPU comparison across DCTA, LTA, and SPB remain unmeasured `[U]`.
+
+---
+
+## 5. GPU Generation & Inverse Bathymetry Scaling
 
 For full measured comparisons between **GTX 1080 Ti (`sm_61`, release `gpu-validated`)** and **RTX 5090 (`sm_120`, 33.7 GB, release-validated; timings from the development validation build)** — including operational `12×` parent→nest (`11.05 s` = `64.7×` `[I]` on GTX 1080 Ti release vs `3.54 s` = `202.2×` `[I]` on the RTX 5090 development build, a `3.12×` cross-host GPU speedup; both `[I]` ratios vs the `714.88 s` `12×` single-pair serial equivalent), `5`-basin RTX 5090 hosted `swangpu` (`5/5` bit-exact hotfiles vs serial) and separate persistent `swg-serve` warm solve-only latency (`49×–164×` vs local host serial), and scope-separated kernel vs zero-disk-I/O inverse bathymetry workflows (`FIX-WD-5 B=64` `5.79 s`, `TNF-MART-5 B=100` `42.62 s`) — see [Benchmarks & Fidelity](benchmarks.md).
 
 ---
 
-## 5. Reproducing the Validation Suite & Charts
+## 6. Reproducing the Validation Suite & Charts
 
 All validation data lives in [`docs/site/data/community_validation.json`](data/community_validation.json) and can be regenerated end-to-end using standard-library Python only (both relative and absolute paths are resolved cleanly before entering case directories):
 

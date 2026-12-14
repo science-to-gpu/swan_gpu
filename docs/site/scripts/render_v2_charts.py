@@ -2,8 +2,8 @@
 """Render the hero chart + 4 publication-grade vector SVG + high-DPI PNG community validation charts.
 
 Hero (title) chart: peak VRAM-saturated batch parallelism [M] from docs/site/data/benchmarks.json "hero_vram",
-which only --ingest-hero <tools/bench_hero_vram.py receipt> may write (strict, passing receipts; sm_120 stays [U]
-until its one-shot slot receipt is ingested).
+which only --ingest-hero <tools/bench_hero_vram.py receipt> may write (strict, passing receipts; both sm_61 and
+sm_120 are measured [M], and any unmeasured card stays pending [U] until a passing receipt is ingested).
 
 Reads strictly verified measured [M] data from docs/site/data/community_validation.json
 using tests.lib.swg_evidence.load_strict (standard library only, works under `python3 -I`).
@@ -2182,16 +2182,20 @@ def run_selftest():
     return 0
 
 
-def _write_chart(out_dir, stem, xml_text):
+def _write_chart(out_dir, stem, xml_text, svg_only=False):
     ET.fromstring(xml_text)
     svg_path = os.path.join(out_dir, stem + ".svg")
     with open(svg_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(xml_text)
+    sz_svg = os.path.getsize(svg_path)
+    if svg_only:
+        print(f"[v2_charts] {stem}.svg ({sz_svg:,d} B) (svg-only)")
+        return sz_svg
     png_path = os.path.join(out_dir, stem + ".png")
     if not render_png_if_available(svg_path, png_path):
         sys.exit(f"[v2_charts] failed to rasterize {png_path} via magick")
     verify_png_integrity(png_path)
-    sz_svg, sz_png = os.path.getsize(svg_path), os.path.getsize(png_path)
+    sz_png = os.path.getsize(png_path)
     print(f"[v2_charts] {stem}.svg ({sz_svg:,d} B) + {stem}.png ({sz_png:,d} B)")
     return sz_svg + sz_png
 
@@ -2204,6 +2208,8 @@ def main():
     ap.add_argument("--ingest-hero", action="append", default=[], metavar="RECEIPT",
                     help="merge a passing tools/bench_hero_vram.py receipt (sm_61 / sm_120) into benchmarks.json, then render")
     ap.add_argument("--hero-only", action="store_true", help="render only the hero chart")
+    ap.add_argument("--svg-only", action="store_true",
+                    help="Emit validated SVGs only (explicit CI mode; default requires magick PNG rasterization)")
     ap.add_argument("--out-dir", default=OUT_DIR, help="Output directory for SVG/PNG charts")
     args = ap.parse_args()
 
@@ -2218,7 +2224,7 @@ def main():
     out_dir = os.path.abspath(args.out_dir)
     os.makedirs(out_dir, exist_ok=True)
     bench = load_strict(bench_path)
-    total_bytes = _write_chart(out_dir, HERO_STEM, build_hero_vram_batch_scaling(bench["hero_vram"]))
+    total_bytes = _write_chart(out_dir, HERO_STEM, build_hero_vram_batch_scaling(bench["hero_vram"]), svg_only=args.svg_only)
     if args.hero_only:
         return 0
 
@@ -2231,7 +2237,7 @@ def main():
         ("inverse_bathymetry_throughput", build_inverse_bathymetry_throughput),
     ]
     for stem, fn in builders:
-        total_bytes += _write_chart(out_dir, stem, fn(data))
+        total_bytes += _write_chart(out_dir, stem, fn(data), svg_only=args.svg_only)
     print(f"[v2_charts] total 5-chart assets: {total_bytes:,d} B ({total_bytes / 1024.0:.1f} KiB)")
     return 0
 

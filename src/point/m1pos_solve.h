@@ -69,7 +69,7 @@ class M1PosSolver {
   // in exact SWAN order. Leaves caller `compda` untouched on error. [[nodiscard]] (review m6-fullphys-speed B1, lane
   // m2-post29-debt): a false return means `compda` still holds the pre-solve columns and must not be published.
   [[nodiscard]] bool materialize(int32_t icase, const real* devcols, int32_t iters_begun, int32_t iters_done, float* compda,
-                   std::string* err = nullptr) const;
+                   std::string* err = nullptr, const uint8_t* conv_mask_override = nullptr) const;
 
  private:
   bool make_orders(std::string* err);

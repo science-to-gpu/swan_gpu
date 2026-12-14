@@ -153,6 +153,27 @@ SWG_FN double m1f_load_f64(const real* p) {
 SWG_FN bool m1f_finite(real x) { return math::detail::f32_to_u32(x - x) == 0u; }
 SWG_FN real m1f_snan() { return math::detail::u32_to_f32(kM1SnanBits); }
 
+// Non-contracted ADDDIS arithmetic (shared by m1pos_fast.h & m1pos_point.h; strict + prod bitwise parity, FINDINGS E22a).
+SWG_FN real m1_ad_mul(real a, real b) {
+#if defined(__CUDA_ARCH__)
+  return __fmul_rn(a, b);
+#else
+  real p = a * b;
+#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__))
+  __asm__("" : "+x"(p));
+#elif defined(__GNUC__) && defined(__aarch64__)
+  __asm__("" : "+w"(p));
+#else
+  volatile real vp = p;
+  p = vp;
+#endif
+  return p;
+#endif
+}
+SWG_FN real m1_ad_add(real a, real b) { return math::detail::add_f(a, b); }
+SWG_FN real m1_ad_sub(real a, real b) { return math::detail::sub_f(a, b); }
+SWG_FN real m1_ad_abs(real a) { return a < real(0) ? -a : a; }
+
 SWG_FN bool m1f_sector_mask_bit(int32_t id, uint64_t mask_lo, uint64_t mask_hi, real cgo11, const real* ecos, const real* esin, real rdx0,
                                 real rdx1, real rdy0, real rdy1) {
   if (id < 64) return ((mask_lo >> static_cast<uint32_t>(id)) & UINT64_C(1)) != 0ull;
@@ -237,19 +258,22 @@ namespace m1fast_impl {
 template <class LayoutPolicy, class Lane>
 SWG_FN void run_spredt(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask) {
   Lane lane;
-  const TTaskGeom& g = v->geom[itask];
-  const TTaskState& st = v->tstate[itask];
+  const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
+  const int64_t d_pt = static_cast<int64_t>(slot) * v->depth_pt_stride;
+  const TTaskGeom& g = v->geom[d_tk + itask];
+  const TTaskState& st = v->tstate[d_tk + itask];
   M1PosCaseState& cs = v->cases[slot];
   const int32_t mdc = v->mdc, msc = v->msc, nb = v->nbins;
   const int64_t np = v->npoint;
   const int64_t kown = ldg_ro(&g.k[0]) - 1;
+  const int64_t dkown = d_pt + kown;
   const int64_t k2m = ldg_ro(&g.k[1]) - 1;
   const int64_t k3m = ldg_ro(&g.k[2]) - 1;
   real* const base = v->ac2 + static_cast<int64_t>(slot) * np * nb;
   BinView<real, LayoutPolicy> own{base + kown * nb, mdc, msc};
   BinView<const real, LayoutPolicy> u2{base + k2m * nb, mdc, msc};
   BinView<const real, LayoutPolicy> u3{base + k3m * nb, mdc, msc};
-  const real* const cg1 = v->cgo + kown * msc;
+  const real* const cg1 = v->cgo + dkown * msc;
   const real cgo11 = ldg_ro(&cg1[0]);
   const real* const ecos = v->ecos;
   const real* const esin = v->esin;
@@ -299,12 +323,15 @@ SWG_FN void run_spredt(const M1PosFastViews* __restrict__ v, int32_t slot, int32
 template <class LayoutPolicy, class FpProfile, class M, bool kMutants, class Lane>
 SWG_FN void run_sintgrl(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask, real* smem) {
   Lane lane;
-  const TTaskGeom& g = v->geom[itask];
+  const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
+  const int64_t d_pt = static_cast<int64_t>(slot) * v->depth_pt_stride;
+  const TTaskGeom& g = v->geom[d_tk + itask];
   M1PosCaseState& cs = v->cases[slot];
   const M1PosParams& mp = cs.mp;
   const int32_t mdc = v->mdc, msc = v->msc, nb = v->nbins;
   const int64_t np = v->npoint;
   const int64_t kown = ldg_ro(&g.k[0]) - 1;
+  const int64_t dkown = d_pt + kown;
   real* const own_p = v->ac2 + (static_cast<int64_t>(slot) * np + kown) * nb;
   BinView<real, LayoutPolicy> own{own_p, mdc, msc};
   BinView<const real, LayoutPolicy> own_c{own_p, mdc, msc};
@@ -450,15 +477,15 @@ SWG_FN void run_sintgrl(const M1PosFastViews* __restrict__ v, int32_t slot, int3
 
   scan_fs_ef(s_fs);
 
-  const real dep = ldg_ro(&v->dep2[kown]);
+  const real dep = ldg_ro(&v->dep2[dkown]);
   const real fxd = ldg_ro(&cs.params.frintf_x_ddir);
   const real frintf = ldg_ro(&cs.params.frintf);
   const real* const sp1 = v->sigpow6;
   const real* const sp2 = v->sigpow6 + msc;
   const real* const sp3 = v->sigpow6 + 2 * msc;
   const real* const sp5 = v->sigpow6 + 4 * msc;
-  const real* const sh2 = v->sinh2 + kown * msc;
-  const real* const kw1 = v->kwave + kown * msc;
+  const real* const sh2 = v->sinh2 + dkown * msc;
+  const real* const kw1 = v->kwave + dkown * msc;
 
   if (lead) {
     real etot = real(0);
@@ -621,7 +648,7 @@ SWG_FN void run_sintgrl(const M1PosFastViews* __restrict__ v, int32_t slot, int3
       if (mp.varfr != 0 && v->frcoef == nullptr) {
         lane.count_add_u64(cs.counters, kM1CntSbotDevUncovered, 1ull);  // VARFR plane not bound: fail closed
       } else {
-        const real frc = mp.varfr != 0 ? ldg_ro(&v->frcoef[kown]) : mp.frc_const;
+        const real frc = mp.varfr != 0 ? ldg_ro(&v->frcoef[dkown]) : mp.frc_const;
         const M1SbotCf sc = m1_sbot_unpack(m1_sbot_cfbot_packed(mp.ibot, frc, mp.pbot4, ubot, abrbot, mp.grav));
         cfbot = sc.cfbot;
         lane.count_add_u64(cs.counters, kM1CntSbotCf, 1ull);
@@ -704,20 +731,23 @@ SWG_FN void run_sintgrl(const M1PosFastViews* __restrict__ v, int32_t slot, int3
 template <class LayoutPolicy, class FpProfile, class M, bool kMutants, class Lane>
 SWG_FN void run_wind_wcap(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask, real* smem) {
   Lane lane;
-  const TTaskGeom& g = v->geom[itask];
+  const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
+  const int64_t d_pt = static_cast<int64_t>(slot) * v->depth_pt_stride;
+  const TTaskGeom& g = v->geom[d_tk + itask];
   M1PosCaseState& cs = v->cases[slot];
   const M1PosParams& mp = cs.mp;
   const int32_t mdc = v->mdc, msc = v->msc, nb = v->nbins;
   const int64_t np = v->npoint;
   const int64_t kown = ldg_ro(&g.k[0]) - 1;
+  const int64_t dkown = d_pt + kown;
   const bool lead = lane.leader();
 
   real* const scal = smem;
   real* const s_wcap = smem + kFS_Count;
   real* const s_alim = s_wcap + msc;
   const real* const s_ef = smem + v->smem_hdr_reals;  // computed by Phase 1 SINTGRL (0 global AC2 reads!)
-  const real* const kw1 = v->kwave + kown * msc;
-  const real* const cg1 = v->cgo + kown * msc;
+  const real* const kw1 = v->kwave + dkown * msc;
+  const real* const cg1 = v->cgo + dkown * msc;
   const real* const spcsig = v->spcsig;
   const int64_t f_pt_off = static_cast<int64_t>(slot) * v->forcing_pt_stride;
   const M1PosWPoint* const wpt = v->wpt ? (v->wpt + f_pt_off + kown) : nullptr;
@@ -832,13 +862,16 @@ SWG_FN void run_wind_wcap(const M1PosFastViews* __restrict__ v, int32_t slot, in
 template <class LayoutPolicy, class FpProfile, class M, bool kMutants, class Lane>
 SWG_FN void run_triad(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask, real* w, real* smem) {
   Lane lane;
-  const TTaskGeom& g = v->geom[itask];
-  const TTaskState& st = v->tstate[itask];
+  const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
+  const int64_t d_pt = static_cast<int64_t>(slot) * v->depth_pt_stride;
+  const TTaskGeom& g = v->geom[d_tk + itask];
+  const TTaskState& st = v->tstate[d_tk + itask];
   M1PosCaseState& cs = v->cases[slot];
   const M1PosParams& mp = cs.mp;
   const int32_t mdc = v->mdc, msc = v->msc, nb = v->nbins;
   const int64_t np = v->npoint;
   const int64_t kown = ldg_ro(&g.k[0]) - 1;
+  const int64_t dkown = d_pt + kown;
   const bool lead = lane.leader();
 
   real* const scal = smem;
@@ -854,7 +887,7 @@ SWG_FN void run_triad(const M1PosFastViews* __restrict__ v, int32_t slot, int32_
     // SWLTA (ITRIAD=1): uses worker slot lta_buf_off + nl_tmp_off
     LtaPrepared lta_prep{};
     auto ac2_at = [=](int32_t id0, int32_t is0) -> real { return own_c(id0, is0); };
-    const real* const qtl2 = v->lta_qtl2 + kown * (2 * msc);
+    const real* const qtl2 = v->lta_qtl2 + dkown * (2 * msc);
     const uint32_t tev = lta_prepare<kMutants>(lane, mp.triad, mdc, msc, ac2_at, v->spcsig, qtl2, smebrk, urs, biph, idcmin, idcmax,
                                                w + v->lta_buf_off, w + v->nl_tmp_off, &lta_prep);
     if (lead) {
@@ -877,9 +910,9 @@ SWG_FN void run_triad(const M1PosFastViews* __restrict__ v, int32_t slot, int32_
   }
 
   const int32_t m4 = tc.msc4d;
-  const real dep = ldg_ro(&v->dep2[kown]);
-  const real* const kw1 = v->kwave + kown * msc;
-  const real* const cg1 = v->cgo + kown * msc;
+  const real dep = ldg_ro(&v->dep2[dkown]);
+  const real* const kw1 = v->kwave + dkown * msc;
+  const real* const cg1 = v->cgo + dkown * msc;
   const real* const spcsig = v->spcsig;
   const real* const qtl1 = v->qtl1;
 
@@ -888,7 +921,7 @@ SWG_FN void run_triad(const M1PosFastViews* __restrict__ v, int32_t slot, int32_
   const bool qtl2_stored = (v->dcta_qtl2 != nullptr);
   const real* qtl2_row = nullptr;
   if (qtl2_stored) {
-    qtl2_row = v->dcta_qtl2 + kown * static_cast<int64_t>(2 * m4);
+    qtl2_row = v->dcta_qtl2 + dkown * static_cast<int64_t>(2 * m4);
   } else {
     // Both strict and prod call the exact same dcta_regen_qtl2 as m1_precompute_dcta_qtl2_kernel so
     // stored vs OTF QTL2 is 100% bitwise deterministic regardless of VRAM budget or GPU tenants (B3).
@@ -1052,8 +1085,10 @@ SWG_FN void run_triad(const M1PosFastViews* __restrict__ v, int32_t slot, int32_
 template <class LayoutPolicy, class FpProfile, class M, bool kMutants, class Lane>
 SWG_FN void run_snl2(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask, real* w, real* smem) {
   Lane lane;
-  const TTaskGeom& g = v->geom[itask];
-  const TTaskState& st = v->tstate[itask];
+  const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
+  const int64_t d_pt = static_cast<int64_t>(slot) * v->depth_pt_stride;
+  const TTaskGeom& g = v->geom[d_tk + itask];
+  const TTaskState& st = v->tstate[d_tk + itask];
   M1PosCaseState& cs = v->cases[slot];
   const M1PosParams& mp = cs.mp;
   const bool lead = lane.leader();
@@ -1100,7 +1135,7 @@ SWG_FN void run_snl2(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t
   real* const sa1 = nl_base + off_sa1;
   real* const sa2 = nl_base + off_sa2;
 
-  const real dep = ldg_ro(&v->dep2[kown]);
+  const real dep = ldg_ro(&v->dep2[d_pt + kown]);
   const real kmespc = scal[kFS_KmWam];
   const real x = gt_sel(real(0.75) * dep * kmespc, real(0.5));
   const real x2 = gt_sel(q.snlcs3 * x, real(-1.e15));
@@ -1213,13 +1248,16 @@ SWG_FN void run_snl2(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t
 template <class LayoutPolicy, class FpProfile, bool kMutants, bool kHasDia, class Lane>
 SWG_FN void run_source(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask, const real* w, real* smem) {
   Lane lane;
-  const TTaskGeom& g = v->geom[itask];
-  const TTaskState& st = v->tstate[itask];
+  const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
+  const int64_t d_pt = static_cast<int64_t>(slot) * v->depth_pt_stride;
+  const TTaskGeom& g = v->geom[d_tk + itask];
+  const TTaskState& st = v->tstate[d_tk + itask];
   M1PosCaseState& cs = v->cases[slot];
   const M1PosParams& mp = cs.mp;
   const int32_t mdc = v->mdc, msc = v->msc, nb = v->nbins;
   const int64_t np = v->npoint;
   const int64_t kown = ldg_ro(&g.k[0]) - 1;
+  const int64_t dkown = d_pt + kown;
   const int32_t idcmin = ldg_ro(&st.idcmin), idcmax = ldg_ro(&st.idcmax);
   const int32_t ndir = idcmax - idcmin + 1;
   const int32_t id0 = t_wrap(idcmin, mdc) - 1;
@@ -1253,7 +1291,7 @@ SWG_FN void run_source(const M1PosFastViews* __restrict__ v, int32_t slot, int32
 
     // 1. SBOT (IBOT=1)
     if (mp.ibot >= 1 && v->sbot) {
-      const SbotEntry e = v->sbot[kown * msc + is];
+      const SbotEntry e = v->sbot[dkown * msc + is];
       if (e.on) {
         // IBOT 2/3: FACB = CFBOT * (SPCSIG/SINH(KD))**2 (swancom2.ftn:520), non-contracted product
         real f = mp.ibot >= 2 ? math::detail::mul_f(scal[kFS_Cfbot], e.facb) : e.facb;
@@ -1282,7 +1320,7 @@ SWG_FN void run_source(const M1PosFastViews* __restrict__ v, int32_t slot, int32
       const M1PosWPoint* const wpt = v->wpt + f_pt_off + kown;
       if (w_in_range(id, ldg_ro(&wpt->idwmin), ldg_ro(&wpt->idwmax), mdc)) {
         const real cosdif = ldg_ro(&v->ecos[id]) * ldg_ro(&wpt->ctw) + ldg_ro(&v->esin[id]) * ldg_ro(&wpt->stw);
-        const real t3 = swind5_temp3(scal[kFS_Ufric], ldg_ro(&v->kwave[kown * msc + is]), sig_is, mp.iwcap);
+        const real t3 = swind5_temp3(scal[kFS_Ufric], ldg_ro(&v->kwave[dkown * msc + is]), sig_is, mp.iwcap);
         const real swineb = swind5_swineb(t3, cosdif, sig_is, mp.iwcap);
         s_ra = s_ra + swineb * ac2cen;
       }
@@ -1301,7 +1339,7 @@ SWG_FN void run_source(const M1PosFastViews* __restrict__ v, int32_t slot, int32
       const real twopi = real(2) * mp.pi;
       const real facta = mp.pwind1 * mp.pi * (mp.pwind9 * mp.pwind9) * (mp.pwind11 * mp.pwind11) / (mp.grav * mp.grav);
       const WndparBin r = wndpar_bin(groww, ac2cen, alimw, cosdif, sig_is, ldg_ro(&wpt->sigpkd), ldg_ro(&wpt->wind10[mp.wvar]),
-                                     ldg_ro(&v->kwave[kown * msc + is]), facta, twopi, mp.pwind2, mp.pwind3, mp.pwind4, mp.pwind9, mp.grav);
+                                     ldg_ro(&v->kwave[dkown * msc + is]), facta, twopi, mp.pwind2, mp.pwind3, mp.pwind4, mp.pwind9, mp.grav);
       s_ra = s_ra + r.exp_;
       s_da = s_da + r.imp_;
     }
@@ -1311,7 +1349,7 @@ SWG_FN void run_source(const M1PosFastViews* __restrict__ v, int32_t slot, int32
 
     // 5. TRIADS (DCTA in SMEM s_tri_san/s_tri_sap; or LTA in worker slot)
     if (triad_kind == 2) {
-      const real bcg = scal[kFS_DctaBeta] * ldg_ro(&v->cgo[kown * msc + is]);
+      const real bcg = scal[kFS_DctaBeta] * ldg_ro(&v->cgo[dkown * msc + is]);
       const real san_v = s_tri_san[idx];
       const real sap_v = s_tri_sap[idx];
       s_ra = s_ra + bcg * sap_v;
@@ -1326,7 +1364,7 @@ SWG_FN void run_source(const M1PosFastViews* __restrict__ v, int32_t slot, int32
       lp.sa3 = lp.sa + static_cast<int64_t>(mdc) * mp.triad.lta_rows;
       lp.active = true;
       real r0t = real(0), r1t = real(0);
-      lta_bin(mp.triad, lp, mdc, id, is, sig_is, ldg_ro(&v->cgo[kown * msc + is]), ac2cen, s_ra, s_da, r0t, r1t);
+      lta_bin(mp.triad, lp, mdc, id, is, sig_is, ldg_ro(&v->cgo[dkown * msc + is]), ac2cen, s_ra, s_da, r0t, r1t);
     }
 
     // 6. SWSNL2 (DIA — compiled ONLY in kSmemDia!; branchless plain coherent loads on sa1/sa2!)
@@ -1385,14 +1423,17 @@ SWG_FN void run_source(const M1PosFastViews* __restrict__ v, int32_t slot, int32
 template <class LayoutPolicy, class FpProfile, bool kMutants, class Lane>
 SWG_FN void run_action(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask, real* smem) {
   Lane lane;
-  const TTaskGeom& g = v->geom[itask];
-  const TTaskState& st = v->tstate[itask];
+  const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
+  const int64_t d_pt = static_cast<int64_t>(slot) * v->depth_pt_stride;
+  const TTaskGeom& g = v->geom[d_tk + itask];
+  const TTaskState& st = v->tstate[d_tk + itask];
   M1PosCaseState& cs = v->cases[slot];
   const TParams& p = cs.params;
   const M1PosParams& mp = cs.mp;
   const int32_t mdc = v->mdc, msc = v->msc, nb = v->nbins;
   const int64_t np = v->npoint;
   const int64_t kown = ldg_ro(&g.k[0]) - 1;
+  const int64_t dkown = d_pt + kown;
   const real* const base = v->ac2 + static_cast<int64_t>(slot) * np * nb;
   const int32_t st_flags = ldg_ro(&st.flags);
   const bool sordup = (st_flags & kTSordup) != 0;
@@ -1417,7 +1458,7 @@ SWG_FN void run_action(const M1PosFastViews* __restrict__ v, int32_t slot, int32
     const int32_t idx = dk * msc + is;
 
     const real ec = ldg_ro(&v->ecos[id]), es = ldg_ro(&v->esin[id]);
-    const real cg1_is = ldg_ro(&v->cgo[kown * msc + is]);
+    const real cg1_is = ldg_ro(&v->cgo[dkown * msc + is]);
     const real cax1 = cg1_is * ec, cay1 = cg1_is * es;
     const int64_t bo = static_cast<int64_t>(LayoutPolicy::off(id, is, mdc, msc));
     const real* const base_bo = base + bo;
@@ -1425,7 +1466,7 @@ SWG_FN void run_action(const M1PosFastViews* __restrict__ v, int32_t slot, int32
     auto load_nb = [&](int32_t gi, real& a_o, real& cax_o, real& cay_o, int64_t& km_o) {
       km_o = static_cast<int64_t>(ldg_ro(&g.k[gi]) - 1);
       a_o = base_bo[km_o * nb];
-      const real cgi = ldg_ro(&v->cgo[km_o * msc + is]);
+      const real cgi = ldg_ro(&v->cgo[(d_pt + km_o) * msc + is]);
       cax_o = cgi * ec;
       cay_o = cgi * es;
     };
@@ -1640,7 +1681,7 @@ SWG_FN void m1pos_sandl_fxy(const TTaskGeom& g, const M1PosSlTask& sl, const rea
 // Lean STRSD + SOLPRE per bin (hoisted sector_mask_lo/hi passed from caller -> 2 loads/point instead of 26!).
 template <class LayoutPolicy>
 SWG_FN void eval_strsd_solpre_lean(const M1PosFastViews* __restrict__ v, const TTaskGeom& g, const TParams& p, const M1PosParams& mp,
-                                   int32_t mdc, int32_t msc, int64_t kown, int32_t id, int32_t is, int32_t id_prev, int32_t id_next,
+                                   int32_t mdc, int32_t msc, int64_t dkown, int32_t id, int32_t is, int32_t id_prev, int32_t id_next,
                                    bool cadzero, bool dspher, const real* s_cttmp, uint64_t mask_lo, uint64_t mask_hi,
                                    BinView<const real, LayoutPolicy> own_c, real cg1_is, real ca_is, real cx_is, real cy_is, real& imatra,
                                    real& imatda, real& imatla, real& imatua, uint32_t& strsd_packed, uint64_t& ev_diag) {
@@ -1649,7 +1690,7 @@ SWG_FN void eval_strsd_solpre_lean(const M1PosFastViews* __restrict__ v, const T
   const real ac2cen = own_c(id, is);
   const real rdx0 = ldg_ro(&g.rdx[0]), rdx1 = ldg_ro(&g.rdx[1]);
   const real rdy0 = ldg_ro(&g.rdy[0]), rdy1 = ldg_ro(&g.rdy[1]);
-  const real cgo11 = ldg_ro(&v->cgo[kown * msc]);
+  const real cgo11 = ldg_ro(&v->cgo[dkown * msc]);
   const bool bin_cur = m1f_sector_mask_bit(id, mask_lo, mask_hi, cgo11, v->ecos, v->esin, rdx0, rdx1, rdy0, rdy1);
   if (bin_cur) {
     const bool bin1 = (mp.fulcir || id > 0) && m1f_sector_mask_bit(id_prev, mask_lo, mask_hi, cgo11, v->ecos, v->esin, rdx0, rdx1, rdy0, rdy1);
@@ -1730,11 +1771,11 @@ SWG_FN void eval_strsd_solpre_lean(const M1PosFastViews* __restrict__ v, const T
   }
 }
 
-// Lean RESCALE + PHILIM + on-demand WINDP3 + single AC2 write ([dk*msc + is] -> 0 bank conflicts!).
+// Lean RESCALE + optional raw (act1, aold) staging for phase_post_dsxs + PHILIM + on-demand WINDP3 + single AC2 write ([dk*msc + is] -> 0 bank conflicts!).
 template <class LayoutPolicy, class FpProfile, bool kMutants>
 SWG_FN void finalize_freq_row_lean(const M1PosFastViews* __restrict__ v, const TTaskGeom& g, const TTaskState& st,
                                    const M1PosParams& mp, int32_t slot, int64_t kown, const real* smem,
-                                   const real* s_sol, int32_t mdc, int32_t msc, int32_t ndir, int32_t id0, int32_t is,
+                                   real* s_sol, real* s_aold, int32_t mdc, int32_t msc, int32_t ndir, int32_t id0, int32_t is,
                                    bool any_neg, BinView<real, LayoutPolicy> own, uint32_t& neg_cnt_out, uint32_t& resc_rows_out,
                                    uint32_t& lim_up, uint32_t& lim_dn, uint32_t& w3_cnt, uint64_t& ev_diag) {
   real factor = real(1);
@@ -1766,10 +1807,11 @@ SWG_FN void finalize_freq_row_lean(const M1PosFastViews* __restrict__ v, const T
     }
   }
 
+  const int64_t dkown = static_cast<int64_t>(slot) * v->depth_pt_stride + kown;
   const bool lim_on = (mp.limiter != 0) && !(kMutants && mp.mutant == kM1MutNoLimiter);
   const bool lim_low = lim_on && (smem[kFS_Qb] < mp.pn28);
-  const real kw1_is = lim_on ? ldg_ro(&v->kwave[kown * msc + is]) : real(0);
-  const real cg1_is = lim_on ? ldg_ro(&v->cgo[kown * msc + is]) : real(0);
+  const real kw1_is = lim_on ? ldg_ro(&v->kwave[dkown * msc + is]) : real(0);
+  const real cg1_is = lim_on ? ldg_ro(&v->cgo[dkown * msc + is]) : real(0);
   const real dac2mx_is =
       lim_on
           ? (FpProfile::is_prod
@@ -1780,6 +1822,7 @@ SWG_FN void finalize_freq_row_lean(const M1PosFastViews* __restrict__ v, const T
   const uint64_t mask_lo = lim_on ? ldg_ro(&st.sector_mask_lo) : 0ull;
   const uint64_t mask_hi = lim_on ? ldg_ro(&st.sector_mask_hi) : 0ull;
   const bool w3_on = ((mp.iwind == 1 || mp.iwind == 2) && v->wpt != nullptr);
+  const bool dsxs_on = (s_aold != nullptr);
 
   int32_t id = id0;
   for (int32_t dk = 0; dk < ndir; ++dk) {
@@ -1788,9 +1831,16 @@ SWG_FN void finalize_freq_row_lean(const M1PosFastViews* __restrict__ v, const T
       if (a < real(0)) a = real(0);
       if (factor >= real(0)) a = factor * a;
     }
+    const bool need_aold = (lim_on || w3_on || dsxs_on);
+    const real aold = need_aold ? own(id, is) : real(0);
+    if (dsxs_on) {
+      // Zero-FP64, zero-extra-reg staging for __noinline__ phase_post_dsxs:
+      // s_sol holds post-RESCALE act1, plane 2 (s_aold) holds pre-update aold (same column `is` -> 0 race).
+      s_sol[dk * msc + is] = a;
+      s_aold[dk * msc + is] = aold;
+    }
     if (lim_on || w3_on) {
-      const real aold = own(id, is);
-      if (lim_on && m1f_sector_mask_bit(id, mask_lo, mask_hi, ldg_ro(&v->cgo[kown * msc]), v->ecos, v->esin, ldg_ro(&g.rdx[0]),
+      if (lim_on && m1f_sector_mask_bit(id, mask_lo, mask_hi, ldg_ro(&v->cgo[dkown * msc]), v->ecos, v->esin, ldg_ro(&g.rdx[0]),
                                         ldg_ro(&g.rdx[1]), ldg_ro(&g.rdy[0]), ldg_ro(&g.rdy[1]))) {
         if (a > aold + dac2mx_is) {
           a = aold + dac2mx_is;
@@ -1832,14 +1882,17 @@ SWG_FN void finalize_freq_row_lean(const M1PosFastViews* __restrict__ v, const T
 template <class LayoutPolicy, class FpProfile, bool kMutants, class Lane>
 SWG_FN void run_strsd_solpre(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask, real* smem) {
   Lane lane;
-  const TTaskGeom& g = v->geom[itask];
-  const TTaskState& st = v->tstate[itask];
+  const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
+  const int64_t d_pt = static_cast<int64_t>(slot) * v->depth_pt_stride;
+  const TTaskGeom& g = v->geom[d_tk + itask];
+  const TTaskState& st = v->tstate[d_tk + itask];
   M1PosCaseState& cs = v->cases[slot];
   const TParams& p = cs.params;
   const M1PosParams& mp = cs.mp;
   const int32_t mdc = v->mdc, msc = v->msc, nb = v->nbins;
   const int64_t np = v->npoint;
   const int64_t kown = ldg_ro(&g.k[0]) - 1;
+  const int64_t dkown = d_pt + kown;
   const BinView<const real, LayoutPolicy> own_c{v->ac2 + (static_cast<int64_t>(slot) * np + kown) * nb, mdc, msc};
 
   const int32_t st_flags = ldg_ro(&st.flags);
@@ -1870,23 +1923,23 @@ SWG_FN void run_strsd_solpre(const M1PosFastViews* __restrict__ v, int32_t slot,
       const int32_t id_next = (id + 1 < mdc) ? (id + 1) : 0;
       const int32_t idx = dk * msc + is;
 
-      const real cg1_is = ldg_ro(&v->cgo[kown * msc + is]);
+      const real cg1_is = ldg_ro(&v->cgo[dkown * msc + is]);
       real ca_is = real(0), cx_is = real(0), cy_is = real(0);
       if (!cadzero) {
-        const real* const cl_is = v->cloc + is;
+        const real* const cl_is = v->cloc + d_pt * msc + is;
         const real cl2v = ldg_ro(&cl_is[static_cast<int64_t>(ldg_ro(&g.k[1]) - 1) * msc]);
         const real cl3v = ldg_ro(&cl_is[static_cast<int64_t>(ldg_ro(&g.k[2]) - 1) * msc]);
         const real cl4v = ldg_ro(&cl_is[static_cast<int64_t>(ldg_ro(&g.k[3]) - 1) * msc]);
         const real cl5v = ldg_ro(&cl_is[static_cast<int64_t>(ldg_ro(&g.k[4]) - 1) * msc]);
         cx_is = real(0.5) * ldg_ro(&g.rdx[0]) * (cl5v - cl2v) + real(0.5) * ldg_ro(&g.rdx[1]) * (cl4v - cl3v);
         cy_is = real(0.5) * ldg_ro(&g.rdy[0]) * (cl5v - cl2v) + real(0.5) * ldg_ro(&g.rdy[1]) * (cl4v - cl3v);
-        ca_is = ldg_ro(&v->cgo_div_cloc[kown * msc + is]);
+        ca_is = ldg_ro(&v->cgo_div_cloc[dkown * msc + is]);
       }
 
       real imatra = s_p[idx];
       real imatda = s_p[tile + idx];
       real imatla, imatua;
-      eval_strsd_solpre_lean<LayoutPolicy>(v, g, p, mp, mdc, msc, kown, id, is, id_prev, id_next, cadzero, dspher, s_cttmp, mask_lo,
+      eval_strsd_solpre_lean<LayoutPolicy>(v, g, p, mp, mdc, msc, dkown, id, is, id_prev, id_next, cadzero, dspher, s_cttmp, mask_lo,
                                            mask_hi, own_c, cg1_is, ca_is, cx_is, cy_is, imatra, imatda, imatla, imatua, strsd_packed,
                                            ev_diag);
       s_p[idx] = imatda;
@@ -1903,17 +1956,17 @@ SWG_FN void run_strsd_solpre(const M1PosFastViews* __restrict__ v, int32_t slot,
     const int32_t lid = lane.lane_id();
     const int32_t lcnt = lane.lane_count();
     for (int32_t is = lid; is < msc; is += lcnt) {
-      const real cg1_is = ldg_ro(&v->cgo[kown * msc + is]);
+      const real cg1_is = ldg_ro(&v->cgo[dkown * msc + is]);
       real ca_is = real(0), cx_is = real(0), cy_is = real(0);
       if (!cadzero) {
-        const real* const cl_is = v->cloc + is;
+        const real* const cl_is = v->cloc + d_pt * msc + is;
         const real cl2v = ldg_ro(&cl_is[static_cast<int64_t>(ldg_ro(&g.k[1]) - 1) * msc]);
         const real cl3v = ldg_ro(&cl_is[static_cast<int64_t>(ldg_ro(&g.k[2]) - 1) * msc]);
         const real cl4v = ldg_ro(&cl_is[static_cast<int64_t>(ldg_ro(&g.k[3]) - 1) * msc]);
         const real cl5v = ldg_ro(&cl_is[static_cast<int64_t>(ldg_ro(&g.k[4]) - 1) * msc]);
         cx_is = real(0.5) * ldg_ro(&g.rdx[0]) * (cl5v - cl2v) + real(0.5) * ldg_ro(&g.rdx[1]) * (cl4v - cl3v);
         cy_is = real(0.5) * ldg_ro(&g.rdy[0]) * (cl5v - cl2v) + real(0.5) * ldg_ro(&g.rdy[1]) * (cl4v - cl3v);
-        ca_is = ldg_ro(&v->cgo_div_cloc[kown * msc + is]);
+        ca_is = ldg_ro(&v->cgo_div_cloc[dkown * msc + is]);
       }
 
       uint32_t piv_cnt = 0u;
@@ -1927,7 +1980,7 @@ SWG_FN void run_strsd_solpre(const M1PosFastViews* __restrict__ v, int32_t slot,
         real imatra = s_p[idx];
         real imatda = s_p[tile + idx];
         real imatla, imatua;
-        eval_strsd_solpre_lean<LayoutPolicy>(v, g, p, mp, mdc, msc, kown, id, is, id_prev, id_next, cadzero, dspher, s_cttmp, mask_lo,
+        eval_strsd_solpre_lean<LayoutPolicy>(v, g, p, mp, mdc, msc, dkown, id, is, id_prev, id_next, cadzero, dspher, s_cttmp, mask_lo,
                                              mask_hi, own_c, cg1_is, ca_is, cx_is, cy_is, imatra, imatda, imatla, imatua, strsd_packed,
                                              ev_diag);
 
@@ -1983,8 +2036,9 @@ SWG_FN void run_strsd_solpre(const M1PosFastViews* __restrict__ v, int32_t slot,
 template <class LayoutPolicy, class FpProfile, class Lane>
 SWG_FN void run_thomas(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask, real* smem) {
   Lane lane;
-  const TTaskGeom& g = v->geom[itask];
-  const TTaskState& st = v->tstate[itask];
+  const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
+  const TTaskGeom& g = v->geom[d_tk + itask];
+  const TTaskState& st = v->tstate[d_tk + itask];
   M1PosCaseState& cs = v->cases[slot];
   const int32_t mdc = v->mdc, msc = v->msc;
   const int32_t idcmin = ldg_ro(&st.idcmin), idcmax = ldg_ro(&st.idcmax);
@@ -2150,12 +2204,13 @@ SWG_FN void run_thomas(const M1PosFastViews* __restrict__ v, int32_t slot, int32
   lane.flush_counts_and_diag(cs.counters, kIds1, ev1, &cs.first_diag_packed, ev_diag, kNoDiagPacked);
 }
 
-// ---- Helper 5d: Phase 6 (RESCALE + PHILIM + on-demand WINDP3 -> single AC2 write) ----
+// ---- Helper 5d: Phase 6 (RESCALE + optional raw staging + PHILIM + on-demand WINDP3 -> single AC2 write) ----
 template <class LayoutPolicy, class FpProfile, bool kMutants, class Lane>
 SWG_FN void run_post_write(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask, real* smem) {
   Lane lane;
-  const TTaskGeom& g = v->geom[itask];
-  const TTaskState& st = v->tstate[itask];
+  const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
+  const TTaskGeom& g = v->geom[d_tk + itask];
+  const TTaskState& st = v->tstate[d_tk + itask];
   M1PosCaseState& cs = v->cases[slot];
   const M1PosParams& mp = cs.mp;
   const int32_t mdc = v->mdc, msc = v->msc, nb = v->nbins;
@@ -2167,22 +2222,184 @@ SWG_FN void run_post_write(const M1PosFastViews* __restrict__ v, int32_t slot, i
   const int32_t ndir = idcmax - idcmin + 1;
   const int32_t id0 = t_wrap(idcmin, mdc) - 1;
   const int32_t tile = v->smem_ndir * msc;
-  const real* const s_p = smem + v->smem_hdr_reals;
-  const real* const s_sol = FpProfile::is_prod ? (s_p + tile) : s_p;
+  real* const s_p = smem + v->smem_hdr_reals;
+  real* const s_sol = FpProfile::is_prod ? (s_p + tile) : s_p;
   const real* const s_flag = FpProfile::is_prod ? s_p : (s_p + tile);
+  // Plane 2 (s_p + 2*tile) is completely free in both strict & prod (3-plane WarpLane & 4-plane BlockLane)!
+  real* const s_aold = (mp.dsxs_fast != 0) ? (s_p + 2 * tile) : nullptr;
 
   uint32_t ev[5] = {0u, 0u, 0u, 0u, 0u};  // neg, resc_rows, lim_up, lim_dn, w3_clamp
   uint64_t ev_diag = kNoDiagPacked;
 
   lane.for_bins(msc, [&](int32_t is) {
     const bool any_neg = (s_flag[is] != real(0));
-    finalize_freq_row_lean<LayoutPolicy, FpProfile, kMutants>(v, g, st, mp, slot, kown, smem, s_sol, mdc, msc, ndir, id0, is, any_neg,
-                                                              own, ev[0], ev[1], ev[2], ev[3], ev[4], ev_diag);
+    finalize_freq_row_lean<LayoutPolicy, FpProfile, kMutants>(v, g, st, mp, slot, kown, smem, s_sol, s_aold, mdc, msc, ndir, id0, is,
+                                                              any_neg, own, ev[0], ev[1], ev[2], ev[3], ev[4], ev_diag);
   });
 
   static constexpr int32_t kPostIds[5] = {kTCntNegBins, kTCntRescaledRows, kM1CntLimitUp, kM1CntLimitDown, kM1CntWindp3Clamp};
   lane.flush_counts_and_diag(cs.counters, kPostIds, ev, &cs.first_diag_packed, ev_diag, kNoDiagPacked);
   if (lane.leader()) lane.count_add_u64(cs.counters, kTCntSolved, 1ull);
+}
+
+// ---- Helper 5e: Separate __noinline__ DISSURF-only ADDDIS fold (JDSXS + JDISS + JLEAK, zero reg impact on phase_post_write!) ----
+// Decouples FP64 SSURF + 3-lane WCAP/SSURF/SBOT fold live ranges from finalize_freq_row_lean so strict & prod keep <= 94 regs!
+template <class FpProfile, bool kMutants, class Lane>
+SWG_FN void run_post_dsxs(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask, real* smem) {
+  Lane lane;
+  lane.barrier();
+  const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
+  const int64_t d_pt = static_cast<int64_t>(slot) * v->depth_pt_stride;
+  const TTaskGeom& g = v->geom[d_tk + itask];
+  const TTaskState& st = v->tstate[d_tk + itask];
+  M1PosCaseState& cs = v->cases[slot];
+  const M1PosParams& mp = cs.mp;
+  const int32_t mdc = v->mdc, msc = v->msc;
+  const int64_t np = v->npoint;
+  const int64_t kown = ldg_ro(&g.k[0]) - 1;
+  const int64_t dkown = d_pt + kown;
+
+  const int32_t idcmin = ldg_ro(&st.idcmin), idcmax = ldg_ro(&st.idcmax);
+  const int32_t ndir = idcmax - idcmin + 1;
+  const int32_t id0 = t_wrap(idcmin, mdc) - 1;
+  const int32_t tile = v->smem_ndir * msc;
+  real* const s_p = smem + v->smem_hdr_reals;
+  const real* const s_sol = FpProfile::is_prod ? (s_p + tile) : s_p;
+  const real* const s_aold = s_p + 2 * tile;
+
+  const uint64_t mask_lo = ldg_ro(&st.sector_mask_lo);
+  const uint64_t mask_hi = ldg_ro(&st.sector_mask_hi);
+  const real cgo11 = ldg_ro(&v->cgo[dkown * msc]);
+  const real rdx0 = ldg_ro(&g.rdx[0]), rdx1 = ldg_ro(&g.rdx[1]);
+  const real rdy0 = ldg_ro(&g.rdy[0]), rdy1 = ldg_ro(&g.rdy[1]);
+  const int32_t split = (id0 + ndir > mdc) ? (mdc - id0) : ndir;
+  const bool need_diss = (mp.tgt[kM1TgtDISS] >= 0);
+  const bool wcap_on = (smem[kFS_WcapOn] != real(0));
+  const real* const s_wcap = smem + kFS_Count;
+  const real cfbot = (mp.ibot >= 2) ? smem[kFS_Cfbot] : real(0);
+  const real ddir_x_fr = m1_ad_mul(mp.ddir, mp.frintf);
+  const double surf_t1 = m1f_load_f64(smem + kFS_SurfT1Lo);
+  const real surf_d1s = m1_ad_add(real(0), static_cast<real>(m1f_load_f64(smem + kFS_SurfT2Lo)));
+
+  uint32_t nf_local = 0u;
+  // 3 parallel lanes fold ADISSIP(1) WCAP, ADISSIP(2) SSURF, ADISSIP(3) SBOT in exact SWAN 41.51
+  // swancom5.ftn:5061-5074 order (IS outer, ID ascending inner); dead scal[kFS_Actot..kFS_Ektot] hold sums.
+  lane.for_bins(3, [&](int32_t k) {
+    real acc = real(0);
+    auto eval_ssurf = [&](int32_t dk, int32_t is, real sdsdd) -> real {
+      const real act1 = s_sol[dk * msc + is];
+      if (!m1f_finite(act1)) {
+        ++nf_local;
+        return real(0);
+      }
+      real aold_eff = s_aold[dk * msc + is];
+      if constexpr (kMutants) {
+        if (mp.mutant == kM1MutDsxsPostSolveAold) aold_eff = act1;
+      }
+      const real rd0 = static_cast<real>(surf_t1 * static_cast<double>(aold_eff));
+      const real d0s = m1_ad_sub(real(0), rd0);
+      const real c = m1_ad_mul(sdsdd, m1_ad_add(d0s, m1_ad_mul(surf_d1s, act1)));
+      if (!m1f_finite(c)) ++nf_local;
+      return c;
+    };
+    if constexpr (kMutants) {
+      if (k == 1 && mp.mutant == kM1MutDsxsIdOuterOrder) {
+        for (int32_t dk = split; dk < ndir; ++dk) {
+          const int32_t id = id0 + dk - mdc;
+          if (!m1f_sector_mask_bit(id, mask_lo, mask_hi, cgo11, v->ecos, v->esin, rdx0, rdx1, rdy0, rdy1)) continue;
+          for (int32_t is = 0; is < msc; ++is) {
+            const real sig_is = ldg_ro(&v->spcsig[is]);
+            const real sdsdd = m1_ad_mul(m1_ad_mul(ddir_x_fr, sig_is), sig_is);
+            acc = m1_ad_add(acc, eval_ssurf(dk, is, sdsdd));
+          }
+        }
+        for (int32_t dk = 0; dk < split; ++dk) {
+          const int32_t id = id0 + dk;
+          if (!m1f_sector_mask_bit(id, mask_lo, mask_hi, cgo11, v->ecos, v->esin, rdx0, rdx1, rdy0, rdy1)) continue;
+          for (int32_t is = 0; is < msc; ++is) {
+            const real sig_is = ldg_ro(&v->spcsig[is]);
+            const real sdsdd = m1_ad_mul(m1_ad_mul(ddir_x_fr, sig_is), sig_is);
+            acc = m1_ad_add(acc, eval_ssurf(dk, is, sdsdd));
+          }
+        }
+        smem[kFS_Actot + k] = acc;
+        return;
+      }
+    }
+    if (k == 1 || need_diss) {
+      for (int32_t is = 0; is < msc; ++is) {
+        const real sig_is = ldg_ro(&v->spcsig[is]);
+        const real sdsdd = m1_ad_mul(m1_ad_mul(ddir_x_fr, sig_is), sig_is);
+        real dc_is = real(0);
+        if (k == 0) {
+          dc_is = wcap_on ? m1_ad_add(real(0), s_wcap[is]) : real(0);
+        } else if (k == 2) {
+          if (mp.ibot >= 1 && v->sbot) {
+            const SbotEntry e = v->sbot[dkown * msc + is];
+            if (e.on) {
+              real f = (mp.ibot >= 2) ? math::detail::mul_f(cfbot, e.facb) : e.facb;
+              if constexpr (kMutants) {
+                if (mp.mutant == kM1MutSbotCoef) f = f * real(1.00000095367431640625);
+              }
+              dc_is = m1_ad_add(real(0), f);
+            }
+          }
+        }
+        auto fold_dk = [&](int32_t dk, int32_t id) {
+          if (!m1f_sector_mask_bit(id, mask_lo, mask_hi, cgo11, v->ecos, v->esin, rdx0, rdx1, rdy0, rdy1)) return;
+          real c;
+          if (k == 1) {
+            c = eval_ssurf(dk, is, sdsdd);
+          } else {
+            const real act1 = s_sol[dk * msc + is];
+            if (!m1f_finite(act1)) return;
+            c = m1_ad_mul(sdsdd, m1_ad_add(real(0), m1_ad_mul(dc_is, act1)));
+            if (!m1f_finite(c)) ++nf_local;
+          }
+          acc = m1_ad_add(acc, c);
+        };
+        for (int32_t dk = split; dk < ndir; ++dk) fold_dk(dk, id0 + dk - mdc);
+        for (int32_t dk = 0; dk < split; ++dk) fold_dk(dk, id0 + dk);
+      }
+    }
+    if (!m1f_finite(acc)) ++nf_local;
+    smem[kFS_Actot + k] = acc;
+  });
+  lane.barrier();
+  if (lane.leader()) {
+    lane_lead_read(lane);
+    const real dis1 = smem[kFS_Actot + 0];
+    const real dis2 = smem[kFS_Actot + 1];
+    const real dis3 = smem[kFS_Actot + 2];
+    real sum_d = m1_ad_add(real(0), dis1);
+    sum_d = m1_ad_add(sum_d, dis2);
+    sum_d = m1_ad_add(sum_d, dis3);
+    sum_d = m1_ad_add(sum_d, real(0));
+    if constexpr (kMutants) {
+      if (mp.mutant == kM1MutJdissDropDis13) sum_d = dis2;
+    }
+    if (!m1f_finite(dis1) || !m1f_finite(dis2) || !m1f_finite(dis3) || !m1f_finite(sum_d)) ++nf_local;
+    const int32_t dc_s = mp.tgt[kM1TgtDSXS];
+    if (dc_s >= 0) {
+      real* const p_dsxs = v->cols + (static_cast<int64_t>(slot) * v->ncols_dev + dc_s) * np + kown;
+      const real nv_s = m1_ad_add(*p_dsxs, dis2);
+      if (!m1f_finite(nv_s)) ++nf_local;
+      *p_dsxs = nv_s;
+    }
+    const int32_t dc_d = mp.tgt[kM1TgtDISS];
+    if (dc_d >= 0) {
+      real* const p_diss = v->cols + (static_cast<int64_t>(slot) * v->ncols_dev + dc_d) * np + kown;
+      const real nv_d = m1_ad_add(*p_diss, sum_d);
+      if (!m1f_finite(nv_d)) ++nf_local;
+      *p_diss = nv_d;
+    }
+    lane.count_add_u64(cs.counters, kM1CntAdddis, 1ull);
+    lane_lead_write(lane);
+  }
+  const uint32_t ev_nf[1] = {nf_local};
+  static constexpr int32_t kNfId[1] = {kM1CntNonFinite};
+  lane.flush_counts_and_diag(cs.counters, kNfId, ev_nf, &cs.first_diag_packed, kNoDiagPacked, kNoDiagPacked);
+  lane.barrier();
 }
 
 }  // namespace m1fast_impl

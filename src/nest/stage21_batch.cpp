@@ -731,6 +731,43 @@ void stage21_plan_tiles_masked(const std::vector<float>& wlevs, const std::vecto
   }
 }
 
+void stage21_plan_tiles_hetero(const std::vector<float>& wlevs, const std::vector<int32_t>& mask_ids, int32_t max_tile,
+                               bool group_by_wlev, std::vector<Stage21TilePlan>* tiles, int32_t* n_groups) {
+  tiles->clear();
+  if (max_tile < 1) max_tile = 1;
+  const size_t H = wlevs.size();
+  auto mid = [&](size_t i) -> int32_t { return i < mask_ids.size() ? mask_ids[i] : -1; };
+  std::set<std::pair<uint32_t, int32_t>> distinct;
+  for (size_t i = 0; i < H; ++i) distinct.insert({stage21_wlev_bits(wlevs[i]), mid(i)});
+  if (n_groups) *n_groups = static_cast<int32_t>(distinct.size());
+  if (H == 0) return;
+
+  std::vector<int32_t> order(H);
+  for (size_t i = 0; i < H; ++i) order[i] = static_cast<int32_t>(i);
+  if (group_by_wlev) {
+    // Sort deterministically by (mask_id, wlev_bits, hour_idx) for fast-rebind delta reuse & matched convergence iters.
+    std::sort(order.begin(), order.end(), [&](int32_t a, int32_t b) {
+      const int32_t ma = mid(static_cast<size_t>(a)), mb = mid(static_cast<size_t>(b));
+      if (ma != mb) return ma < mb;
+      const uint32_t wa = stage21_wlev_bits(wlevs[static_cast<size_t>(a)]);
+      const uint32_t wb = stage21_wlev_bits(wlevs[static_cast<size_t>(b)]);
+      if (wa != wb) return wa < wb;
+      return a < b;
+    });
+  }
+
+  for (size_t pos = 0; pos < H; pos += static_cast<size_t>(max_tile)) {
+    const size_t end = std::min(pos + static_cast<size_t>(max_tile), H);
+    const int32_t h0 = order[pos];
+    Stage21TilePlan tp;
+    tp.wlev = (wlevs[static_cast<size_t>(h0)] == 0.f) ? 0.f : wlevs[static_cast<size_t>(h0)];
+    tp.wlev_bits = stage21_wlev_bits(tp.wlev);
+    tp.mask_id = mid(static_cast<size_t>(h0));
+    tp.hour_indices.assign(order.begin() + static_cast<std::ptrdiff_t>(pos), order.begin() + static_cast<std::ptrdiff_t>(end));
+    tiles->push_back(std::move(tp));
+  }
+}
+
 namespace {
 
 // SWAN 41.51 swanpre1.ftn:5770-5800 PVALID: inside 1..MXC x 1..MYC and KGRPNT(IX,IY) > 1.

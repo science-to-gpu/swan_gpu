@@ -679,7 +679,7 @@ class CudaTExecImpl final : public TExec {
         phys::conv_cuda::insac_freq_smem_kernel<<<blocks, bt, smem>>>(
             static_cast<const real*>(arena_.ptr(r_ac2_)), static_cast<const real*>(arena_.ptr(r_spec_)),
             static_cast<const uint8_t*>(arena_.ptr(r_convmask_)), static_cast<real*>(arena_.ptr(r_convhist_)),
-            cap_, np_, mdc_, msc_, conv_freq_strip_, conv_freq_srow_, cp);
+            cap_, np_, mdc_, msc_, conv_freq_strip_, conv_freq_srow_, cp, int64_t(0));
       } else {
         const int64_t wpc = (np_ + ws - 1) / ws;
         const int64_t warps = static_cast<int64_t>(cap_) * wpc;
@@ -687,7 +687,7 @@ class CudaTExecImpl final : public TExec {
         phys::conv_cuda::insac_dir_smem_kernel<<<blocks, bt, smem>>>(
             static_cast<const real*>(arena_.ptr(r_ac2_)), static_cast<const real*>(arena_.ptr(r_spec_)),
             static_cast<const uint8_t*>(arena_.ptr(r_convmask_)), static_cast<real*>(arena_.ptr(r_convhist_)),
-            cap_, np_, mdc_, msc_, cp);
+            cap_, np_, mdc_, msc_, cp, int64_t(0));
       }
     } else {
       const int64_t total = static_cast<int64_t>(cap_) * np_;
@@ -696,7 +696,7 @@ class CudaTExecImpl final : public TExec {
       phys::conv_cuda::insac_direct_kernel<LayoutPolicy><<<blocks, ht>>>(
           static_cast<const real*>(arena_.ptr(r_ac2_)), static_cast<const real*>(arena_.ptr(r_spec_)),
           static_cast<const uint8_t*>(arena_.ptr(r_convmask_)), static_cast<real*>(arena_.ptr(r_convhist_)),
-          cap_, np_, mdc_, msc_, cp);
+          cap_, np_, mdc_, msc_, cp, int64_t(0));
     }
     ++rep_.aux_launches;
     if (!ok(cudaGetLastError(), "conv_begin INSAC", err)) {
@@ -736,7 +736,7 @@ class CudaTExecImpl final : public TExec {
         phys::conv_cuda::swstpc_freq_smem_kernel<<<blocks, bt, smem>>>(
             static_cast<const real*>(arena_.ptr(r_ac2_)), static_cast<const real*>(arena_.ptr(r_spec_)),
             static_cast<const uint8_t*>(arena_.ptr(r_convmask_)), d_act, nact,
-            static_cast<real*>(arena_.ptr(r_convhist_)), d_sum, np_, mdc_, msc_, conv_freq_strip_, conv_freq_srow_, cp);
+            static_cast<real*>(arena_.ptr(r_convhist_)), d_sum, np_, mdc_, msc_, conv_freq_strip_, conv_freq_srow_, cp, int64_t(0));
       } else {
         const int64_t wpc = (np_ + ws - 1) / ws;
         const int64_t warps = static_cast<int64_t>(nact) * wpc;
@@ -744,7 +744,7 @@ class CudaTExecImpl final : public TExec {
         phys::conv_cuda::swstpc_dir_smem_kernel<<<blocks, bt, smem>>>(
             static_cast<const real*>(arena_.ptr(r_ac2_)), static_cast<const real*>(arena_.ptr(r_spec_)),
             static_cast<const uint8_t*>(arena_.ptr(r_convmask_)), d_act, nact,
-            static_cast<real*>(arena_.ptr(r_convhist_)), d_sum, np_, mdc_, msc_, cp);
+            static_cast<real*>(arena_.ptr(r_convhist_)), d_sum, np_, mdc_, msc_, cp, int64_t(0));
       }
     } else {
       const int64_t wpc = (np_ + ws - 1) / ws;
@@ -754,7 +754,7 @@ class CudaTExecImpl final : public TExec {
       phys::conv_cuda::swstpc_direct_kernel<LayoutPolicy><<<blocks, ht>>>(
           static_cast<const real*>(arena_.ptr(r_ac2_)), static_cast<const real*>(arena_.ptr(r_spec_)),
           static_cast<const uint8_t*>(arena_.ptr(r_convmask_)), d_act, nact,
-          static_cast<real*>(arena_.ptr(r_convhist_)), d_sum, np_, mdc_, msc_, cp);
+          static_cast<real*>(arena_.ptr(r_convhist_)), d_sum, np_, mdc_, msc_, cp, int64_t(0));
     }
     if (!ok(cudaGetLastError(), "conv_step SWSTPC", err)) {
       exec_.latch_fatal("cuda: conv_step SWSTPC launch failed after history shift (" + (err ? *err : std::string("unknown")) + ")");

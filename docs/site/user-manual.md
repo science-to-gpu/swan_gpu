@@ -111,7 +111,7 @@ Release binaries (`libswg_host.so`, `swg-serve`) **deliberately ignore** all val
 
 | Variable | Values | Default | Behavior (Validation Builds Only) |
 |---|---|---|---|
-| `SWG_ADMIT` | `implemented` | *(unset)* | Admit `gpu-implemented` rows (e.g. `IBOT=2/3`, `VARFR=1`, or unsealed CUDA arch builds) for testing. Ignored in release binaries. |
+| `SWG_ADMIT` | `implemented` | *(unset)* | Admit `gpu-implemented` rows (e.g. `ITRIAD=2`, `OPTG=3`, `ICUR=1`, or unsealed CUDA arch builds) for testing. Ignored in release binaries. |
 | `SWG_BACKEND` | `cuda` \| `cpu` | *(auto)* | Force single-source `cpu` or `cuda` backend inside `libswg` for cross-backend debugging. |
 | `SWG_M1POS_EXECUTOR` | `levels` \| `graph` \| `coop` \| `queue` | *(auto)* | Select GPU DAG executor strategy in M1-POS solves. |
 | `SWG_M1POS_MAPPING` | `cta` \| `warp` \| `hybrid` | *(auto)* | Select thread-to-point mapping (`cta`, `warp`, or `hybrid`). |

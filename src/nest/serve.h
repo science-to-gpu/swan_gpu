@@ -53,15 +53,19 @@
 //                (no tokens, no files) → batched nest solves → per case swanout1-exact ROI → 2B MAT-5 files,
 //                published only after every case of every side succeeded (a failed run writes nothing)
 //   load_stage21 name capsule [streams] [max_tile] [executor] [mapping] [nautical] [roi{ix0,iy0,nx,ny,qty[]}]
-//                persistent coastal child basin for operational Stage-21 (lane m2-stage21-serve): admits one
-//                stationary cold-start base capsule through the hosted feature gate, validates depth/wind/
-//                BGRIDP/NBSPEC invariants, and allocates `streams` (1..8) independent non-blocking stream
-//                workers (each with a rebindable M1PosExec of capacity `max_tile` and a dedicated SwgRoiPlan).
-//   run_stage21  name hours[{wlev, output, [wind{...}], bnd{spc_paths[]|swnb|action_bin}, [label]}]
-//                [group_by_wlev] [job]
-//                executes 1..1024 hours across the basin's stream workers with WLEV-grouped batching,
-//                zero-allocation in-place WLEV table rebind, direct VRAM ROI extraction (zero AC2 D2H/H2D),
-//                and atomic all-or-nothing MAT-5 publication under --allow-root (errors write zero files).
+//                [specout{points_file|xy, [freq_kind], [projid], [projnr]}]
+//                persistent coastal child / parent basin for operational Stage-21 (lane m2-stage21-serve /
+//                stage21-vram-v4 / stage21-parent-serve): admits one stationary cold-start base capsule through
+//                the hosted feature gate, validates depth/wind/BGRIDP/NBSPEC invariants, and allocates `streams`
+//                (1..8) independent non-blocking stream workers (each with a rebindable M1PosExec of capacity
+//                `max_tile`, a dedicated SwgRoiPlan, and an optional prepared CudaExtractor for SPECOUT).
+//   run_stage21  name hours[{wlev, [output], [specout_out], [specout_points_file|specout_indices], [wind{...}],
+//                bnd{spc_paths[]|swnb|action_bin}, [label], [wet_mask]}] [group_by_wlev] [job]
+//                executes 1..1024 hours across the basin's stream workers with WLEV-grouped or heterogeneous G=B
+//                batching, zero-allocation in-place table rebind, direct VRAM ROI and optional SPECOUT extraction
+//                (zero per-run device allocations), and two-phase publication under --allow-root (all temp files
+//                written before any renameat; any Phase 1/2/3a failure publishes 0 files; a Phase-3b renameat error
+//                reports the exact numeric outputs_written).
 //   unload_stage21 name
 //                destroys a loaded Stage-21 basin and releases all of its device allocations.
 //   stats        counters (jobs, errors, device allocations — constant after setup)
@@ -186,6 +190,7 @@ class Server {
     std::string code;           // "validation" | "refused" | "non_finite" | "io" ("" = infer from phase)
     int32_t phase = 0;          // 1 = validate/read, 2 = solve, 3 = publish
     int32_t tile_id = -1;       // -1 = null
+    int32_t outputs_written = 0;  // exact numeric Phase-3 renameat commit count (never parsed from path text)
     std::vector<int32_t> hour_indices;
     std::string reason;         // exact underlying guard/table/solver reason ("" = error without "hours[i]: ")
   };
@@ -277,12 +282,34 @@ class Server {
                             std::vector<std::vector<uint8_t>>* mats, bool digest, std::string* rep, double* t_solve,
                             double* t_post, double t_detail[6]);
 
-  // lane m2-stage21-serve: persistent coastal child basin with per-stream non-blocking workers
+  // lane m2-stage21-serve / stage21-vram-v4: persistent coastal child basin with per-stream non-blocking workers
+  struct Stage21PinnedSlab {
+    void* ptr = nullptr;
+    size_t bytes = 0;
+    Stage21PinnedSlab() = default;
+    Stage21PinnedSlab(const Stage21PinnedSlab&) = delete;
+    Stage21PinnedSlab& operator=(const Stage21PinnedSlab&) = delete;
+    ~Stage21PinnedSlab();
+    void reset();
+  };
+  struct Stage21PrepScratch {
+    M1PosInput in;
+    M1PosTables tab;
+    M1PosRebindScratch rb;
+    M1PosForcing forcing;
+    std::vector<float> compda;
+    std::vector<int32_t> kgrpnt_h;
+    std::vector<int32_t> bpt_k0;
+    std::vector<float> bpt_vals;
+    std::vector<float> work_cols;
+    std::vector<float> work_ac2;
+  };
   struct Stage21Worker {
     M1PosInput in;
     M1PosTables tab;
     std::unique_ptr<M1PosExec> exec;
     std::unique_ptr<SwgRoiPlan, RoiPlanDel> roi_plan;
+    std::unique_ptr<CudaExtractor> specout_cx;  // prepared once at load_stage21 when specout configured (cuda)
     bool bound_valid = false;
     uint32_t bound_wlev_bits = 0;
     std::vector<float> wlev_compda;  // [mcgrd * mcmvar] with current WLEV applied
@@ -300,6 +327,11 @@ class Server {
     std::vector<std::vector<float>> slot_compda;  // [max_tile] per-slot COMPDA
     M1PosForcing forcing;
     M1PosRebindScratch rb;  // D-S21-SPEED fast-rebind scratch (lane stage21-fast-rebind)
+    // Stage-21 v4 double-buffered pinned host staging slabs + reusable per-prep-thread scratch (0 alloc in loop!)
+    Stage21PinnedSlab stage_pin[2];
+    size_t slot_pin_bytes = 0;
+    std::vector<Stage21PrepScratch> prep_pool;
+    bool fatal_retired = false;  // set if post-error DMA drain (stream_sync) fails; refuses future retries
   };
   struct Stage21Entry {
     std::unique_ptr<Capsule> cap0;
@@ -311,6 +343,10 @@ class Server {
     std::string mapping;
     int32_t streams = 1;
     int32_t max_tile = 1;
+    int32_t ndepth = 1;
+    int32_t prep_threads = 1;
+    bool heterogeneous_wlev = false;
+    bool force_generic_adddis = false;
     int64_t runs = 0;
     int64_t dev_allocs_tracked = 0;
     int64_t dev_bytes_tracked = 0;
@@ -336,6 +372,12 @@ class Server {
     RoiRect roi;
     std::vector<int32_t> qty;
     float ovexcv[SWG_ROI_NQTY] = {};
+    // Optional SPECOUT SPEC2D ABS|REL plan (lane stage21-parent-serve; built once at load_stage21)
+    bool has_specout = false;
+    NestPlan specout_plan;
+    std::vector<double> specout_xy;  // [2 * specout_plan.mip] loaded input problem coordinates
+    std::map<std::pair<uint64_t, uint64_t>, int32_t> specout_xy_index;
+    int64_t specout_dev_bytes_total = 0;
     // Dedicated non-blocking stream workers (size == streams)
     std::vector<std::unique_ptr<Stage21Worker>> workers;
     // D-S21-SPEED (lane stage21-fast-rebind): base-topology fast rebind template (null: every hour runs
@@ -365,7 +407,7 @@ class Server {
   };
   std::string open_confined_dir(const std::string& path, int* dirfd, std::string* leaf) const;
   std::string resolve_output_key(const std::string& path, OutputKey* key) const;
-  std::string publish_batch_two_phase(const std::vector<PublishItem>& items) const;
+  std::string publish_batch_two_phase(const std::vector<PublishItem>& items, int32_t* committed_out = nullptr) const;
 
   std::string read_payload(const JVal* spec, int64_t expect_bytes, std::vector<uint8_t>* data);
   std::string boundary_host(Boundary* b, PlanEntry* pe);  // make host values available

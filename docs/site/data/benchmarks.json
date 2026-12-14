@@ -19,11 +19,11 @@
     },
     "sm_120": {
       "name": "NVIDIA GeForce RTX 5090",
-      "short": "RTX 5090 (sm_120, dev)",
+      "short": "RTX 5090 (sm_120)",
       "arch": "sm_120",
       "vram_gb": 33.66,
       "sms": 170,
-      "validation_status": "dev validation-build measurement (commit 82e536b, strict FP, 0 bit diffs), taken before the v2.0.0 sm_120 release promotion"
+      "validation_status": "gpu-validated (strict FP; native release-slot hero_vram measurement at 26d7b52, receipt c1d7728265d7; single_run and batched_throughput sm_120 timings are historical development validation-build measurements at 82e536b)"
     }
   },
   "single_run": [
@@ -397,8 +397,8 @@
   ],
   "footnotes": {
     "dissurf": "* The 5 real Tenerife child-run timings were measured at 40fe94f on diagnostic copies with DISSURF removed from the BLOCK line (that output combination was not yet admitted then; h01 parent ran verbatim with zero edits). In v2.0.0 the verbatim release decks including DISSURF run on the strict sm_61 release build with 0 / 3,138,359 float diffs; their timings were not re-measured [U].",
-    "varfr": "+ Madsen (IBOT=3) and Collins (IBOT=2) spatially variable friction (VARFR=1) ran at 40fe94f on the validation build (0 bit diffs); all three rows have since been promoted and are gpu-validated (strict, sm_61) in v2.0.0.",
-    "sm120": "RTX 5090 (sm_120) numbers come from development measurement run 82e536b (strict FP, 0 bit diffs vs serial SWAN 41.51), taken before the v2.0.0 sm_120 release promotion (SWG_VALIDATED_CUDA_ARCHS = 61;120); they were not re-measured on the release build [U]. Exception: the hero_vram sm_120 card is a native release-slot measurement at 26d7b52 [M] (receipt c1d7728265d7)."
+    "varfr": "+ Madsen (IBOT=3) and Collins (IBOT=2) spatially variable friction (VARFR=1) ran at 40fe94f on the validation build (0 bit diffs); all three rows have since been promoted and are gpu-validated (strict, sm_61 and sm_120) in v2.0.0.",
+    "sm120": "RTX 5090 (sm_120) single_run and batched_throughput timings come from development measurement run 82e536b (strict FP, 0 bit diffs vs serial SWAN 41.51), taken before the v2.0.0 sm_120 release promotion (SWG_VALIDATED_CUDA_ARCHS = 61;120); they were not re-measured on the release build [U]. The hero_vram sm_120 card is a native release-slot measurement at 26d7b52 [M] (receipt c1d7728265d7)."
   },
   "hero_vram": {
     "schema": "swg-hero-vram-public/1",

@@ -6,14 +6,20 @@
 #include <cctype>
 #include <cerrno>
 #include <climits>
+#include <condition_variable>
 #include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <fcntl.h>
+#include <fstream>
+#include <functional>
+#include <limits>
 #include <memory>
 #include <mutex>
+#include <queue>
 #include <random>
+#include <sched.h>
 #include <sys/stat.h>
 #include <thread>
 #include <utility>
@@ -197,6 +203,277 @@ std::string stage21_dump_f32(float v) {
   std::memcpy(&b, &v, 4);
   return std::string("{\"bits\":\"") + hex32(b) + "\",\"value\":" + (std::isfinite(v) ? num9(v) : std::string("null")) + "}";
 }
+
+// Detect number of CPUs allowed by current process affinity mask (respects taskset / SWG_CPUS).
+int32_t stage21_allowed_cpus() {
+  cpu_set_t cs;
+  CPU_ZERO(&cs);
+  if (::sched_getaffinity(0, sizeof(cs), &cs) == 0) {
+    const int n = CPU_COUNT(&cs);
+    if (n > 0) return n;
+  }
+  const unsigned hc = std::thread::hardware_concurrency();
+  return hc > 0 ? static_cast<int32_t>(hc) : 1;
+}
+
+// Lightweight per-run worker pool with fixed worker IDs 0..n-1 (exclusive ownership of prep_pool[wid]).
+class Stage21ThreadPool {
+ public:
+  explicit Stage21ThreadPool(int32_t n) : n_(n > 1 ? n : 1) {
+    if (n_ <= 1) return;
+    threads_.reserve(static_cast<size_t>(n_));
+    for (int32_t w = 0; w < n_; ++w) {
+      threads_.emplace_back([this, w]() { worker_loop(w); });
+    }
+  }
+  ~Stage21ThreadPool() {
+    {
+      std::lock_guard<std::mutex> lk(mu_);
+      stop_ = true;
+    }
+    cv_.notify_all();
+    for (std::thread& th : threads_)
+      if (th.joinable()) th.join();
+  }
+  Stage21ThreadPool(const Stage21ThreadPool&) = delete;
+  Stage21ThreadPool& operator=(const Stage21ThreadPool&) = delete;
+
+  int32_t size() const { return n_; }
+
+  class Group {
+   public:
+    void reset() {
+      std::lock_guard<std::mutex> lk(mu_);
+      remaining_ = 0;
+    }
+    void start(Stage21ThreadPool& pool, size_t count, std::function<void(size_t, int32_t)> fn) {
+      if (count == 0) return;
+      if (pool.size() <= 1 || count == 1) {
+        if (pool.size() <= 1) {
+          for (size_t i = 0; i < count; ++i) fn(i, 0);
+          return;
+        }
+      }
+      auto state = std::make_shared<Shared>();
+      state->count = count;
+      state->fn = std::move(fn);
+      const size_t n_tasks = std::min<size_t>(count, static_cast<size_t>(pool.size()));
+      {
+        std::lock_guard<std::mutex> lk(mu_);
+        remaining_ = n_tasks;
+      }
+      for (size_t t = 0; t < n_tasks; ++t) {
+        pool.enqueue([this, state](int32_t wid) {
+          for (;;) {
+            const size_t idx = state->next.fetch_add(1, std::memory_order_relaxed);
+            if (idx >= state->count) break;
+            state->fn(idx, wid);
+          }
+          std::lock_guard<std::mutex> lk(mu_);
+          if (--remaining_ == 0) cv_.notify_all();
+        });
+      }
+    }
+    void wait() {
+      std::unique_lock<std::mutex> lk(mu_);
+      cv_.wait(lk, [&]() { return remaining_ == 0; });
+    }
+
+   private:
+    struct Shared {
+      size_t count = 0;
+      std::atomic<size_t> next{0};
+      std::function<void(size_t, int32_t)> fn;
+    };
+    std::mutex mu_;
+    std::condition_variable cv_;
+    size_t remaining_ = 0;
+  };
+
+  void parallel_for(size_t count, std::function<void(size_t, int32_t)> fn) {
+    if (count == 0) return;
+    if (n_ <= 1 || count == 1) {
+      for (size_t i = 0; i < count; ++i) fn(i, 0);
+      return;
+    }
+    Group g;
+    g.start(*this, count, std::move(fn));
+    g.wait();
+  }
+
+ private:
+  void enqueue(std::function<void(int32_t)> task) {
+    {
+      std::lock_guard<std::mutex> lk(mu_);
+      q_.push(std::move(task));
+    }
+    cv_.notify_one();
+  }
+  void worker_loop(int32_t wid) {
+    for (;;) {
+      std::function<void(int32_t)> task;
+      {
+        std::unique_lock<std::mutex> lk(mu_);
+        cv_.wait(lk, [&]() { return stop_ || !q_.empty(); });
+        if (stop_ && q_.empty()) return;
+        task = std::move(q_.front());
+        q_.pop();
+      }
+      task(wid);
+    }
+  }
+  int32_t n_ = 1;
+  std::vector<std::thread> threads_;
+  std::mutex mu_;
+  std::condition_variable cv_;
+  std::queue<std::function<void(int32_t)>> q_;
+  bool stop_ = false;
+};
+
+// 256-byte aligned byte offsets inside one pinned staging slot for Stage-21 v4 async H2D uploads.
+struct Stage21SlotPinLayout {
+  size_t off_dep2 = 0, off_kwave = 0, off_cgo = 0, off_sinh2 = 0;
+  size_t off_cloc = 0, off_ca = 0, off_convmask = 0;
+  size_t off_sbot = 0, off_frcoef = 0, off_lta = 0;
+  size_t off_geom[4] = {}, off_tstate[4] = {};
+  size_t off_wpt = 0, off_dirdis = 0, off_fzh = 0, off_fzp = 0, off_fzf = 0;
+  size_t off_bpt_k0 = 0, off_bpt_vals = 0, off_cols = 0;
+  size_t total_bytes = 0;
+  int32_t np = 0, mdc = 0, msc = 0, ncols_dev = 0, max_bpts = 0;
+  int32_t ntasks[4] = {};
+  size_t sbot_count = 0, frcoef_count = 0, lta_count = 0;
+  bool need_sprosd = false, need_wind = false, frozen_p_ok = false, use_sparse = false;
+
+  static size_t align256(size_t n) { return (n + 255u) & ~size_t(255u); }
+
+  static Stage21SlotPinLayout build(const M1PosTables& base_tab, bool smem_tile, bool use_sparse, int32_t max_bpts) {
+    Stage21SlotPinLayout L;
+    L.np = base_tab.t.npoint;
+    L.mdc = base_tab.t.mdc;
+    L.msc = base_tab.t.msc;
+    L.ncols_dev = base_tab.base.ncols_dev;
+    L.sbot_count = base_tab.sbot.size();
+    L.frcoef_count = base_tab.frcoef.size();
+    L.lta_count = base_tab.lta_qtl2.size();
+    L.need_sprosd = smem_tile && !base_tab.t.cloc.empty() && !base_tab.t.cgo_div_cloc.empty();
+    L.need_wind = (base_tab.base.iwind != 0);
+    L.frozen_p_ok = base_tab.forcing.frozen_p_ok;
+    L.use_sparse = use_sparse;
+    L.max_bpts = use_sparse ? max_bpts : 0;
+    for (int s = 0; s < 4; ++s) L.ntasks[s] = static_cast<int32_t>(base_tab.t.level_geom[s].size());
+
+    size_t cur = 0;
+    auto take = [&](size_t bytes) -> size_t {
+      const size_t o = cur;
+      cur = align256(cur + bytes);
+      return o;
+    };
+    const size_t unp = static_cast<size_t>(L.np), umdc = static_cast<size_t>(L.mdc), umsc = static_cast<size_t>(L.msc);
+    const size_t nb = umdc * umsc;
+    L.off_dep2 = take(unp * sizeof(real));
+    L.off_kwave = take(unp * umsc * sizeof(real));
+    L.off_cgo = take(unp * umsc * sizeof(real));
+    L.off_sinh2 = take(unp * umsc * sizeof(real));
+    if (L.need_sprosd) {
+      L.off_cloc = take(unp * umsc * sizeof(real));
+      L.off_ca = take(unp * umsc * sizeof(real));
+    }
+    L.off_convmask = take(unp);
+    if (L.sbot_count > 0) L.off_sbot = take(L.sbot_count * sizeof(SbotEntry));
+    if (L.frcoef_count > 0) L.off_frcoef = take(L.frcoef_count * sizeof(real));
+    if (L.lta_count > 0) L.off_lta = take(L.lta_count * sizeof(real));
+    for (int s = 0; s < 4; ++s) {
+      L.off_geom[s] = take(static_cast<size_t>(L.ntasks[s]) * sizeof(TTaskGeom));
+      L.off_tstate[s] = take(static_cast<size_t>(L.ntasks[s]) * sizeof(TTaskState));
+    }
+    if (L.need_wind) {
+      L.off_wpt = take(unp * sizeof(M1PosWPoint));
+      L.off_dirdis = take(unp * umdc * sizeof(real));
+      if (L.frozen_p_ok) {
+        L.off_fzh = take(unp * umsc * sizeof(real));
+        L.off_fzp = take(unp * umsc * sizeof(real));
+        L.off_fzf = take(unp * umsc * sizeof(real));
+      }
+    }
+    if (L.use_sparse && L.max_bpts > 0) {
+      L.off_bpt_k0 = take(static_cast<size_t>(L.max_bpts) * sizeof(int32_t));
+      L.off_bpt_vals = take(static_cast<size_t>(L.max_bpts) * nb * sizeof(real));
+    }
+    L.off_cols = take(static_cast<size_t>(L.ncols_dev) * unp * sizeof(real));
+    L.total_bytes = cur;
+    return L;
+  }
+};
+
+void stage21_pack_m1cols_raw(const M1PosInput& in0, const M1PosTables& base_tab, const float* compda, real* devcols) {
+  const TInput& t = in0.t;
+  const size_t np = static_cast<size_t>(t.mcgrd);
+  const int32_t jcol[kNumCols] = {t.jhs, t.jubot, t.jpbot, t.jqb, t.jursel, t.jbiph};
+  for (int32_t c = 0; c < kNumCols; ++c)
+    std::memcpy(devcols + static_cast<size_t>(c) * np, compda + static_cast<size_t>(jcol[c] - 1) * np, np * sizeof(float));
+  for (int32_t i = 0; i < base_tab.nextra; ++i)
+    std::memcpy(devcols + static_cast<size_t>(kNumCols + i) * np, compda + static_cast<size_t>(base_tab.extra_j[i] - 1) * np,
+                np * sizeof(float));
+}
+
+void stage21_pack_slot_to_pin(const Stage21SlotPinLayout& L, char* base, const M1PosTables& tab, const M1PosForcing* forcing,
+                              const int32_t* bpt_k0, const float* bpt_vals, int32_t nbpt, const float* cols,
+                              M1PosDepthSlotUpload* du, M1PosForcingUpload* fu, const int32_t** out_bpt_k0,
+                              const real** out_bpt_vals, const real** out_cols) {
+  const size_t unp = static_cast<size_t>(L.np), umdc = static_cast<size_t>(L.mdc), umsc = static_cast<size_t>(L.msc);
+  const size_t nb = umdc * umsc;
+  auto cp = [&](size_t off, const void* src, size_t nbytes) -> void* {
+    void* dst = base + off;
+    if (nbytes > 0 && src && dst) std::memcpy(dst, src, nbytes);
+    return dst;
+  };
+  *du = M1PosDepthSlotUpload{};
+  du->sched_token = tab.sched_token;
+  du->npoint = L.np;
+  du->mdc = L.mdc;
+  du->msc = L.msc;
+  du->ncols_dev = L.ncols_dev;
+  du->max_sector_dirs = tab.t.max_sector_dirs;
+  du->dep2 = static_cast<const real*>(cp(L.off_dep2, tab.dep2.data(), unp * sizeof(real)));
+  du->kwave = static_cast<const real*>(cp(L.off_kwave, tab.t.kwave.data(), unp * umsc * sizeof(real)));
+  du->cgo = static_cast<const real*>(cp(L.off_cgo, tab.t.cgo.data(), unp * umsc * sizeof(real)));
+  du->sinh2 = static_cast<const real*>(cp(L.off_sinh2, tab.t.sinh2.data(), unp * umsc * sizeof(real)));
+  if (L.need_sprosd) {
+    du->cloc = static_cast<const real*>(cp(L.off_cloc, tab.t.cloc.data(), unp * umsc * sizeof(real)));
+    du->cgo_div_cloc = static_cast<const real*>(cp(L.off_ca, tab.t.cgo_div_cloc.data(), unp * umsc * sizeof(real)));
+  }
+  du->conv_mask = static_cast<const uint8_t*>(cp(L.off_convmask, tab.t.conv_mask.data(), unp));
+  du->sbot_count = L.sbot_count;
+  if (L.sbot_count > 0) du->sbot = static_cast<const SbotEntry*>(cp(L.off_sbot, tab.sbot.data(), L.sbot_count * sizeof(SbotEntry)));
+  du->frcoef_count = L.frcoef_count;
+  if (L.frcoef_count > 0) du->frcoef = static_cast<const real*>(cp(L.off_frcoef, tab.frcoef.data(), L.frcoef_count * sizeof(real)));
+  du->lta_count = L.lta_count;
+  if (L.lta_count > 0) du->lta_qtl2 = static_cast<const real*>(cp(L.off_lta, tab.lta_qtl2.data(), L.lta_count * sizeof(real)));
+  for (int s = 0; s < 4; ++s) {
+    du->ntasks[s] = L.ntasks[s];
+    const size_t nt = static_cast<size_t>(L.ntasks[s]);
+    du->geom[s] = static_cast<const TTaskGeom*>(cp(L.off_geom[s], tab.t.level_geom[s].data(), nt * sizeof(TTaskGeom)));
+    du->tstate[s] = static_cast<const TTaskState*>(cp(L.off_tstate[s], tab.t.level_state[s].data(), nt * sizeof(TTaskState)));
+  }
+  *fu = M1PosForcingUpload{};
+  if (L.need_wind && forcing) {
+    fu->wpt = static_cast<const M1PosWPoint*>(cp(L.off_wpt, forcing->wpt.data(), unp * sizeof(M1PosWPoint)));
+    fu->dirdis = static_cast<const real*>(cp(L.off_dirdis, forcing->dirdis.data(), unp * umdc * sizeof(real)));
+    if (L.frozen_p_ok) {
+      fu->fz_halfp = static_cast<const real*>(cp(L.off_fzh, forcing->fz_halfp.data(), unp * umsc * sizeof(real)));
+      fu->fz_f2pow = static_cast<const real*>(cp(L.off_fzp, forcing->fz_f2pow.data(), unp * umsc * sizeof(real)));
+      fu->fz_fac2 = static_cast<const real*>(cp(L.off_fzf, forcing->fz_fac2.data(), unp * umsc * sizeof(real)));
+    }
+  }
+  if (L.use_sparse && nbpt > 0) {
+    *out_bpt_k0 = static_cast<const int32_t*>(cp(L.off_bpt_k0, bpt_k0, static_cast<size_t>(nbpt) * sizeof(int32_t)));
+    *out_bpt_vals = static_cast<const real*>(cp(L.off_bpt_vals, bpt_vals, static_cast<size_t>(nbpt) * nb * sizeof(real)));
+  } else {
+    *out_bpt_k0 = nullptr;
+    *out_bpt_vals = nullptr;
+  }
+  *out_cols = static_cast<const real*>(cp(L.off_cols, cols, static_cast<size_t>(L.ncols_dev) * unp * sizeof(real)));
+}
 }  // namespace
 
 Server::Server(ServeOptions o) : opt_(std::move(o)) {
@@ -212,6 +489,14 @@ Server::~Server() {
   batch_roots_.clear();
 }
 Server::P4Side::HostPin::~HostPin() { host_unpin(p); }
+void Server::Stage21PinnedSlab::reset() {
+#if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
+  if (ptr) m1pos_cuda_host_free(ptr);
+#endif
+  ptr = nullptr;
+  bytes = 0;
+}
+Server::Stage21PinnedSlab::~Stage21PinnedSlab() { reset(); }
 
 void Server::release_all() {
   stage21_.clear();  // stream executors and ROI plans free their own device memory
@@ -379,7 +664,8 @@ std::string Server::resolve_output_key(const std::string& path, OutputKey* key) 
   return "";
 }
 
-std::string Server::publish_batch_two_phase(const std::vector<PublishItem>& items) const {
+std::string Server::publish_batch_two_phase(const std::vector<PublishItem>& items, int32_t* committed_out) const {
+  if (committed_out) *committed_out = 0;
   struct Staged {
     int dirfd = -1;
     std::string path, leaf, tmp;
@@ -461,6 +747,7 @@ std::string Server::publish_batch_two_phase(const std::vector<PublishItem>& item
              std::to_string(staged.size()) + " files: " + std::strerror(errno);
     }
     s.committed = true;
+    if (committed_out) *committed_out = static_cast<int32_t>(i + 1);
   }
   return "";
 }
@@ -1951,27 +2238,164 @@ std::string Server::op_run_p4(const JVal& r, std::string* o) {
   return "";
 }
 
+namespace {
+uint64_t canonical_f64_bits(double v) {
+  if (v == 0.0) v = 0.0;  // normalize -0.0 -> +0.0
+  uint64_t u = 0;
+  std::memcpy(&u, &v, sizeof u);
+  return u;
+}
+
+std::string trim_right_spaces(const std::string& s) {
+  size_t n = s.size();
+  while (n > 0 && s[n - 1] == ' ') --n;
+  return s.substr(0, n);
+}
+
+// SWAN 41.51 CHARACTER(LEN=width) formatting (swmod1.ftn:261-265: PROJID*16, PROJNR*4, VERTXT*20):
+// strictly printable ASCII, length <= width, right-padded with spaces.
+std::string pad_fortran_char(const std::string& s, size_t width, const char* field, std::string* out) {
+  if (s.size() > width)
+    return std::string(field) + " length " + std::to_string(s.size()) + " exceeds SWAN limit " + std::to_string(width);
+  for (char ch : s) {
+    const unsigned char c = static_cast<unsigned char>(ch);
+    if (c < 0x20u || c > 0x7eu) return std::string(field) + " contains non-printable or non-ASCII character";
+  }
+  *out = s;
+  if (out->size() < width) out->append(width - out->size(), ' ');
+  return "";
+}
+
+// Finalize ExtractRaw into NestBnd for all loaded plan points (idx empty) or an exact subset/reordering `idx`
+// (each entry in [0, plan.mip)). Fail-closed on any non-finite location in raw or invalid slice/status/values.
+std::string finalize_specout_slice(const NestPlan& plan, const ExtractRaw& raw, const std::vector<int32_t>& idx,
+                                   NestBnd* out) {
+  if (idx.empty()) return finalize(plan, raw, out);
+  if (!out) return "SPECOUT handoff: null output";
+  if (raw.nonfinite > 0)
+    return "SPECOUT handoff: " + std::to_string(raw.nonfinite) +
+           " location(s) with a non-finite spectrum (parent state invalid)";
+  const int64_t nbin = int64_t(plan.mdc) * int64_t(plan.msc);
+  if (raw.status.size() != static_cast<size_t>(plan.mip) || raw.facout.size() != static_cast<size_t>(plan.mip) ||
+      raw.values.size() != static_cast<size_t>(int64_t(plan.mip) * nbin))
+    return "SPECOUT handoff: raw result has the wrong size";
+  if (idx.size() > static_cast<size_t>(kMaxAsciiLoc))
+    return "SPECOUT handoff: subset size exceeds SWAN I6 ASCII limit";
+  const int32_t n_out = static_cast<int32_t>(idx.size());
+  if (int64_t(n_out) * nbin > kMaxValues) return "SPECOUT handoff: subset n_loc*msc*mdc exceeds kMaxValues";
+
+  NestBnd b;
+  b.resize(n_out, plan.msc, plan.mdc);
+  b.coord_kind = plan.header.coord_kind;
+  b.freq_kind = plan.header.freq_kind;
+  b.dir_kind = plan.header.dir_kind;
+  b.quant_kind = plan.header.quant_kind;
+  b.exc_value = plan.header.exc_value;
+  b.head_line = plan.header.head_line;
+  b.comments = plan.header.comments;
+  b.freq_hz = plan.header.freq_hz;
+  b.dir_deg = plan.header.dir_deg;
+  b.producer = plan.header.producer;
+  b.source = plan.header.source;
+  for (int32_t k = 0; k < n_out; ++k) {
+    const int32_t ip = idx[static_cast<size_t>(k)];
+    if (ip < 0 || ip >= plan.mip) return "SPECOUT handoff: subset index out of range";
+    const size_t uk = static_cast<size_t>(k);
+    const size_t up = static_cast<size_t>(ip);
+    b.xy[2 * uk] = plan.header.xy[2 * up];
+    b.xy[2 * uk + 1] = plan.header.xy[2 * up + 1];
+    const int32_t st = raw.status[up];
+    if (st != kFactor && st != kZero && st != kNoData) return "SPECOUT handoff: invalid status from the extractor";
+    b.status[uk] = st;
+    float* dst_row = b.values.data() + static_cast<int64_t>(k) * nbin;
+    if (st == kFactor) {
+      if (!std::isfinite(raw.facout[up]) || !(raw.facout[up] > 0.0f))
+        return "SPECOUT handoff: invalid FACTOR from the extractor";
+      int32_t dg = 0, ex = 0;
+      e8_digits(raw.facout[up], &dg, &ex);
+      b.fac_digits[uk] = dg;
+      b.fac_e10[uk] = ex;
+      b.rfac[uk] = e8_value(dg, ex);
+      std::memcpy(dst_row, raw.values.data() + static_cast<int64_t>(ip) * nbin, static_cast<size_t>(nbin) * sizeof(float));
+    } else {
+      b.rfac[uk] = 0.0f;
+      b.fac_digits[uk] = 0;
+      b.fac_e10[uk] = 0;
+      std::memset(dst_row, 0, static_cast<size_t>(nbin) * sizeof(float));
+    }
+  }
+  const std::string ve = validate(b);
+  if (!ve.empty()) return "SPECOUT handoff: result invalid: " + ve;
+  *out = std::move(b);
+  return "";
+}
+}  // namespace
+
+// Dynamic auto pinned-host staging budget from /proc/meminfo MemAvailable: clamp(MemAvailable / 4, 2 GiB, 12 GiB).
+// Keeps 32 GB RTX 5090 hosts from choking auto-VRAM tile sizing on a hardcoded 2 GiB host-pin cap (Critique #9 P2-5).
+uint64_t stage21_default_max_pin_bytes() {
+  constexpr uint64_t kMinPin = 2ull << 30;
+  constexpr uint64_t kMaxPin = 12ull << 30;
+  std::ifstream f("/proc/meminfo");
+  std::string k, unit;
+  uint64_t kb = 0;
+  while (f >> k >> kb) {
+    if (k == "MemAvailable:") {
+      const uint64_t quarter = (kb * 1024ull) / 4ull;
+      return std::min(kMaxPin, std::max(kMinPin, quarter));
+    }
+    f.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+  }
+  return kMinPin;
+}
+
 std::string Server::op_load_stage21(const JVal& r, std::string* o) {
   std::string e = keys_ok(r, {"name", "capsule", "streams", "max_tile", "executor", "mapping", "nautical", "roi",
-                              "bottom", "bottom_inpgrid"});
+                              "bottom", "bottom_inpgrid", "heterogeneous_wlev", "prep_threads", "max_pin_bytes",
+                              "force_generic_adddis", "specout"});
   if (!e.empty()) return e;
-  // Default CUDA ("levels", "warp"): overlaps wavefronts across concurrent non-blocking streams with zero
-  // graph-rebuild cost on WLEV rebind (~2x faster than persistent "queue" across concurrent streams).
-  std::string name, cap_path, executor = "levels", mapping = cuda_ ? "warp" : "cta";
-  int64_t req_streams = cuda_ ? 4 : 1;
+  bool hetero = false;
+  bool force_generic_adddis = false;
+  int64_t req_prep = 0;
+  int64_t req_max_pin = 0;
+  if (!(e = get_bool(r, "heterogeneous_wlev", &hetero, false)).empty() ||
+      !(e = get_bool(r, "force_generic_adddis", &force_generic_adddis, false)).empty() ||
+      !(e = get_int(r, "prep_threads", &req_prep, 0, 64, false)).empty() ||
+      !(e = get_int(r, "max_pin_bytes", &req_max_pin, 1, static_cast<int64_t>(128ull << 30), false)).empty())
+    return e;
+  const uint64_t max_pin_bytes =
+      (req_max_pin > 0) ? static_cast<uint64_t>(req_max_pin) : stage21_default_max_pin_bytes();
+  // Default CUDA: legacy v3 uses ("levels", "warp", streams=4); Stage-21 v4 heterogeneous_wlev uses
+  // ("graph", "warp", streams=1) so ONE wide G=B executor gets full VRAM + all SMs with 0 graph rebuilds!
+  std::string name, cap_path;
+  std::string executor = hetero ? (cuda_ ? "graph" : "levels") : "levels";
+  std::string mapping = cuda_ ? "warp" : "cta";
+  int64_t req_streams = hetero ? 1 : (cuda_ ? 4 : 1);
   int64_t req_tile = 0;
+  bool user_set_tile = false;
   bool has_naut = r.get("nautical") != nullptr;
   bool naut = true;
   if (!(e = get_str(r, "name", &name)).empty() || !(e = get_str(r, "capsule", &cap_path)).empty() ||
       !(e = get_int(r, "streams", &req_streams, 1, kStage21MaxStreams, false)).empty() ||
-      !(e = get_int(r, "max_tile", &req_tile, 1, kStage21MaxTile, false)).empty() ||
       !(e = get_str(r, "executor", &executor, false)).empty() ||
       !(e = get_str(r, "mapping", &mapping, false)).empty() ||
       !(e = get_bool(r, "nautical", &naut, false)).empty())
     return e;
+  if (const JVal* mtj = r.get("max_tile")) {
+    if (hetero && mtj->t == JVal::kStr && mtj->s == "auto") {
+      req_tile = 0;
+      user_set_tile = false;
+    } else {
+      if (!(e = get_int(r, "max_tile", &req_tile, hetero ? 0 : 1, kStage21MaxTile, false)).empty()) return e;
+      user_set_tile = (req_tile > 0);
+    }
+  }
   if (!name_ok(name)) return "bad name";
   if (stage21_.count(name)) return "stage21 basin '" + name + "' exists";
   if (!cuda_ && req_streams > 1) req_streams = std::min<int64_t>(req_streams, 4);
+  const int32_t allowed_cpus = stage21_allowed_cpus();
+  const int32_t eff_prep_threads =
+      (req_prep == 0) ? std::max<int32_t>(1, std::min<int32_t>(8, allowed_cpus)) : static_cast<int32_t>(req_prep);
 
   const auto t0 = Clock::now();
   std::vector<uint8_t> bytes;
@@ -2075,6 +2499,103 @@ std::string Server::op_load_stage21(const JVal& r, std::string* o) {
     return "nautical of the request differs from the capsule's BNAUT";
   if (!ent->meta.have_cap_bnaut && has_naut) ent->meta.bnaut = naut ? 1 : 0;
 
+  // Optional arbitrary-point SPECOUT SPEC2D ABS|REL plan (lane stage21-parent-serve):
+  // built ONCE from the already-read capsule bytes (enforcing all 6 ParentGrid attestation flags fail-closed).
+  if (const JVal* sj = r.get("specout")) {
+    if (sj->t != JVal::kObj) return "specout must be an object";
+    if (!(e = sub_keys_ok(*sj, {"points_file", "xy", "freq_kind", "projid", "projnr"})).empty())
+      return "specout: " + e;
+    const JVal* j_pf = sj->get("points_file");
+    const JVal* j_xy = sj->get("xy");
+    if ((j_pf != nullptr) == (j_xy != nullptr))
+      return "specout: specify exactly one of 'points_file' or 'xy'";
+    std::string fk_str = "abs";
+    if (const JVal* j_fk = sj->get("freq_kind")) {
+      if (j_fk->t != JVal::kStr) return "specout: 'freq_kind' must be a string ('abs' or 'rel')";
+      fk_str = j_fk->s;
+    }
+    FreqKind fk = kAFreq;
+    if (fk_str == "abs") fk = kAFreq;
+    else if (fk_str == "rel") fk = kRFreq;
+    else return "specout: invalid freq_kind '" + fk_str + "' (expected 'abs' or 'rel')";
+
+    bool has_req_pid = false, has_req_pnr = false;
+    std::string req_pid, req_pnr;
+    if (const JVal* j_pid = sj->get("projid")) {
+      if (j_pid->t != JVal::kStr) return "specout: 'projid' must be a string";
+      has_req_pid = true;
+      req_pid = j_pid->s;
+    }
+    if (const JVal* j_pnr = sj->get("projnr")) {
+      if (j_pnr->t != JVal::kStr) return "specout: 'projnr' must be a string";
+      has_req_pnr = true;
+      req_pnr = j_pnr->s;
+    }
+
+    std::vector<double> xy;
+    if (j_pf) {
+      std::string pts_path;
+      if (!(e = get_str(*sj, "points_file", &pts_path)).empty()) return "specout: " + e;
+      std::vector<uint8_t> raw_pts;
+      if (!(e = fs_.read_all(pts_path, opt_.max_file_bytes, &raw_pts)).empty())
+        return "specout points_file: " + e;
+      std::string perr;
+      if (!parse_points_file(std::string(raw_pts.begin(), raw_pts.end()), &xy, &perr))
+        return "specout points_file: " + perr;
+    } else {
+      if (j_xy->t != JVal::kArr || j_xy->a.empty()) return "specout: 'xy' must be a non-empty array of [x, y] pairs";
+      if (j_xy->a.size() > static_cast<size_t>(kMaxAsciiLoc))
+        return "specout: 'xy' exceeds SWAN I6 ASCII limit (" + std::to_string(kMaxAsciiLoc) + ")";
+      xy.reserve(j_xy->a.size() * 2u);
+      for (size_t i = 0; i < j_xy->a.size(); ++i) {
+        const JVal& pt = j_xy->a[i];
+        if (pt.t != JVal::kArr || pt.a.size() != 2u || pt.a[0].t != JVal::kNum || pt.a[1].t != JVal::kNum ||
+            !std::isfinite(pt.a[0].n) || !std::isfinite(pt.a[1].n))
+          return "specout: xy[" + std::to_string(i) + "] must be a [x, y] pair of finite numbers";
+        xy.push_back(pt.a[0].n);
+        xy.push_back(pt.a[1].n);
+      }
+    }
+
+    ParentGrid pg;
+    std::vector<float> dep2_unused;
+    std::vector<uint8_t> cap_copy(ent->cap0->file());
+    if (!(e = parent_from_capsule_bytes(std::move(cap_copy), cap_path, &pg, &dep2_unused)).empty())
+      return "specout: " + e;
+    if (pg.mxc != t.mxc || pg.myc != t.myc || pg.mcgrd != t.mcgrd || pg.mdc != t.mdc || pg.msc != t.msc)
+      return "specout: capsule ParentGrid dimensions do not match M1-POS input";
+    std::string cap_ver;
+    if (!ent->cap0->get_text("SWAN.VERSION", &cap_ver))
+      return "specout: capsule missing SWAN.VERSION (recapture the base capsule with current swangpu_val)";
+    if (!(e = pad_fortran_char(cap_ver, 20, "SWAN.VERSION", &pg.vertxt)).empty()) return "specout: " + e;
+
+    std::string cap_pid, cap_pnr;
+    const bool have_cap_pid = ent->cap0->get_text("PROJID", &cap_pid);
+    const bool have_cap_pnr = ent->cap0->get_text("PROJNR", &cap_pnr);
+    if (have_cap_pid && has_req_pid && trim_right_spaces(cap_pid) != trim_right_spaces(req_pid))
+      return "specout: 'projid' differs from capsule PROJID";
+    if (have_cap_pnr && has_req_pnr && trim_right_spaces(cap_pnr) != trim_right_spaces(req_pnr))
+      return "specout: 'projnr' differs from capsule PROJNR";
+    const std::string eff_pid = has_req_pid ? req_pid : (have_cap_pid ? cap_pid : std::string("SWAN"));
+    const std::string eff_pnr = has_req_pnr ? req_pnr : (have_cap_pnr ? cap_pnr : std::string(""));
+    if (!(e = pad_fortran_char(eff_pid, 16, "projid", &pg.projid)).empty()) return "specout: " + e;
+    if (!(e = pad_fortran_char(eff_pnr, 4, "projnr", &pg.projnr)).empty()) return "specout: " + e;
+
+    if (!(e = build_plan_points(pg, xy, fk, &ent->specout_plan)).empty()) {
+      if (e.find("attestation") != std::string::npos && e.find("swangpu_val") == std::string::npos)
+        e += " (recapture the base capsule with current swangpu_val)";
+      return "specout: " + e;
+    }
+    ent->has_specout = true;
+    ent->specout_xy = std::move(xy);
+    for (int32_t ip = 0; ip < ent->specout_plan.mip; ++ip) {
+      const size_t u = static_cast<size_t>(ip);
+      ent->specout_xy_index.emplace(
+          std::make_pair(canonical_f64_bits(ent->specout_xy[2 * u]), canonical_f64_bits(ent->specout_xy[2 * u + 1])),
+          ip);
+    }
+  }
+
   // ROI config (default: full grid; DEP, HS, RTP, TM01, DIR, DSPR [+ QB when ISURF != 0] [+ DISSURF when JDSXS > 1])
   ent->roi = RoiRect{0, 0, t.mxc, t.myc};
   std::vector<std::string> kws = stage21_default_qty(ent->meta.has_dissurf, t.isurf != 0);
@@ -2111,6 +2632,7 @@ std::string Server::op_load_stage21(const JVal& r, std::string* o) {
   // Probe base tables once to size VRAM & verify table construction cleanly
   M1PosTables base_tab;
   M1PosBuildOptions bopt;
+  bopt.force_generic_adddis = force_generic_adddis;
   if (!build_m1pos_tables(ent->in0, bopt, &base_tab, &err)) return err;
   // D-S21-SPEED (lane stage21-fast-rebind): depth-independent structure of the base build, reused by every hour whose
   // KGRPNT_h is a subset of the base KGRPNT (m1pos_fast_rebind; opt-out SWG_SERVE_FAST_REBIND=0). The template sets
@@ -2127,6 +2649,10 @@ std::string Server::op_load_stage21(const JVal& r, std::string* o) {
     }
   }
 
+  if (hetero && !ent->rebind_tpl) {
+    return "heterogeneous_wlev requires base-topology fast-rebind template (" +
+           (ent->fast_rebind_why.empty() ? std::string("unavailable") : ent->fast_rebind_why) + ")";
+  }
   const size_t np = static_cast<size_t>(t.mcgrd);
   const size_t nb = static_cast<size_t>(t.nbins());
   const size_t n_ac2 = np * nb;
@@ -2139,34 +2665,117 @@ std::string Server::op_load_stage21(const JVal& r, std::string* o) {
 
   const int32_t streams = static_cast<int32_t>(req_streams);
   int32_t max_tile = static_cast<int32_t>(req_tile);
-  const bool user_set_tile = (req_tile > 0);
+  const int32_t max_bpts_est = ent->base_ac2_interior_zero ? ent->meta.nbgrpt : 0;
+  const Stage21SlotPinLayout pin_lay_est = Stage21SlotPinLayout::build(
+      base_tab, cuda_ && (base_tab.mode == kM1ModeFast), cuda_ && ent->base_ac2_interior_zero, max_bpts_est);
   auto est_stream_budget = [&](int32_t tile) -> uint64_t {
     const int32_t mw = std::max<int32_t>(base_tab.t.max_width, std::min<int32_t>(t.mcgrd, 1024));
-    return m1pos_budget_bytes(tile, tile, t.mcgrd, t.mdc, t.msc, base_tab.base.ncols_dev, base_tab.ws_reals, mw,
-                              !base_tab.sbot.empty(), !base_tab.coslat.empty(), base_tab.base.iwind != 0,
-                              base_tab.forcing.frozen_p_ok, base_tab.base.itriad, base_tab.base.triad.msc4d,
-                              static_cast<int32_t>(base_tab.af11.size())) +
-           (64ull << 20);
+    uint64_t b = m1pos_budget_bytes(tile, tile, t.mcgrd, t.mdc, t.msc, base_tab.base.ncols_dev, base_tab.ws_reals, mw,
+                                    !base_tab.sbot.empty(), !base_tab.coslat.empty(), base_tab.base.iwind != 0,
+                                    base_tab.forcing.frozen_p_ok, base_tab.base.itriad, base_tab.base.triad.msc4d,
+                                    static_cast<int32_t>(base_tab.af11.size()), false, false, false,
+                                    hetero ? tile : 1) +
+                 (64ull << 20);
+    // E54a: levels/graph allocate max_width * tile worker slots (above the 2048 queue cap in m1pos_budget_bytes).
+    if (cuda_ && (executor == "levels" || executor == "graph")) {
+      const uint64_t lg_slots = static_cast<uint64_t>(base_tab.t.max_width) * static_cast<uint64_t>(tile);
+      if (lg_slots > 2048ull) {
+        int64_t est_sr = base_tab.ws_reals;
+        if (base_tab.mode == kM1ModeFast && !base_tab.has_dyndep_itfre && !base_tab.has_sl) {
+          int64_t cr = 0;
+          if (base_tab.base.itriad == 1) cr += 2 * static_cast<int64_t>(t.mdc) * base_tab.base.triad.lta_rows;
+          int64_t nl = 0;
+          if (base_tab.base.iquad != 0 || base_tab.precor_saved.iquad != 0)
+            nl = std::max(nl, snl2_compact_scratch_reals(base_tab.base.snl2, t.mdc));
+          if (base_tab.base.itriad == 1) nl = std::max<int64_t>(nl, t.msc);
+          if (base_tab.base.itriad == 5) nl = std::max(nl, dcta_otf_tmp_reals(t.msc, base_tab.base.triad.msc4d));
+          est_sr = cr + nl;
+        }
+        b += (lg_slots - 2048ull) * static_cast<uint64_t>(est_sr + 2 * kTSlotGuard) * sizeof(real);
+      }
+    }
+    return b;
   };
+  const uint64_t specout_dev_est =
+      ent->has_specout
+          ? (static_cast<uint64_t>(ent->specout_plan.mip) * static_cast<uint64_t>(sizeof(PlanPoint)) +
+             static_cast<uint64_t>(ent->specout_plan.msc) * uint64_t(4) +
+             static_cast<uint64_t>(ent->specout_plan.mip) * uint64_t(8) +
+             static_cast<uint64_t>(ent->specout_plan.mip) * static_cast<uint64_t>(ent->specout_plan.mdc) *
+                 static_cast<uint64_t>(ent->specout_plan.msc) * uint64_t(4) +
+             uint64_t(4) + (uint64_t(1) << 20))
+          : uint64_t(0);
+  std::string tile_limited_by = user_set_tile ? "explicit" : "max";
   if (!user_set_tile) {
-    max_tile = cuda_ ? (streams > 1 ? 4 : 8) : 1;
-    if (cuda_) {
-      std::string dn;
-      int ma = 0, mi = 0;
-      size_t free_b = 0, total_b = 0;
-      if (dev_info(&dn, &ma, &mi, &free_b, &total_b).empty() && free_b > (256ull << 20)) {
-        const uint64_t roi_est =
-            static_cast<uint64_t>(ent->roi.nx) * static_cast<uint64_t>(ent->roi.ny) * ent->qty.size() * 4ull + (16ull << 20);
-        while (max_tile > 1) {
-          const uint64_t need = static_cast<uint64_t>(streams) * (est_stream_budget(max_tile) + roi_est) + (192ull << 20);
-          if (need <= static_cast<uint64_t>(free_b)) break;
-          --max_tile;
+    if (hetero) {
+      max_tile = cuda_ ? kStage21MaxTile : 4;
+      if (cuda_) {
+        std::string dn;
+        int ma = 0, mi = 0;
+        size_t free_b = 0, total_b = 0;
+        if (dev_info(&dn, &ma, &mi, &free_b, &total_b).empty() && free_b > (256ull << 20)) {
+          const uint64_t roi_est =
+              static_cast<uint64_t>(ent->roi.nx) * static_cast<uint64_t>(ent->roi.ny) * ent->qty.size() * 4ull + (16ull << 20);
+          const uint64_t vram_target = (static_cast<uint64_t>(free_b) * 3ull) / 4ull;
+          const uint64_t n_slabs = (streams == 1) ? 2ull : 1ull;
+          while (max_tile > 1) {
+            const uint64_t need_vram =
+                static_cast<uint64_t>(streams) * (est_stream_budget(max_tile) + roi_est + specout_dev_est);
+            const uint64_t need_host = static_cast<uint64_t>(streams) * n_slabs * static_cast<uint64_t>(max_tile) *
+                                       static_cast<uint64_t>(pin_lay_est.total_bytes);
+            if (need_vram <= vram_target && need_host <= max_pin_bytes) break;
+            --max_tile;
+          }
+          if (max_tile < kStage21MaxTile) {
+            const int32_t next_t = max_tile + 1;
+            const uint64_t next_vram =
+                static_cast<uint64_t>(streams) * (est_stream_budget(next_t) + roi_est + specout_dev_est);
+            tile_limited_by = (next_vram > vram_target) ? "vram" : "pin";
+          } else {
+            tile_limited_by = "max";
+          }
+        } else {
+          max_tile = 4;
+          tile_limited_by = "vram";
+        }
+      }
+    } else {
+      max_tile = cuda_ ? (streams > 1 ? 4 : 8) : 1;
+      if (cuda_) {
+        std::string dn;
+        int ma = 0, mi = 0;
+        size_t free_b = 0, total_b = 0;
+        if (dev_info(&dn, &ma, &mi, &free_b, &total_b).empty() && free_b > (256ull << 20)) {
+          const uint64_t roi_est =
+              static_cast<uint64_t>(ent->roi.nx) * static_cast<uint64_t>(ent->roi.ny) * ent->qty.size() * 4ull + (16ull << 20);
+          const int32_t cap0 = max_tile;
+          while (max_tile > 1) {
+            const uint64_t need =
+                static_cast<uint64_t>(streams) * (est_stream_budget(max_tile) + roi_est + specout_dev_est) + (192ull << 20);
+            if (need <= static_cast<uint64_t>(free_b)) break;
+            --max_tile;
+          }
+          if (max_tile < cap0) tile_limited_by = "vram";
         }
       }
     }
   }
+  if (hetero && cuda_) {
+    const uint64_t n_slabs = (streams == 1) ? 2ull : 1ull;
+    const uint64_t need_host_final = static_cast<uint64_t>(streams) * n_slabs * static_cast<uint64_t>(max_tile) *
+                                     static_cast<uint64_t>(pin_lay_est.total_bytes);
+    if (need_host_final > max_pin_bytes) {
+      return "heterogeneous_wlev: pinned host staging requires " + std::to_string(need_host_final) +
+             " bytes for tile=" + std::to_string(max_tile) + " (streams=" + std::to_string(streams) +
+             ", slabs=" + std::to_string(n_slabs) + "), exceeding max_pin_bytes=" + std::to_string(max_pin_bytes);
+    }
+  }
   ent->streams = streams;
   ent->max_tile = max_tile;
+  ent->ndepth = hetero ? max_tile : 1;
+  ent->prep_threads = eff_prep_threads;
+  ent->heterogeneous_wlev = hetero;
+  ent->force_generic_adddis = force_generic_adddis;
   ent->executor = executor;
   ent->mapping = mapping;
   ent->stream_budget_bytes = est_stream_budget(max_tile);
@@ -2201,6 +2810,7 @@ std::string Server::op_load_stage21(const JVal& r, std::string* o) {
   DevTxn tx(this);
   int64_t total_dev_allocs = 0;
   int64_t total_dev_bytes = 0;
+  int64_t total_specout_dev_bytes = 0;
   const uint32_t base_wlev_bits = stage21_wlev_bits(ent->meta.base_wlev);
   ent->workers.reserve(static_cast<size_t>(streams));
   for (int32_t w = 0; w < streams; ++w) {
@@ -2227,6 +2837,7 @@ std::string Server::op_load_stage21(const JVal& r, std::string* o) {
     eopt.frozen_p = true;
     eopt.adddis_path = kM1AdddisPathAuto;
     eopt.nforcing = max_tile;
+    eopt.ndepth = ent->ndepth;
 #if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
     if (cuda_) {
       const int32_t max_bpts = ent->base_ac2_interior_zero ? ent->meta.nbgrpt : 0;
@@ -2247,8 +2858,35 @@ std::string Server::op_load_stage21(const JVal& r, std::string* o) {
     if (!cuda_) wk->h_cols.assign(4 * np, 0.f);
     wk->roi_values.resize(roi_nodes.size() * ent->qty.size());
     wk->slot_compda.assign(static_cast<size_t>(max_tile), std::vector<float>(n_compda));
+    if (hetero) {
+      wk->prep_pool.resize(static_cast<size_t>(eff_prep_threads));
+#if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
+      if (cuda_) {
+        const Stage21SlotPinLayout lay = Stage21SlotPinLayout::build(
+            wk->tab, wk->exec->smem_tile_active(), ent->base_ac2_interior_zero,
+            ent->base_ac2_interior_zero ? ent->meta.nbgrpt : 0);
+        wk->slot_pin_bytes = lay.total_bytes;
+        const int n_slabs = (streams == 1) ? 2 : 1;
+        const size_t slab_b = static_cast<size_t>(max_tile) * lay.total_bytes;
+        const uint64_t total_pin_b = static_cast<uint64_t>(streams) * static_cast<uint64_t>(n_slabs) *
+                                     static_cast<uint64_t>(slab_b);
+        if (total_pin_b > max_pin_bytes) {
+          return "heterogeneous_wlev: pinned host staging (" + std::to_string(total_pin_b) +
+                 " bytes) exceeds max_pin_bytes=" + std::to_string(max_pin_bytes);
+        }
+        for (int sb = 0; sb < n_slabs; ++sb) {
+          if (!m1pos_cuda_host_alloc(slab_b, &wk->stage_pin[sb].ptr, &err)) return err;
+          wk->stage_pin[sb].bytes = slab_b;
+        }
+      }
+#endif
+    }
 
     if (cuda_) {
+      if (ent->has_specout) {
+        wk->specout_cx = std::make_unique<CudaExtractor>();
+        if (!(e = wk->specout_cx->prepare(ent->specout_plan)).empty()) return "specout: " + e;
+      }
       const int64_t ab = static_cast<int64_t>(wk->exec->report().arena_bytes);
       SwgRoiSizes rz{};
       swg_roi_plan_sizes(wk->roi_plan.get(), 1, &rz);
@@ -2257,6 +2895,13 @@ std::string Server::op_load_stage21(const JVal& r, std::string* o) {
       tx.count_external(1, rz.total_bytes);
       total_dev_allocs += 2;
       total_dev_bytes += ab + rz.total_bytes;
+      if (wk->specout_cx) {
+        const int64_t sb = wk->specout_cx->bytes_device();
+        tx.count_external(6, sb);
+        total_dev_allocs += 6;
+        total_dev_bytes += sb;
+        total_specout_dev_bytes += sb;
+      }
     }
     ent->workers.push_back(std::move(wk));
   }
@@ -2266,6 +2911,7 @@ std::string Server::op_load_stage21(const JVal& r, std::string* o) {
 #endif
   ent->dev_allocs_tracked = total_dev_allocs;
   ent->dev_bytes_tracked = total_dev_bytes;
+  ent->specout_dev_bytes_total = total_specout_dev_bytes;
 
   std::string q_json = "[";
   for (size_t i = 0; i < ent->qty.size(); ++i) {
@@ -2275,6 +2921,17 @@ std::string Server::op_load_stage21(const JVal& r, std::string* o) {
   }
   q_json += "]";
 
+  const bool smem_act = !ent->workers.empty() && ent->workers[0]->exec->smem_tile_active();
+  const bool nodia_act = !ent->workers.empty() && ent->workers[0]->exec->no_dia_active();
+  const bool qtl2_act = !ent->workers.empty() && ent->workers[0]->exec->stored_qtl2_active();
+  const char* mode_str = (base_tab.mode == kM1ModeFast)
+                             ? "fast"
+                             : ((base_tab.mode == kM1ModeAdddis) ? "adddis" : "wcap_prod");
+  uint64_t slot_pin_b = 0, pinned_tot = 0;
+  if (!ent->workers.empty()) slot_pin_b = static_cast<uint64_t>(ent->workers[0]->slot_pin_bytes);
+  for (const auto& wk : ent->workers) {
+    pinned_tot += static_cast<uint64_t>(wk->stage_pin[0].bytes) + static_cast<uint64_t>(wk->stage_pin[1].bytes);
+  }
   *o = ",\"name\":" + json_quote(name) + ",\"mcgrd\":" + std::to_string(t.mcgrd) + ",\"mxc\":" + std::to_string(t.mxc) +
        ",\"myc\":" + std::to_string(t.myc) + ",\"mdc\":" + std::to_string(t.mdc) + ",\"msc\":" + std::to_string(t.msc) +
        ",\"nbgrpt\":" + std::to_string(ent->meta.nbgrpt) + ",\"nbspec\":" + std::to_string(ent->meta.nbspec) +
@@ -2286,10 +2943,25 @@ std::string Server::op_load_stage21(const JVal& r, std::string* o) {
                                    ",\"wind_inpgrid_myg\":" + std::to_string(ent->wind_ingrids.g5.myg)
                              : std::string()) +
        ",\"streams\":" + std::to_string(streams) + ",\"max_tile\":" + std::to_string(max_tile) +
+       ",\"effective_tile\":" + std::to_string(max_tile) + ",\"ndepth\":" + std::to_string(ent->ndepth) +
+       ",\"heterogeneous_wlev\":" + (hetero ? "true" : "false") +
+       ",\"prep_threads\":" + std::to_string(eff_prep_threads) +
+       ",\"slot_pin_bytes\":" + std::to_string(slot_pin_b) +
+       ",\"pinned_total\":" + std::to_string(pinned_tot) +
+       ",\"max_pin_bytes\":" + std::to_string(max_pin_bytes) +
+       ",\"tile_limited_by\":" + json_quote(tile_limited_by) +
+       ",\"mode\":" + json_quote(mode_str) +
+       ",\"stored_qtl2_active\":" + (qtl2_act ? "true" : "false") +
+       ",\"smem_tile\":" + (smem_act ? "true" : "false") + ",\"no_dia\":" + (nodia_act ? "true" : "false") +
+       ",\"dsxs_fast\":" + (base_tab.base.dsxs_fast != 0 ? "true" : "false") +
        ",\"executor\":" + json_quote(executor) + ",\"mapping\":" + json_quote(mapping) +
        ",\"admission\":" + json_quote(ent->admission) + ",\"base_wlev\":" + num9(ent->meta.base_wlev) +
        ",\"has_dissurf\":" + (ent->meta.has_dissurf ? "true" : "false") + ",\"qty\":" + q_json +
        ",\"roi_nodes\":" + std::to_string(roi_nodes.size()) +
+       ",\"specout_points\":" + std::to_string(ent->has_specout ? ent->specout_plan.mip : 0) +
+       ",\"specout_freq_kind\":" +
+       json_quote(ent->has_specout ? (ent->specout_plan.header.freq_kind == kAFreq ? "abs" : "rel") : "") +
+       ",\"specout_bytes_device\":" + std::to_string(ent->specout_dev_bytes_total) +
        ",\"arena_bytes_per_stream\":" + std::to_string(ent->arena_bytes_per_stream) +
        ",\"device_bytes_added\":" + std::to_string(total_dev_bytes) + ",\"load_us\":" + num(us_since(t0)) +
        ",\"fast_rebind\":" + (ent->rebind_tpl ? "true" : "false") +
@@ -2345,12 +3017,8 @@ std::string Server::op_run_stage21(const JVal& r, std::string* o) {
     if (p != std::string::npos) emax = std::strtoll(reason.c_str() + p + 12, nullptr, 10);
   }
   const bool nonfin = (code == "non_finite") || reason.find("non_finite: ") != std::string::npos;
-  // outputs_written: 0 unless a Phase-3b renameat failed after committing some files ("after committing N of")
-  int64_t written = 0;
-  if (f.phase == 3) {
-    const size_t p = e.find("after committing ");
-    if (p != std::string::npos) written = std::strtoll(e.c_str() + p + 17, nullptr, 10);
-  }
+  // outputs_written: exact numeric Phase-3b renameat commit count (never parsed from path text)
+  const int64_t written = (f.phase == 3) ? static_cast<int64_t>(f.outputs_written) : 0;
   s21_failure_json_ = ",\"outputs_written\":" + std::to_string(written) + ",\"failure\":{\"code\":" + json_quote(code) +
                       ",\"advance_status\":" + std::to_string(adv) + ",\"fallback\":\"none\",\"gpu_admitted\":" +
                       (f.phase >= 2 ? "true" : "false") + ",\"reason\":" + json_quote(reason) +
@@ -2372,6 +3040,14 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
   auto it = stage21_.find(name);
   if (it == stage21_.end()) return "unknown stage21 basin '" + name + "'";
   Stage21Entry& ent = *it->second;
+  for (size_t wi = 0; wi < ent.workers.size(); ++wi) {
+    if (ent.workers[wi]->fatal_retired) {
+      fail->phase = 2;
+      fail->code = "refused";
+      return "stage21 basin '" + name + "' stream " + std::to_string(wi) +
+             " is retired after a fatal CUDA stream sync failure; unload and reload basin";
+    }
+  }
 
   const JVal* hj = r.get("hours");
   if (!hj || hj->t != JVal::kArr || hj->a.empty() || static_cast<int32_t>(hj->a.size()) > kStage21MaxHours)
@@ -2392,6 +3068,8 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
   struct HourInput {
     float wlev = 0.f;
     std::string output;
+    std::string specout_out;
+    std::vector<int32_t> specout_idx;  // empty = all loaded specout points; non-empty = subset/order indices
     std::string label;
     std::vector<float> wx, wy;
     float u10 = 0.f, wdic = 0.f;
@@ -2426,95 +3104,154 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
   Stage21BndCoords batch_verified_bn_coords = ent.verified_boundnest_coords;
 
   // Phase 1: strictly validate and read ALL per-hour inputs upfront before touching GPU or writing any file.
+  // Step 1a: sequential JSON/schema/output validation (preserves exact lowest-hour error precedence).
+  Stage21ThreadPool pool(ent.prep_threads);
+  struct HourP1Spec {
+    const JVal* mj = nullptr;
+    std::string specout_pts_path;
+    bool has_varwi = false;
+    std::string wpath, wcrc;
+    int64_t wbytes = 0;
+    Stage21WindFormat wfmt = Stage21WindFormat::kMcgrd;
+    int32_t bnd_mode = 0;  // 1=spc_paths, 2=swnb, 3=action_bin
+    std::vector<std::string> spc_paths, spc_crcs;
+    const JVal* j_swnb = nullptr;
+    const JVal* j_bin = nullptr;
+  };
+  std::vector<HourP1Spec> p1s(H);
+  std::vector<std::string> p1_err(H);
+  std::vector<std::string> p1_code(H);
+  size_t h_parse_end = H;
   for (size_t h = 0; h < H; ++h) {
     const std::string hp = "hours[" + std::to_string(h) + "]: ";
-    fail->phase = 1;
-    fail->hour_indices.assign(1, static_cast<int32_t>(h));
+    auto set_p1 = [&](const std::string& msg, const char* code = "") {
+      p1_err[h] = msg;
+      p1_code[h] = code;
+      h_parse_end = h;
+    };
     const JVal& obj = hj->a[h];
-    if (obj.t != JVal::kObj) return hp + "must be an object";
-    if (!(e = sub_keys_ok(obj, {"wlev", "output", "wind", "bnd", "label", "wet_mask"})).empty()) return hp + e;
+    if (obj.t != JVal::kObj) { set_p1(hp + "must be an object"); break; }
+    if (!(e = sub_keys_ok(obj, {"wlev", "output", "specout_out", "specout_points_file", "specout_indices",
+                                "wind", "bnd", "label", "wet_mask"})).empty()) {
+      set_p1(hp + e);
+      break;
+    }
     double wlev_d = 0.0;
-    if (!(e = get_num(obj, "wlev", &wlev_d)).empty() || !(e = get_str(obj, "output", &hours[h].output)).empty() ||
-        !(e = get_str(obj, "label", &hours[h].label, false)).empty())
-      return hp + e;
-    const float wf = static_cast<float>(wlev_d);
-    if (!std::isfinite(wlev_d) || !std::isfinite(wf)) return hp + "wlev is not finite";
-    hours[h].wlev = (wf == 0.f) ? 0.f : wf;
-    wlevs[h] = hours[h].wlev;
-
-    // #27 optional per-hour wet_mask: uint8 [MYC][MXC] (ix fastest), 0 = -999 excluded, 1 = valid bathymetry
-    if (const JVal* mj = obj.get("wet_mask")) {
-      std::vector<uint8_t> raw;
-      if (!(e = read_payload(mj, static_cast<int64_t>(ngrid), &raw)).empty()) return hp + "wet_mask: " + e;
-      for (int32_t i = 0; i < ngrid; ++i)
-        if (raw[static_cast<size_t>(i)] > 1)
-          return hp + "wet_mask: byte " + std::to_string(raw[static_cast<size_t>(i)]) + " > 1 at (ix,iy)=(" +
-                 std::to_string(i % t0.mxc + 1) + "," + std::to_string(i / t0.mxc + 1) + ")";
-      const uint32_t mcrc = crc32_update(0, raw.data(), raw.size());
-      int32_t id = -1;
-      for (auto range = mask_by_crc.equal_range(mcrc); range.first != range.second; ++range.first)
-        if (masks[static_cast<size_t>(range.first->second)] == raw) {
-          id = range.first->second;
+    if (!(e = get_num(obj, "wlev", &wlev_d)).empty() ||
+        !(e = get_str(obj, "label", &hours[h].label, false)).empty()) {
+      set_p1(hp + e);
+      break;
+    }
+    const bool has_spec_out = obj.get("specout_out") != nullptr;
+    const bool has_spec_pf = obj.get("specout_points_file") != nullptr;
+    const bool has_spec_idx = obj.get("specout_indices") != nullptr;
+    if (!ent.has_specout) {
+      if (has_spec_out || has_spec_pf || has_spec_idx) {
+        set_p1(hp + "specout_out requires load_stage21 'specout'", "validation");
+        break;
+      }
+      if (!(e = get_str(obj, "output", &hours[h].output, true)).empty()) {
+        set_p1(hp + e);
+        break;
+      }
+    } else {
+      if (!(e = get_str(obj, "output", &hours[h].output, false)).empty() ||
+          !(e = get_str(obj, "specout_out", &hours[h].specout_out, false)).empty()) {
+        set_p1(hp + e);
+        break;
+      }
+      if (hours[h].output.empty() && hours[h].specout_out.empty()) {
+        set_p1(hp + "hour must provide at least one of 'output' or 'specout_out'");
+        break;
+      }
+      if (has_spec_pf && has_spec_idx) {
+        set_p1(hp + "specify at most one of 'specout_points_file' or 'specout_indices'");
+        break;
+      }
+      if ((has_spec_pf || has_spec_idx) && hours[h].specout_out.empty()) {
+        set_p1(hp + "'specout_points_file'/'specout_indices' requires 'specout_out'");
+        break;
+      }
+      if (has_spec_pf) {
+        if (!(e = get_str(obj, "specout_points_file", &p1s[h].specout_pts_path, true)).empty()) {
+          set_p1(hp + e);
           break;
         }
-      if (id < 0) {
-        Stage21WetMaskBind b;
-        if (!(e = stage21_bind_wet_mask(t0.mxc, t0.myc, t0.mcgrd, t0.oned, t0.kgrpnt, t0.bgridp, meta.nbgrpt, raw.data(),
-                                        &b))
-                 .empty()) {
-          fail->code = "refused";
-          return hp + e;
+      } else if (has_spec_idx) {
+        const JVal* ij = obj.get("specout_indices");
+        if (!ij || ij->t != JVal::kArr || ij->a.empty()) {
+          set_p1(hp + "'specout_indices' must be a non-empty array of integers");
+          break;
         }
-        // #27 rev 2.2: BOTLEV_h = SVALQI(masked bottom.bot) at every active node (SWRBC swanmain.ftn:5150-5157)
-        // (mask-only is exact when every CGRID node maps exactly onto an input node: cgrid_node_exact)
-        if (!ent.has_bottom && !ent.cgrid_node_exact) {
-          fail->code = "refused";
-          return hp + "wet_mask: requires load_stage21 'bottom' + 'bottom_inpgrid' on this grid (CGRID nodes are not "
-                      "exact input-grid nodes: SVALQI renormalises BOTLEV of wet nodes beside EXCEPTION cells)";
+        if (ij->a.size() > static_cast<size_t>(kMaxAsciiLoc)) {
+          set_p1(hp + "'specout_indices' exceeds SWAN I6 ASCII limit (" + std::to_string(kMaxAsciiLoc) + ")");
+          break;
         }
-        b.botlev_h = ent.botlev;
-        if (ent.has_bottom &&
-            !(e = stage21_botlev_svalqi(ent.inbottom, raw.data(), t0.mxc, t0.myc, t0.mcgrd, b.kgrpnt_h.data(), t0.xcgrid,
-                                        t0.ycgrid, b.botlev_h.data(), &bot_scratch))
-                 .empty()) {
-          fail->code = "refused";
-          return hp + "wet_mask: " + e;
+        if (int64_t(ij->a.size()) * int64_t(ent.specout_plan.mdc) * int64_t(ent.specout_plan.msc) > kMaxValues) {
+          set_p1(hp + "'specout_indices' n_loc*msc*mdc exceeds kMaxValues");
+          break;
         }
-        id = static_cast<int32_t>(masks.size());
-        masks.push_back(std::move(raw));
-        binds.push_back(std::move(b));
-        mask_by_crc.emplace(mcrc, id);
+        hours[h].specout_idx.resize(ij->a.size());
+        bool bad_idx = false;
+        for (size_t k = 0; k < ij->a.size(); ++k) {
+          const JVal& v = ij->a[k];
+          if (v.t != JVal::kNum || !std::isfinite(v.n) || v.n != std::floor(v.n) || v.n < 0.0 ||
+              v.n >= static_cast<double>(ent.specout_plan.mip)) {
+            set_p1(hp + "specout_indices[" + std::to_string(k) + "] must be an integer in [0, " +
+                   std::to_string(ent.specout_plan.mip - 1) + "]");
+            bad_idx = true;
+            break;
+          }
+          hours[h].specout_idx[k] = static_cast<int32_t>(v.n);
+        }
+        if (bad_idx) break;
       }
-      hours[h].mask_id = id;
-      hours[h].mask_crc = mcrc;
-      const Stage21WetMaskBind& b = binds[static_cast<size_t>(id)];
-      if (stage21_count_wet_active(b.kgrpnt_h.data(), ngrid, b.botlev_h.data(), t0.mcgrd, hours[h].wlev, t0.depmin) == 0) {
-        fail->code = "refused";
-        return hp + "wet_mask: no wet active computational cell (BOTLEV + wlev > DEPMIN) remains";
+    }
+    const float wf = static_cast<float>(wlev_d);
+    if (!std::isfinite(wlev_d) || !std::isfinite(wf)) { set_p1(hp + "wlev is not finite"); break; }
+    hours[h].wlev = (wf == 0.f) ? 0.f : wf;
+    wlevs[h] = hours[h].wlev;
+    p1s[h].mj = obj.get("wet_mask");
+    if (!hours[h].specout_out.empty() && p1s[h].mj != nullptr) {
+      set_p1(hp + "specout_out is not supported with wet_mask (SPECOUT plan uses static base KGRPNT)", "refused");
+      break;
+    }
+
+    if (!hours[h].output.empty()) {
+      OutputKey okey;
+      if (!(e = resolve_output_key(hours[h].output, &okey)).empty()) { set_p1(hp + "output: " + e); break; }
+      if (!uniq_out.insert(okey).second) { set_p1(hp + "duplicate output path '" + hours[h].output + "'"); break; }
+    }
+    if (!hours[h].specout_out.empty()) {
+      OutputKey skey;
+      if (!(e = resolve_output_key(hours[h].specout_out, &skey)).empty()) { set_p1(hp + "specout_out: " + e); break; }
+      if (!uniq_out.insert(skey).second) {
+        set_p1(hp + "duplicate output/specout_out path '" + hours[h].specout_out + "'");
+        break;
       }
     }
 
-    OutputKey okey;
-    if (!(e = resolve_output_key(hours[h].output, &okey)).empty()) return hp + "output: " + e;
-    if (!uniq_out.insert(okey).second) return hp + "duplicate output path '" + hours[h].output + "'";
-
-    // Wind input
+    // Wind metadata validation
     const JVal* wj = obj.get("wind");
     if (!need_wind) {
-      if (wj) return hp + "deck has IWIND=0; 'wind' must not be provided";
+      if (wj) { set_p1(hp + "deck has IWIND=0; 'wind' must not be provided"); break; }
     } else {
-      if (!wj || wj->t != JVal::kObj) return hp + "missing 'wind' object";
+      if (!wj || wj->t != JVal::kObj) { set_p1(hp + "missing 'wind' object"); break; }
       if (varwi) {
-        if (!(e = sub_keys_ok(*wj, {"path", "bytes", "crc32", "format"})).empty()) return hp + "wind: " + e;
+        if (!(e = sub_keys_ok(*wj, {"path", "bytes", "crc32", "format"})).empty()) { set_p1(hp + "wind: " + e); break; }
         std::string wpath, wcrc, wfmt = "mcgrd";
         int64_t wbytes = 0;
         if (!(e = get_str(*wj, "path", &wpath)).empty() ||
             !(e = get_int(*wj, "bytes", &wbytes, 1, opt_.max_file_bytes)).empty() ||
             !(e = get_str(*wj, "crc32", &wcrc)).empty() ||
-            !(e = get_str(*wj, "format", &wfmt, false)).empty())
-          return hp + "wind: " + e;
-        if (wcrc.size() != 8 || wcrc.find_first_not_of("0123456789abcdef") != std::string::npos)
-          return hp + "wind: crc32 must be 8 lowercase hex digits";
+            !(e = get_str(*wj, "format", &wfmt, false)).empty()) {
+          set_p1(hp + "wind: " + e);
+          break;
+        }
+        if (wcrc.size() != 8 || wcrc.find_first_not_of("0123456789abcdef") != std::string::npos) {
+          set_p1(hp + "wind: crc32 must be 8 lowercase hex digits");
+          break;
+        }
         Stage21WindFormat fmt = Stage21WindFormat::kMcgrd;
         int64_t expect_b = static_cast<int64_t>(np) * 8;
         if (wfmt == "mcgrd") {
@@ -2524,162 +3261,371 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
           fmt = Stage21WindFormat::kGrid;
           expect_b = static_cast<int64_t>(t0.mxc) * static_cast<int64_t>(t0.myc) * 8;
         } else if (wfmt == "inpgrid") {
-          // lane stage21-h115-fix (D-S21-H115): raw INPGRID WIND (WIND.G5.MXG x WIND.G5.MYG) through SWAN's own SWRBC arithmetic
+          // lane stage21-h115-fix (D-S21-H115) + Critique #7 F4 fix: direct caller to recapture base capsule with current swangpu_val
           if (!ent.wind_inpgrid_ok) {
-            fail->code = "refused";
-            return hp + "wind: format 'inpgrid' needs a capsule with the INPGRID WIND geometry (WIND.G5/WIND.G6, "
-                        "regular IGTYPE 1) and COSWC/SINWC; load_stage21 reported wind_inpgrid=false (use mcgrd/grid "
-                        "with SWAN's post-SVALQI wind)";
+            set_p1(hp + "wind: format 'inpgrid' needs a capsule with the INPGRID WIND geometry (WIND.G5/WIND.G6, "
+                        "regular IGTYPE 1) and COSWC/SINWC; load_stage21 reported wind_inpgrid=false (recapture the "
+                        "base capsule with current swangpu_val)",
+                   "refused");
+            break;
           }
           fmt = Stage21WindFormat::kInpGrid;
           const uint64_t gmx = static_cast<uint64_t>(ent.wind_ingrids.g5.mxg > 0 ? ent.wind_ingrids.g5.mxg : 0);
           const uint64_t gmy = static_cast<uint64_t>(ent.wind_ingrids.g5.myg > 0 ? ent.wind_ingrids.g5.myg : 0);
           if (gmx == 0 || gmy == 0 || gmx > static_cast<uint64_t>(opt_.max_file_bytes) / 8u / gmy) {
-            fail->code = "refused";
-            return hp + "wind: INPGRID WIND MXG x MYG x 8 exceeds max_file_bytes";
+            set_p1(hp + "wind: INPGRID WIND MXG x MYG x 8 exceeds max_file_bytes", "refused");
+            break;
           }
           expect_b = static_cast<int64_t>(gmx * gmy * 8u);
         } else {
-          return hp + "wind: unknown format '" + wfmt + "' (mcgrd | grid | inpgrid)";
+          set_p1(hp + "wind: unknown format '" + wfmt + "' (mcgrd | grid | inpgrid)");
+          break;
         }
-        if (wbytes != expect_b)
-          return hp + "wind: declared " + std::to_string(wbytes) + " bytes, expected " + std::to_string(expect_b);
-        std::vector<uint8_t> raw;
-        if (!(e = fs_.read_all(wpath, wbytes, &raw, wbytes)).empty()) return hp + "wind: " + e;
-        if (hex32(crc32_update(0, raw.data(), raw.size())) != wcrc) return hp + "wind: crc32 mismatch " + wpath;
-        if (fmt == Stage21WindFormat::kInpGrid) {
-          if (!(e = stage21_wind_inpgrid_swrbc(raw.data(), raw.size(), t0.mxc, t0.myc, t0.mcgrd, t0.kgrpnt, t0.xcgrid,
-                                               t0.ycgrid, ent.wind_ingrids, base_wx0, base_wy0, &hours[h].wx,
-                                               &hours[h].wy))
-                   .empty()) {
-            fail->code = "refused";
-            return hp + e;
-          }
-        } else if (!(e = stage21_unpack_wind(fmt, raw.data(), raw.size(), t0.mxc, t0.myc, t0.mcgrd, t0.kgrpnt, base_wx0,
-                                             base_wy0, &hours[h].wx, &hours[h].wy))
-                        .empty()) {
-          return hp + e;
+        if (wbytes != expect_b) {
+          set_p1(hp + "wind: declared " + std::to_string(wbytes) + " bytes, expected " + std::to_string(expect_b));
+          break;
         }
+        p1s[h].has_varwi = true;
+        p1s[h].wpath = std::move(wpath);
+        p1s[h].wcrc = std::move(wcrc);
+        p1s[h].wbytes = wbytes;
+        p1s[h].wfmt = fmt;
       } else {
-        if (!(e = sub_keys_ok(*wj, {"u10", "wdic"})).empty()) return hp + "wind: " + e;
+        if (!(e = sub_keys_ok(*wj, {"u10", "wdic"})).empty()) { set_p1(hp + "wind: " + e); break; }
         double u10d = 0.0, wdicd = 0.0;
-        if (!(e = get_num(*wj, "u10", &u10d)).empty() || !(e = get_num(*wj, "wdic", &wdicd)).empty())
-          return hp + "wind: " + e;
+        if (!(e = get_num(*wj, "u10", &u10d)).empty() || !(e = get_num(*wj, "wdic", &wdicd)).empty()) {
+          set_p1(hp + "wind: " + e);
+          break;
+        }
         const float u10f = static_cast<float>(u10d), wdicf = static_cast<float>(wdicd);
-        if (!std::isfinite(u10d) || !std::isfinite(u10f) || u10f < 0.f || !std::isfinite(wdicd) || !std::isfinite(wdicf))
-          return hp + "wind: u10/wdic not finite or u10 < 0";
+        if (!std::isfinite(u10d) || !std::isfinite(u10f) || u10f < 0.f || !std::isfinite(wdicd) || !std::isfinite(wdicf)) {
+          set_p1(hp + "wind: u10/wdic not finite or u10 < 0");
+          break;
+        }
         hours[h].u10 = u10f;
         hours[h].wdic = wdicf;
       }
     }
 
-    // Boundary spectra input (exactly one of spc_paths | swnb | action_bin)
+    // Boundary metadata validation
     const JVal* bj = obj.get("bnd");
-    if (!bj || bj->t != JVal::kObj) return hp + "missing 'bnd' object";
-    if (!(e = sub_keys_ok(*bj, {"spc_paths", "crc32s", "swnb", "action_bin"})).empty()) return hp + "bnd: " + e;
+    if (!bj || bj->t != JVal::kObj) { set_p1(hp + "missing 'bnd' object"); break; }
+    if (!(e = sub_keys_ok(*bj, {"spc_paths", "crc32s", "swnb", "action_bin"})).empty()) { set_p1(hp + "bnd: " + e); break; }
     const JVal* j_spc = bj->get("spc_paths");
     const JVal* j_crc = bj->get("crc32s");
     const JVal* j_swnb = bj->get("swnb");
     const JVal* j_bin = bj->get("action_bin");
     const int n_modes = (j_spc ? 1 : 0) + (j_swnb ? 1 : 0) + (j_bin ? 1 : 0);
-    if (n_modes != 1) return hp + "bnd: specify exactly one of 'spc_paths', 'swnb', or 'action_bin'";
-    if (j_crc && !j_spc) return hp + "bnd: 'crc32s' is only valid with 'spc_paths'";
-
+    if (n_modes != 1) { set_p1(hp + "bnd: specify exactly one of 'spc_paths', 'swnb', or 'action_bin'"); break; }
+    if (j_crc && !j_spc) { set_p1(hp + "bnd: 'crc32s' is only valid with 'spc_paths'"); break; }
     if (j_spc) {
-      std::vector<std::string> spc_paths, crcs;
-      if (!(e = get_str_list(*bj, "spc_paths", &spc_paths, true, static_cast<size_t>(kMaxLoc))).empty()) return hp + "bnd: " + e;
-      if (j_crc) {
-        if (!(e = get_str_list(*bj, "crc32s", &crcs, true, static_cast<size_t>(kMaxLoc))).empty()) return hp + "bnd: " + e;
-        if (crcs.size() != spc_paths.size()) return hp + "bnd: crc32s length != spc_paths length";
-        for (const std::string& c : crcs)
-          if (c.size() != 8 || c.find_first_not_of("0123456789abcdef") != std::string::npos)
-            return hp + "bnd: crc32s entries must be 8 lowercase hex digits";
+      if (!(e = get_str_list(*bj, "spc_paths", &p1s[h].spc_paths, true, static_cast<size_t>(kMaxLoc))).empty()) {
+        set_p1(hp + "bnd: " + e);
+        break;
       }
+      if (j_crc) {
+        if (!(e = get_str_list(*bj, "crc32s", &p1s[h].spc_crcs, true, static_cast<size_t>(kMaxLoc))).empty()) {
+          set_p1(hp + "bnd: " + e);
+          break;
+        }
+        if (p1s[h].spc_crcs.size() != p1s[h].spc_paths.size()) {
+          set_p1(hp + "bnd: crc32s length != spc_paths length");
+          break;
+        }
+        bool bad_crc = false;
+        for (const std::string& c : p1s[h].spc_crcs)
+          if (c.size() != 8 || c.find_first_not_of("0123456789abcdef") != std::string::npos) {
+            set_p1(hp + "bnd: crc32s entries must be 8 lowercase hex digits");
+            bad_crc = true;
+            break;
+          }
+        if (bad_crc) break;
+      }
+      p1s[h].bnd_mode = 1;
+    } else if (j_swnb) {
+      p1s[h].bnd_mode = 2;
+      p1s[h].j_swnb = j_swnb;
+    } else {
+      p1s[h].bnd_mode = 3;
+      p1s[h].j_bin = j_bin;
+    }
+  }
+
+  // Step 1b: parallel file reads, CRC32, SWRBC/SVALQI wind, and .spc/swnb/action_bin parsing across prep_threads.
+  std::vector<std::vector<uint8_t>> hour_raw_masks(h_parse_end);
+  std::vector<uint8_t> hour_has_coords(h_parse_end, 0);
+  std::vector<Stage21BndCoords> hour_coords(h_parse_end);
+  std::vector<uint8_t> hour_need_bn_chk(h_parse_end, 0);
+  std::vector<NestBnd> hour_single_b(h_parse_end);
+
+  pool.parallel_for(h_parse_end, [&](size_t h, int32_t) {
+    const std::string hp = "hours[" + std::to_string(h) + "]: ";
+    const HourP1Spec& sp = p1s[h];
+    std::string le;
+    if (sp.mj) {
+      std::vector<uint8_t> raw;
+      if (!(le = read_payload(sp.mj, static_cast<int64_t>(ngrid), &raw)).empty()) {
+        p1_err[h] = hp + "wet_mask: " + le;
+        return;
+      }
+      for (int32_t i = 0; i < ngrid; ++i)
+        if (raw[static_cast<size_t>(i)] > 1) {
+          p1_err[h] = hp + "wet_mask: byte " + std::to_string(raw[static_cast<size_t>(i)]) + " > 1 at (ix,iy)=(" +
+                      std::to_string(i % t0.mxc + 1) + "," + std::to_string(i / t0.mxc + 1) + ")";
+          return;
+        }
+      hours[h].mask_crc = crc32_update(0, raw.data(), raw.size());
+      hour_raw_masks[h] = std::move(raw);
+    }
+    if (!sp.specout_pts_path.empty()) {
+      std::vector<uint8_t> raw_pts;
+      if (!(le = fs_.read_all(sp.specout_pts_path, opt_.max_file_bytes, &raw_pts)).empty()) {
+        p1_err[h] = hp + "specout_points_file: " + le;
+        return;
+      }
+      std::vector<double> xy;
+      std::string perr;
+      if (!parse_points_file(std::string(raw_pts.begin(), raw_pts.end()), &xy, &perr)) {
+        p1_err[h] = hp + "specout_points_file: " + perr;
+        return;
+      }
+      const size_t np_loc = xy.size() / 2u;
+      if (int64_t(np_loc) * int64_t(ent.specout_plan.mdc) * int64_t(ent.specout_plan.msc) > kMaxValues) {
+        p1_err[h] = hp + "specout_points_file: n_loc*msc*mdc exceeds kMaxValues";
+        return;
+      }
+      hours[h].specout_idx.resize(np_loc);
+      for (size_t pi = 0; pi < np_loc; ++pi) {
+        const auto key = std::make_pair(canonical_f64_bits(xy[2 * pi]), canonical_f64_bits(xy[2 * pi + 1]));
+        auto mit = ent.specout_xy_index.find(key);
+        if (mit == ent.specout_xy_index.end()) {
+          p1_err[h] = hp + "specout_points_file: location " + std::to_string(pi + 1) +
+                      " is not present in the loaded specout plan";
+          return;
+        }
+        hours[h].specout_idx[pi] = mit->second;
+      }
+    }
+    if (sp.has_varwi) {
+      std::vector<uint8_t> raw;
+      if (!(le = fs_.read_all(sp.wpath, sp.wbytes, &raw, sp.wbytes)).empty()) {
+        p1_err[h] = hp + "wind: " + le;
+        return;
+      }
+      if (hex32(crc32_update(0, raw.data(), raw.size())) != sp.wcrc) {
+        p1_err[h] = hp + "wind: crc32 mismatch " + sp.wpath;
+        return;
+      }
+      if (sp.wfmt == Stage21WindFormat::kInpGrid) {
+        if (!(le = stage21_wind_inpgrid_swrbc(raw.data(), raw.size(), t0.mxc, t0.myc, t0.mcgrd, t0.kgrpnt, t0.xcgrid,
+                                              t0.ycgrid, ent.wind_ingrids, base_wx0, base_wy0, &hours[h].wx,
+                                              &hours[h].wy))
+                 .empty()) {
+          p1_err[h] = hp + le;
+          p1_code[h] = "refused";
+          return;
+        }
+      } else if (!(le = stage21_unpack_wind(sp.wfmt, raw.data(), raw.size(), t0.mxc, t0.myc, t0.mcgrd, t0.kgrpnt, base_wx0,
+                                            base_wy0, &hours[h].wx, &hours[h].wy))
+                      .empty()) {
+        p1_err[h] = hp + le;
+        return;
+      }
+    }
+    if (sp.bnd_mode == 1) {
       std::vector<std::string> texts;
-      texts.reserve(spc_paths.size());
-      for (size_t si = 0; si < spc_paths.size(); ++si) {
+      texts.reserve(sp.spc_paths.size());
+      for (size_t si = 0; si < sp.spc_paths.size(); ++si) {
         std::vector<uint8_t> raw;
-        if (!(e = fs_.read_all(spc_paths[si], opt_.max_file_bytes, &raw)).empty()) return hp + "bnd: " + e;
-        if (!crcs.empty() && hex32(crc32_update(0, raw.data(), raw.size())) != crcs[si])
-          return hp + "bnd: crc32 mismatch " + spc_paths[si];
+        if (!(le = fs_.read_all(sp.spc_paths[si], opt_.max_file_bytes, &raw)).empty()) {
+          p1_err[h] = hp + "bnd: " + le;
+          return;
+        }
+        if (!sp.spc_crcs.empty() && hex32(crc32_update(0, raw.data(), raw.size())) != sp.spc_crcs[si]) {
+          p1_err[h] = hp + "bnd: crc32 mismatch " + sp.spc_paths[si];
+          return;
+        }
         texts.emplace_back(reinterpret_cast<const char*>(raw.data()), raw.size());
       }
-      Stage21BndCoords h_coords;
-      NestBnd single_b;
-      NestBnd* sb_ptr = (spc_paths.size() == 1) ? &single_b : nullptr;
-      if (!(e = stage21_parse_spc_files(ent.ng, texts, meta.nbspec, &hours[h].bspecs, &h_coords, sb_ptr)).empty())
-        return hp + e;
-      // Multi-location single-file BOUNDNEST1: verify coordinates/order against base capsule BGRIDP via SWBCPT.
-      if (sb_ptr && single_b.n_loc > 1) {
-        if (!batch_verified_bn || batch_verified_bn_coords != h_coords) {
-          if (!(e = stage21_check_boundnest_bgridp(ent.ng, single_b, t0.bgridp, meta.nbgrpt)).empty()) return hp + e;
-          batch_verified_bn = true;
-          batch_verified_bn_coords = h_coords;
-        }
+      NestBnd* sb_ptr = (sp.spc_paths.size() == 1) ? &hour_single_b[h] : nullptr;
+      if (!(le = stage21_parse_spc_files(ent.ng, texts, meta.nbspec, &hours[h].bspecs, &hour_coords[h], sb_ptr)).empty()) {
+        p1_err[h] = hp + le;
+        return;
       }
-      // Enforce consistent location coordinates & order across all hours and runs on this basin.
-      if (!batch_has_bnd_coords) {
-        batch_has_bnd_coords = true;
-        batch_bnd_coords = std::move(h_coords);
-      } else if (h_coords != batch_bnd_coords) {
-        return hp + "bnd: location coordinates or order differ from pinned basin boundary locations";
-      }
-    } else if (j_swnb) {
+      hour_has_coords[h] = 1;
+      if (sb_ptr && hour_single_b[h].n_loc > 1) hour_need_bn_chk[h] = 1;
+    } else if (sp.bnd_mode == 2) {
       std::vector<uint8_t> raw;
-      if (!(e = read_payload(j_swnb, -1, &raw)).empty()) return hp + "bnd swnb: " + e;
-      NestBnd b;
-      if (!(e = from_binary(raw.data(), raw.size(), &b)).empty()) return hp + "bnd swnb: " + e;
-      if (b.n_loc != meta.nbspec)
-        return hp + "bnd swnb: n_loc " + std::to_string(b.n_loc) + " != base NBSPEC " + std::to_string(meta.nbspec);
+      if (!(le = read_payload(sp.j_swnb, -1, &raw)).empty()) {
+        p1_err[h] = hp + "bnd swnb: " + le;
+        return;
+      }
+      NestBnd& b = hour_single_b[h];
+      if (!(le = from_binary(raw.data(), raw.size(), &b)).empty()) {
+        p1_err[h] = hp + "bnd swnb: " + le;
+        return;
+      }
+      if (b.n_loc != meta.nbspec) {
+        p1_err[h] = hp + "bnd swnb: n_loc " + std::to_string(b.n_loc) + " != base NBSPEC " + std::to_string(meta.nbspec);
+        return;
+      }
       const int32_t expect_ck = (ent.ng.kspher > 0) ? kLonLat : kLocations;
-      if (b.coord_kind != expect_ck)
-        return hp + "bnd swnb: coordinate kind does not match deck KSPHER=" + std::to_string(ent.ng.kspher);
-      Stage21BndCoords h_coords{b.coord_kind, b.xy};
-      if (b.n_loc > 1) {
-        if (!batch_verified_bn || batch_verified_bn_coords != h_coords) {
-          if (!(e = stage21_check_boundnest_bgridp(ent.ng, b, t0.bgridp, meta.nbgrpt)).empty()) return hp + e;
-          batch_verified_bn = true;
-          batch_verified_bn_coords = h_coords;
-        }
+      if (b.coord_kind != expect_ck) {
+        p1_err[h] = hp + "bnd swnb: coordinate kind does not match deck KSPHER=" + std::to_string(ent.ng.kspher);
+        return;
       }
-      if (!batch_has_bnd_coords) {
-        batch_has_bnd_coords = true;
-        batch_bnd_coords = std::move(h_coords);
-      } else if (h_coords != batch_bnd_coords) {
-        return hp + "bnd swnb: location coordinates or order differ from pinned basin boundary locations";
+      hour_coords[h] = Stage21BndCoords{b.coord_kind, b.xy};
+      hour_has_coords[h] = 1;
+      if (b.n_loc > 1) hour_need_bn_chk[h] = 1;
+      if (!(le = respec_nest(ent.ng, b, &hours[h].bspecs)).empty()) {
+        p1_err[h] = hp + "bnd swnb: " + le;
+        return;
       }
-      if (!(e = respec_nest(ent.ng, b, &hours[h].bspecs)).empty()) return hp + "bnd swnb: " + e;
     } else {
       const int64_t expect_b = static_cast<int64_t>(meta.nbspec) * static_cast<int64_t>(nb) * 4;
       std::vector<uint8_t> raw;
-      if (!(e = read_payload(j_bin, expect_b, &raw)).empty()) return hp + "bnd action_bin: " + e;
+      if (!(le = read_payload(sp.j_bin, expect_b, &raw)).empty()) {
+        p1_err[h] = hp + "bnd action_bin: " + le;
+        return;
+      }
       const size_t nf = static_cast<size_t>(meta.nbspec) * nb;
       hours[h].bspecs.resize(nf);
       std::memcpy(hours[h].bspecs.data(), raw.data(), raw.size());
       for (size_t fi = 0; fi < nf; ++fi) {
         const float v = hours[h].bspecs[fi];
-        if (!std::isfinite(v) || v < 0.f) return hp + "bnd action_bin: non-finite or negative action at index " + std::to_string(fi);
+        if (!std::isfinite(v) || v < 0.f) {
+          p1_err[h] = hp + "bnd action_bin: non-finite or negative action at index " + std::to_string(fi);
+          return;
+        }
       }
+    }
+  });
+
+  // Step 1c..1e: run CGBOUN/SVALQI/wet-active and boundary-coord checks for all hours strictly below the first
+  // Step 1a/1b failure, then return the failure with the strictly lowest hour index across ALL Phase-1 stages!
+  const size_t h_err_lim = (h_parse_end < H) ? (h_parse_end + 1) : H;
+  size_t first_ab_err = H;
+  for (size_t h = 0; h < h_err_lim; ++h) {
+    if (!p1_err[h].empty()) {
+      first_ab_err = h;
+      break;
+    }
+  }
+  const size_t h_valid_lim = std::min<size_t>(first_ab_err, h_parse_end);
+
+  // Step 1d: deduplicate distinct raw wet_masks, run CGBOUN + BOTLEV SVALQI in parallel across distinct masks,
+  // then record any mask or all-dry failure into p1_err[h] (never shadowing a lower failing hour).
+  for (size_t h = 0; h < h_valid_lim; ++h) {
+    if (hour_raw_masks[h].empty()) continue;
+    const uint32_t mcrc = hours[h].mask_crc;
+    int32_t id = -1;
+    for (auto range = mask_by_crc.equal_range(mcrc); range.first != range.second; ++range.first)
+      if (masks[static_cast<size_t>(range.first->second)] == hour_raw_masks[h]) {
+        id = range.first->second;
+        break;
+      }
+    if (id < 0) {
+      id = static_cast<int32_t>(masks.size());
+      masks.push_back(std::move(hour_raw_masks[h]));
+      mask_by_crc.emplace(mcrc, id);
+    }
+    hours[h].mask_id = id;
+  }
+  if (!masks.empty()) {
+    const size_t M = masks.size();
+    binds.resize(M);
+    std::vector<std::string> mask_err(M);
+    pool.parallel_for(M, [&](size_t m, int32_t) {
+      Stage21WetMaskBind& b = binds[m];
+      std::string me;
+      if (!(me = stage21_bind_wet_mask(t0.mxc, t0.myc, t0.mcgrd, t0.oned, t0.kgrpnt, t0.bgridp, meta.nbgrpt,
+                                       masks[m].data(), &b))
+               .empty()) {
+        mask_err[m] = me;
+        return;
+      }
+      if (!ent.has_bottom && !ent.cgrid_node_exact) {
+        mask_err[m] = "wet_mask: requires load_stage21 'bottom' + 'bottom_inpgrid' on this grid (CGRID nodes are not "
+                      "exact input-grid nodes: SVALQI renormalises BOTLEV of wet nodes beside EXCEPTION cells)";
+        return;
+      }
+      b.botlev_h = ent.botlev;
+      std::vector<float> lscratch;
+      if (ent.has_bottom &&
+          !(me = stage21_botlev_svalqi(ent.inbottom, masks[m].data(), t0.mxc, t0.myc, t0.mcgrd, b.kgrpnt_h.data(),
+                                       t0.xcgrid, t0.ycgrid, b.botlev_h.data(), &lscratch))
+               .empty()) {
+        mask_err[m] = "wet_mask: " + me;
+        return;
+      }
+    });
+    for (size_t h = 0; h < h_valid_lim; ++h) {
+      const int32_t mid = hours[h].mask_id;
+      if (mid < 0 || !p1_err[h].empty()) continue;
+      const std::string hp = "hours[" + std::to_string(h) + "]: ";
+      if (!mask_err[static_cast<size_t>(mid)].empty()) {
+        p1_err[h] = hp + mask_err[static_cast<size_t>(mid)];
+        p1_code[h] = "refused";
+        continue;
+      }
+      const Stage21WetMaskBind& b = binds[static_cast<size_t>(mid)];
+      if (stage21_count_wet_active(b.kgrpnt_h.data(), ngrid, b.botlev_h.data(), t0.mcgrd, hours[h].wlev, t0.depmin) == 0) {
+        p1_err[h] = hp + "wet_mask: no wet active computational cell (BOTLEV + wlev > DEPMIN) remains";
+        p1_code[h] = "refused";
+      }
+    }
+  }
+  for (size_t h = 0; h < h_valid_lim; ++h) {
+    if (!hour_has_coords[h] || !p1_err[h].empty()) continue;
+    const std::string hp = "hours[" + std::to_string(h) + "]: ";
+    if (hour_need_bn_chk[h]) {
+      if (!batch_verified_bn || batch_verified_bn_coords != hour_coords[h]) {
+        if (!(e = stage21_check_boundnest_bgridp(ent.ng, hour_single_b[h], t0.bgridp, meta.nbgrpt)).empty()) {
+          p1_err[h] = hp + e;
+          continue;
+        }
+        batch_verified_bn = true;
+        batch_verified_bn_coords = hour_coords[h];
+      }
+    }
+    if (!batch_has_bnd_coords) {
+      batch_has_bnd_coords = true;
+      batch_bnd_coords = std::move(hour_coords[h]);
+    } else if (hour_coords[h] != batch_bnd_coords) {
+      p1_err[h] = hp + "bnd: location coordinates or order differ from pinned basin boundary locations";
+    }
+  }
+  for (size_t h = 0; h < h_err_lim; ++h) {
+    if (!p1_err[h].empty()) {
+      fail->phase = 1;
+      fail->hour_indices.assign(1, static_cast<int32_t>(h));
+      if (!p1_code[h].empty()) fail->code = p1_code[h];
+      return p1_err[h];
     }
   }
   const double t_val_read = us_since(t_wall0);
   fail->phase = 2;
   fail->hour_indices.clear();
 
-  // Phase 2: plan WLEV-grouped (or ungrouped) tiles and execute across per-stream non-blocking workers.
+  // Phase 2: plan tiles (heterogeneous G=B packing or legacy WLEV-grouped) and execute.
   std::vector<Stage21TilePlan> tiles;
   int32_t n_wlev_groups = 0;
-  if (masks.empty()) {
+  std::vector<int32_t> mids(H, -1);
+  for (size_t h = 0; h < H; ++h) mids[h] = hours[h].mask_id;
+  if (ent.heterogeneous_wlev) {
+    stage21_plan_tiles_hetero(wlevs, mids, ent.max_tile, group_by_wlev, &tiles, &n_wlev_groups);
+  } else if (masks.empty()) {
     stage21_plan_tiles(wlevs, ent.max_tile, group_by_wlev, &tiles, &n_wlev_groups);
   } else {
-    std::vector<int32_t> mids(H, -1);
-    for (size_t h = 0; h < H; ++h) mids[h] = hours[h].mask_id;
     stage21_plan_tiles_masked(wlevs, mids, ent.max_tile, group_by_wlev, &tiles, &n_wlev_groups);
   }
 
   struct HourResult {
     std::vector<uint8_t> mat;
     uint32_t mat_crc32 = 0;
+    std::string specout_ascii;
+    uint32_t specout_crc32 = 0;
+    int32_t specout_points = 0;
     int32_t iterations = 0;
     double accur = 0.0;
     int32_t tile_id = -1;
@@ -2786,30 +3732,121 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
   // re-create), forcing = per-hour wind COMPDA + build_m1pos_forcing + upload, stage = per-hour COMPDA/boundary
   // spectra/column packing + state upload, solve = reset + begin + run, roi_mat = ROI extract/download + MAT-5 + CRC.
   struct PhaseUs {
-    double tables = 0, rebind = 0, forcing = 0, stage = 0, solve = 0, roi_mat = 0;
+    double tables = 0, rebind = 0, forcing = 0, stage = 0, solve = 0, roi_mat = 0, specout = 0;
     int64_t table_builds = 0;
   };
+  uint64_t gu_before = 0, gr_before = 0;
+  for (const auto& w : ent.workers) {
+    gu_before += w->exec->graph_updates();
+    gr_before += w->exec->graph_rebuilds();
+  }
+  // A4: Phase-2 deterministic lowest-original-request-hour failure ranking across all tiles & streams
+  std::vector<int32_t> tile_min_hour(tiles.size(), std::numeric_limits<int32_t>::max());
+  for (size_t tid = 0; tid < tiles.size(); ++tid) {
+    for (int32_t hh : tiles[tid].hour_indices)
+      if (hh < tile_min_hour[tid]) tile_min_hour[tid] = hh;
+  }
+  std::vector<int32_t> suffix_min_hour(tiles.size() + 1, std::numeric_limits<int32_t>::max());
+  for (size_t tid = tiles.size(); tid > 0; --tid)
+    suffix_min_hour[tid - 1] = std::min(tile_min_hour[tid - 1], suffix_min_hour[tid]);
   std::vector<PhaseUs> phase(std::max<size_t>(n_workers, 1));
   std::atomic<size_t> next_tile{0};
   std::atomic<bool> any_err{false};
+  std::atomic<int32_t> best_err_hour{std::numeric_limits<int32_t>::max()};
   std::mutex err_mu;
   std::string first_err;
   std::string first_code;
   int32_t first_tile = -1;
   std::vector<int32_t> first_hours;
   std::string first_reason;
+  bool has_best_err = false;
+  int32_t best_tile_rank = std::numeric_limits<int32_t>::max();
+  int32_t best_hour_rank = std::numeric_limits<int32_t>::max();
   auto record_err = [&](const std::string& msg, const char* code = "refused", int32_t tile_id = -1,
                         std::vector<int32_t> hidx = {}, std::string reason = std::string()) {
-    bool expected = false;
-    const bool first = any_err.compare_exchange_strong(expected, true, std::memory_order_acq_rel);
+    any_err.store(true, std::memory_order_release);
+    const int32_t tr = (tile_id >= 0) ? tile_id : std::numeric_limits<int32_t>::max();
+    int32_t hr = std::numeric_limits<int32_t>::max();
+    for (int32_t hh : hidx)
+      if (hh >= 0 && hh < hr) hr = hh;
     std::lock_guard<std::mutex> lk(err_mu);
-    if (first || first_err.empty()) {
+    const bool better = !has_best_err || (hr < best_hour_rank) ||
+                        (hr == best_hour_rank && tr < best_tile_rank) ||
+                        (hr == best_hour_rank && tr == best_tile_rank && msg < first_err);
+    if (better) {
+      has_best_err = true;
+      best_hour_rank = hr;
+      best_tile_rank = tr;
       first_err = msg;
       first_code = code;
       first_tile = tile_id;
       first_hours = std::move(hidx);
       first_reason = std::move(reason);
+      best_err_hour.store(hr, std::memory_order_release);
     }
+  };
+  auto drain_worker_dma = [&](Stage21Worker& wk) {
+#if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
+    if (cuda_) {
+      std::string ce;
+      if (!m1pos_cuda_stream_sync(wk.exec.get(), &ce)) wk.fatal_retired = true;
+    }
+#else
+    (void)wk;
+#endif
+  };
+
+  auto finalize_hour_post = [&](int32_t h, int32_t tile_id, int32_t stream_id, int32_t iters, double accur,
+                                int32_t bnd_w, int32_t bnd_s, bool want_mat, const std::vector<float>* roi_vals,
+                                bool want_spec, const ExtractRaw* spec_raw, std::string* merr, std::string* mcode,
+                                double* spec_post_us) {
+    merr->clear();
+    mcode->clear();
+    *spec_post_us = 0.0;
+    HourResult& hr = results[static_cast<size_t>(h)];
+    if (want_mat) {
+      std::vector<MatVar> mv;
+      std::string we = roi_values_to_mat(ent.roi, ent.qty, ent.ovexcv, *roi_vals, &mv);
+      if (!we.empty()) {
+        *merr = "hour " + std::to_string(h) + " (" + hdesc({h}) + "): " + we;
+        *mcode = "refused";
+        return;
+      }
+      if (!(we = mat5_bytes(mv, "MATLAB 5.0 MAT-file, swg-serve run_stage21 hour " + std::to_string(h), &hr.mat)).empty()) {
+        *merr = "hour " + std::to_string(h) + " (" + hdesc({h}) + "): " + we;
+        *mcode = "refused";
+        return;
+      }
+      hr.mat_crc32 = crc32_update(0, hr.mat.data(), hr.mat.size());
+    } else {
+      hr.mat.clear();
+      hr.mat_crc32 = 0;
+    }
+    if (want_spec) {
+      const auto tsf0 = Clock::now();
+      NestBnd bnd;
+      std::string se = finalize_specout_slice(ent.specout_plan, *spec_raw, hours[static_cast<size_t>(h)].specout_idx, &bnd);
+      if (se.empty()) se = write_ascii(bnd, &hr.specout_ascii);
+      *spec_post_us = us_since(tsf0);
+      if (!se.empty()) {
+        *merr = "hour " + std::to_string(h) + " (" + hdesc({h}) + "): specout: " + se;
+        *mcode = (spec_raw && spec_raw->nonfinite > 0) ? "non_finite" : "refused";
+        return;
+      }
+      hr.specout_crc32 = crc32_update(0, hr.specout_ascii.data(), hr.specout_ascii.size());
+      hr.specout_points = bnd.n_loc;
+    } else {
+      hr.specout_ascii.clear();
+      hr.specout_crc32 = 0;
+      hr.specout_points = 0;
+    }
+    hr.iterations = iters;
+    hr.accur = accur;
+    hr.tile_id = tile_id;
+    hr.stream_id = stream_id;
+    hr.bnd_written = bnd_w;
+    hr.bnd_masked_skipped = bnd_s;
+    hr.ok = true;
   };
 
 
@@ -2825,9 +3862,12 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
       }
     }
 #endif
-    while (!any_err.load(std::memory_order_acquire)) {
+    while (!wk.fatal_retired) {
       const size_t tid = next_tile.fetch_add(1, std::memory_order_relaxed);
       if (tid >= tiles.size()) break;
+      const int32_t beh = best_err_hour.load(std::memory_order_acquire);
+      if (beh <= suffix_min_hour[tid]) break;
+      if (tile_min_hour[tid] >= beh) continue;
       const Stage21TilePlan& tile = tiles[tid];
       const int32_t T = static_cast<int32_t>(tile.hour_indices.size());
       const std::string tdesc = "tile " + std::to_string(tid) + " (" + hdesc(tile.hour_indices) + "): ";
@@ -2863,7 +3903,7 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
                  .empty()) {
           wk.bound_valid = false;
           record_err(tdesc + we, "refused", tid32, tile.hour_indices, we);
-          return;
+          continue;
         }
         if (want_mask) {
           // #27: KGRPNT_h (base slot numbers, CGBOUN survivors only) + orphaned slots DEP1/2/3 = -999 (<= DEPMIN)
@@ -2883,6 +3923,7 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
         // D-S21-SPEED: on the CUDA rebind path every solved slot j < T receives its own build_m1pos_forcing upload
         // below (need_wind), so the default forcing epoch would be computed and discarded (rebind never uploads it).
         bopt.skip_forcing = cuda_ && need_wind;
+        bopt.force_generic_adddis = ent.force_generic_adddis;
         // lane stage21-fast-rebind: base-topology fast rebind; any condition it does not reproduce falls back to the
         // full build (which then yields the exact tables or the exact error)
         std::string fwhy;
@@ -2892,7 +3933,7 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
           const std::string why = "device solve abandoned and fallback=none: " + werr;
           // tcase.cpp build_transport_tables: "transport tables: non-finite ..." is a non-finite input, never a refusal
           record_err(tdesc + why, stage21_err_is_non_finite(werr) ? "non_finite" : "refused", tid32, tile.hour_indices, why);
-          return;
+          continue;
         }
         const auto tr0 = Clock::now();
         ph.tables += std::chrono::duration<double, std::micro>(tr0 - tt0).count();
@@ -2900,8 +3941,9 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
 #if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
           if (!m1pos_cuda_rebind_tables(wk.exec.get(), wk.tab, &werr)) {
             wk.bound_valid = false;
+            drain_worker_dma(wk);
             record_err(tdesc + werr, "refused", tid32, tile.hour_indices, werr);
-            return;
+            continue;
           }
 #endif
         } else {
@@ -2909,7 +3951,7 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
           if (!wk.exec) {
             wk.bound_valid = false;
             record_err(tdesc + werr, "refused", tid32, tile.hour_indices, werr);
-            return;
+            continue;
           }
           TExecSpec spec;
           spec.ncase = ent.max_tile;
@@ -2934,7 +3976,7 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
           if (!wk.exec->create_m1pos(spec, wk.tab, eopt, &werr)) {
             wk.bound_valid = false;
             record_err(tdesc + werr, "refused", tid32, tile.hour_indices, werr);
-            return;
+            continue;
           }
         }
         ph.rebind += us_since(tr0);
@@ -2952,6 +3994,7 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
 
       std::vector<int32_t> tile_bnd_written(static_cast<size_t>(T), 0), tile_bnd_skipped(static_cast<size_t>(T), 0);
       const uint8_t* slot_on = want_mask ? binds[static_cast<size_t>(tile.mask_id)].slot_on.data() : nullptr;
+      bool stage_ok = true;
       for (int32_t j = 0; j < T; ++j) {
         const int32_t h = tile.hour_indices[static_cast<size_t>(j)];
         const HourInput& hi = hours[static_cast<size_t>(h)];
@@ -2970,7 +4013,8 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
             const float* wy_p = cd.data() + static_cast<size_t>(meta.jwy2 - 1) * np;
             if (!build_m1pos_forcing(wk.in, wk.tab.t, wx_p, wy_p, wk.in.u10, wk.in.wdic, true, &wk.forcing, &werr)) {
               record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
-              return;
+              stage_ok = false;
+              break;
             }
           } else {
 #if defined(SWG_STAGE21_MUTANT) && SWG_STAGE21_MUTANT == 2
@@ -2984,12 +4028,15 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
             dump_wdic = wdic_eff;
             if (!build_m1pos_forcing(wk.in, wk.tab.t, nullptr, nullptr, u10_eff, wdic_eff, false, &wk.forcing, &werr)) {
               record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
-              return;
+              stage_ok = false;
+              break;
             }
           }
           if (!wk.exec->upload_forcing(j, wk.forcing, &werr)) {
+            drain_worker_dma(wk);
             record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
-            return;
+            stage_ok = false;
+            break;
           }
           ts0 = Clock::now();
           ph.forcing += std::chrono::duration<double, std::micro>(ts0 - tf0).count();
@@ -3015,14 +4062,17 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
                    .empty()) {
 #endif
             record_err(hdesc1(h) + ": " + we, "refused", tid32, {h}, we);
-            return;
+            stage_ok = false;
+            break;
           }
           solver.pack_m1cols(cd.data(), wk.work_cols.data());
           if (!m1pos_cuda_upload_state_sparse(wk.exec.get(), j, wk.bpt_k0.data(), wk.bpt_vals.data(),
                                               static_cast<int32_t>(wk.bpt_k0.size()), &werr) ||
               !wk.exec->upload_m1cols(j, wk.work_cols.data(), &werr)) {
+            drain_worker_dma(wk);
             record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
-            return;
+            stage_ok = false;
+            break;
           }
 #endif
         } else {
@@ -3032,13 +4082,16 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
                                                  slot_on, &tile_bnd_skipped[static_cast<size_t>(j)]))
                    .empty()) {
             record_err(hdesc1(h) + ": " + we, "refused", tid32, {h}, we);
-            return;
+            stage_ok = false;
+            break;
           }
           solver.pack_m1cols(cd.data(), wk.work_cols.data());
           if (!wk.exec->upload_state(j, wk.work_ac2.data(), nullptr, &werr) ||
               !wk.exec->upload_m1cols(j, wk.work_cols.data(), &werr)) {
+            drain_worker_dma(wk);
             record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
-            return;
+            stage_ok = false;
+            break;
           }
         }
         if (!dump_root.empty() && dump_hour[static_cast<size_t>(h)]) {
@@ -3046,11 +4099,13 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
                                 tile_bnd_skipped[static_cast<size_t>(j)], dump_u10, dump_wdic))
                    .empty()) {
             record_err(hdesc1(h) + ": stage21 dump: " + we, "io", tid32, {h}, we);
-            return;
+            stage_ok = false;
+            break;
           }
         }
         ph.stage += us_since(ts0);
       }
+      if (!stage_ok) continue;
 
       const auto tv0 = Clock::now();
       if (!wk.exec->reset_counters(&werr) || !solver.begin(&werr) || !solver.run(&werr)) {
@@ -3073,94 +4128,1026 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
           (void)m1pos_cuda_clear_state(wk.exec.get(), &clear_err);
         }
 #endif
+        drain_worker_dma(wk);
         record_err("tile " + std::to_string(tid) + " solve: " + werr + " (" + hdesc(fail_hours) + ")",
                    stage21_err_is_non_finite(werr) ? "non_finite" : "refused", tid32, fail_hours, werr);
-        return;
+        continue;
       }
 
       const auto tm0 = Clock::now();
       ph.solve += std::chrono::duration<double, std::micro>(tm0 - tv0).count();
+      std::vector<std::vector<float>> tile_roi_vals(static_cast<size_t>(T));
+      std::vector<ExtractRaw> tile_spec_raw(static_cast<size_t>(T));
+      std::vector<int32_t> tile_iters(static_cast<size_t>(T), 0);
+      std::vector<double> tile_accurs(static_cast<size_t>(T), 0.0);
+      std::vector<uint8_t> tile_slot_ok(static_cast<size_t>(T), 0);
+      double tile_spec_extract_us = 0.0;
       for (int32_t j = 0; j < T; ++j) {
-        const int32_t h = tile.hour_indices[static_cast<size_t>(j)];
-        SwgRoiOutputs host{wk.roi_values.data(), nullptr, nullptr, nullptr};
+        const size_t uj = static_cast<size_t>(j);
+        const int32_t h = tile.hour_indices[uj];
+        const bool want_mat = !hours[static_cast<size_t>(h)].output.empty();
+        const bool want_spec = !hours[static_cast<size_t>(h)].specout_out.empty();
+        if (want_mat) tile_roi_vals[uj].resize(wk.roi_values.size());
+        SwgRoiOutputs host{want_mat ? tile_roi_vals[uj].data() : nullptr, nullptr, nullptr, nullptr};
         const int32_t act = 0;
         int32_t rs = SWG_ROI_OK;
+        bool slot_failed = false;
         if (cuda_) {
 #if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
           void* st_ptr = nullptr;
           const float *d_ac2 = nullptr, *d_dep2 = nullptr, *d_qb = nullptr, *d_dsxs = nullptr, *d_ubot = nullptr;
-          if (!m1pos_cuda_roi_view(wk.exec.get(), j, t0.jqb, meta.has_dissurf ? meta.jdsxs : 0, t0.jubot, &st_ptr,
-                                   &d_ac2, &d_dep2, &d_qb, &d_dsxs, &d_ubot, &werr)) {
+          if (!m1pos_cuda_roi_view(wk.exec.get(), j, want_mat ? t0.jqb : 0,
+                                   (want_mat && meta.has_dissurf) ? meta.jdsxs : 0, want_mat ? t0.jubot : 0,
+                                   &st_ptr, &d_ac2, &d_dep2, &d_qb, &d_dsxs, &d_ubot, &werr)) {
+            drain_worker_dma(wk);
             record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
-            return;
+            slot_failed = true;
           }
-          SwgRoiState st{SWG_ROI_ABI_VERSION, d_ac2, static_cast<int64_t>(n_ac2), static_cast<int64_t>(nb),
-                         SWG_ROI_LAYOUT_DIR_FAST, d_dep2, d_qb, d_dsxs, d_ubot, static_cast<int64_t>(np)};
-          SwgRoiOutputs dev{};
-          rs = swg_roi_plan_outputs(wk.roi_plan.get(), &dev);
-          if (rs == SWG_ROI_OK) {
-            dev.wet_mask = nullptr;
-            dev.witness = nullptr;
-            dev.ac2_sparse = nullptr;
-            rs = swg_roi_extract(wk.roi_plan.get(), &st, &act, 1, &dev, st_ptr);
+          if (!slot_failed && want_mat) {
+            SwgRoiState st{SWG_ROI_ABI_VERSION, d_ac2, static_cast<int64_t>(n_ac2), static_cast<int64_t>(nb),
+                           SWG_ROI_LAYOUT_DIR_FAST, d_dep2, d_qb, d_dsxs, d_ubot, static_cast<int64_t>(np)};
+            SwgRoiOutputs dev{};
+            rs = swg_roi_plan_outputs(wk.roi_plan.get(), &dev);
+            if (rs == SWG_ROI_OK) {
+              dev.wet_mask = nullptr;
+              dev.witness = nullptr;
+              dev.ac2_sparse = nullptr;
+              rs = swg_roi_extract(wk.roi_plan.get(), &st, &act, 1, &dev, st_ptr);
+            }
+            if (rs == SWG_ROI_OK) rs = swg_roi_download(wk.roi_plan.get(), &dev, 1, &host, st_ptr);
           }
-          if (rs == SWG_ROI_OK) rs = swg_roi_download(wk.roi_plan.get(), &dev, 1, &host, st_ptr);
+          if (!slot_failed && rs == SWG_ROI_OK && want_spec) {
+            const auto tse0 = Clock::now();
+            std::string se = wk.specout_cx->run_stream(d_ac2, d_dep2, st_ptr);
+            if (se.empty()) se = wk.specout_cx->fetch_raw_stream(&tile_spec_raw[uj], st_ptr);
+            tile_spec_extract_us += us_since(tse0);
+            if (!se.empty()) {
+              drain_worker_dma(wk);
+              const std::string why = "specout: " + se;
+              record_err(hdesc1(h) + ": " + why, "refused", tid32, {h}, why);
+              slot_failed = true;
+            }
+          }
 #endif
         } else {
-          std::vector<float>& cd = wk.slot_compda[static_cast<size_t>(j)];
-          if (!wk.exec->download_state(j, wk.work_ac2.data(), nullptr, nullptr, &werr) ||
-              !wk.exec->download_m1cols(j, wk.work_cols.data(), &werr)) {
+          std::vector<float>& cd = wk.slot_compda[uj];
+          if (!wk.exec->download_state(j, wk.work_ac2.data(), nullptr, nullptr, &werr)) {
             record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
-            return;
+            slot_failed = true;
           }
-          if (!solver.materialize(j, wk.work_cols.data(), solver.iters_begun(j), solver.iters_done(j), cd.data(), &werr)) {
-            record_err(hdesc1(h) + ": materialize failed: " + werr, "refused", tid32, {h}, werr);
-            return;
+          if (!slot_failed && want_mat) {
+            if (!wk.exec->download_m1cols(j, wk.work_cols.data(), &werr)) {
+              record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+              slot_failed = true;
+            } else if (!solver.materialize(j, wk.work_cols.data(), solver.iters_begun(j), solver.iters_done(j),
+                                           cd.data(), &werr)) {
+              record_err(hdesc1(h) + ": materialize failed: " + werr, "refused", tid32, {h}, werr);
+              slot_failed = true;
+            } else {
+              auto colp = [&](int32_t jc) { return cd.data() + static_cast<size_t>(jc - 1) * np; };
+              std::memcpy(wk.h_cols.data(), colp(t0.jdp2), np * sizeof(float));
+              std::fill(wk.h_cols.begin() + static_cast<std::ptrdiff_t>(np), wk.h_cols.end(), 0.f);
+              if (t0.jqb > 1) std::memcpy(wk.h_cols.data() + np, colp(t0.jqb), np * sizeof(float));
+              if (meta.has_dissurf && meta.jdsxs > 1 && meta.jdsxs <= t0.mcmvar)
+                std::memcpy(wk.h_cols.data() + 2 * np, colp(meta.jdsxs), np * sizeof(float));
+              if (t0.jubot > 1) std::memcpy(wk.h_cols.data() + 3 * np, colp(t0.jubot), np * sizeof(float));
+              SwgRoiState st{SWG_ROI_ABI_VERSION, wk.work_ac2.data(), static_cast<int64_t>(n_ac2), static_cast<int64_t>(nb),
+                             SWG_ROI_LAYOUT_DIR_FAST, wk.h_cols.data(), t0.jqb > 1 ? wk.h_cols.data() + np : nullptr,
+                             meta.has_dissurf ? wk.h_cols.data() + 2 * np : nullptr,
+                             t0.jubot > 1 ? wk.h_cols.data() + 3 * np : nullptr, static_cast<int64_t>(np)};
+              rs = swg_roi_extract(wk.roi_plan.get(), &st, &act, 1, &host, nullptr);
+            }
           }
-          auto colp = [&](int32_t jc) { return cd.data() + static_cast<size_t>(jc - 1) * np; };
-          std::memcpy(wk.h_cols.data(), colp(t0.jdp2), np * sizeof(float));
-          std::fill(wk.h_cols.begin() + static_cast<std::ptrdiff_t>(np), wk.h_cols.end(), 0.f);
-          if (t0.jqb > 1) std::memcpy(wk.h_cols.data() + np, colp(t0.jqb), np * sizeof(float));
-          if (meta.has_dissurf && meta.jdsxs > 1 && meta.jdsxs <= t0.mcmvar)
-            std::memcpy(wk.h_cols.data() + 2 * np, colp(meta.jdsxs), np * sizeof(float));
-          if (t0.jubot > 1) std::memcpy(wk.h_cols.data() + 3 * np, colp(t0.jubot), np * sizeof(float));
-          SwgRoiState st{SWG_ROI_ABI_VERSION, wk.work_ac2.data(), static_cast<int64_t>(n_ac2), static_cast<int64_t>(nb),
-                         SWG_ROI_LAYOUT_DIR_FAST, wk.h_cols.data(), t0.jqb > 1 ? wk.h_cols.data() + np : nullptr,
-                         meta.has_dissurf ? wk.h_cols.data() + 2 * np : nullptr,
-                         t0.jubot > 1 ? wk.h_cols.data() + 3 * np : nullptr, static_cast<int64_t>(np)};
-          rs = swg_roi_extract(wk.roi_plan.get(), &st, &act, 1, &host, nullptr);
+          if (!slot_failed && rs == SWG_ROI_OK && want_spec) {
+            const auto tse0 = Clock::now();
+            const float* dep2_p = cd.data() + static_cast<size_t>(t0.jdp2 - 1) * np;
+            extract_cpu(ent.specout_plan, wk.work_ac2.data(), dep2_p, &tile_spec_raw[uj]);
+            tile_spec_extract_us += us_since(tse0);
+          }
         }
-        if (rs != SWG_ROI_OK) {
+        if (!slot_failed && rs != SWG_ROI_OK) {
+          drain_worker_dma(wk);
           const std::string why =
               "roi: " + std::string(swg_roi_status_str(rs)) + ": " + swg_roi_last_error(wk.roi_plan.get());
           record_err(hdesc1(h) + " " + why, "refused", tid32, {h}, why);
-          return;
+          slot_failed = true;
         }
-        std::vector<MatVar> mv;
-        if (!(we = roi_values_to_mat(ent.roi, ent.qty, ent.ovexcv, wk.roi_values, &mv)).empty()) {
-          record_err(hdesc1(h) + ": " + we, "refused", tid32, {h}, we);
-          return;
-        }
-        HourResult& hr = results[static_cast<size_t>(h)];
-        if (!(we = mat5_bytes(mv, "MATLAB 5.0 MAT-file, swg-serve run_stage21 hour " + std::to_string(h), &hr.mat)).empty()) {
-          record_err(hdesc1(h) + ": " + we, "refused", tid32, {h}, we);
-          return;
+        if (slot_failed) {
+          if (wk.fatal_retired) break;
+          continue;
         }
         const auto& lg = solver.log(j);
-        hr.mat_crc32 = crc32_update(0, hr.mat.data(), hr.mat.size());
-        hr.iterations = static_cast<int32_t>(lg.size());
-        hr.accur = lg.empty() ? 0.0 : static_cast<double>(lg.back().accur);
-        hr.tile_id = static_cast<int32_t>(tid);
-        hr.stream_id = static_cast<int32_t>(wid);
-        hr.bnd_written = tile_bnd_written[static_cast<size_t>(j)];
-        hr.bnd_masked_skipped = tile_bnd_skipped[static_cast<size_t>(j)];
-        hr.ok = true;
+        tile_iters[uj] = static_cast<int32_t>(lg.size());
+        tile_accurs[uj] = lg.empty() ? 0.0 : static_cast<double>(lg.back().accur);
+        tile_slot_ok[uj] = 1;
       }
-      ph.roi_mat += us_since(tm0);
+      std::vector<std::string> post_err(static_cast<size_t>(T));
+      std::vector<std::string> post_code(static_cast<size_t>(T));
+      std::vector<double> post_spec_us(static_cast<size_t>(T), 0.0);
+      auto run_post = [&](size_t uj, int32_t) {
+        if (!tile_slot_ok[uj]) return;
+        const int32_t h = tile.hour_indices[uj];
+        const bool want_mat = !hours[static_cast<size_t>(h)].output.empty();
+        const bool want_spec = !hours[static_cast<size_t>(h)].specout_out.empty();
+        finalize_hour_post(h, tid32, static_cast<int32_t>(wid), tile_iters[uj], tile_accurs[uj],
+                           tile_bnd_written[uj], tile_bnd_skipped[uj], want_mat,
+                           want_mat ? &tile_roi_vals[uj] : nullptr, want_spec,
+                           want_spec ? &tile_spec_raw[uj] : nullptr, &post_err[uj], &post_code[uj],
+                           &post_spec_us[uj]);
+      };
+      if (n_workers == 1 && T > 1 && ent.prep_threads > 1) {
+        pool.parallel_for(static_cast<size_t>(T), run_post);
+      } else {
+        for (size_t uj = 0; uj < static_cast<size_t>(T); ++uj) run_post(uj, 0);
+      }
+      double tile_spec_post_us = 0.0;
+      for (size_t uj = 0; uj < static_cast<size_t>(T); ++uj) tile_spec_post_us += post_spec_us[uj];
+      const double tm_tot = us_since(tm0);
+      ph.specout += tile_spec_extract_us + tile_spec_post_us;
+      ph.roi_mat += std::max(0.0, tm_tot - tile_spec_extract_us - tile_spec_post_us);
+      for (size_t uj = 0; uj < static_cast<size_t>(T); ++uj) {
+        if (!post_err[uj].empty()) {
+          const int32_t h = tile.hour_indices[uj];
+          record_err(post_err[uj], post_code[uj].empty() ? "refused" : post_code[uj].c_str(), tid32, {h}, post_err[uj]);
+        }
+      }
     }
   };
 
-  if (n_workers <= 1) {
+  if (ent.heterogeneous_wlev) {
+    // Stage-21 v4 heterogeneous G=B pipelined execution (double-buffered CPU prep + async pinned H2D + GPU solve + parallel MAT-5).
+    struct HeteroSlotData {
+      M1PosDepthSlotUpload du;
+      M1PosForcingUpload fu;
+      const int32_t* bpt_k0_pin = nullptr;
+      const real* bpt_vals_pin = nullptr;
+      const real* cols_pin = nullptr;
+      int32_t nbpt = 0;
+      int32_t bnd_written = 0;
+      int32_t bnd_masked_skipped = 0;
+      std::vector<float> dense_ac2;  // used only on CPU or non-zero-interior dense fallback
+      // CPU backend per-slot tables/forcing/compda
+      M1PosTables cpu_tab;
+      M1PosForcing cpu_forcing;
+      std::vector<float> cpu_cols;
+      std::vector<float> cpu_compda;
+      std::string err, code, reason;
+    };
+    struct HeteroTileBuf {
+      std::vector<HeteroSlotData> slots;
+    };
+    struct HeteroRoiBuf {
+      int32_t tile_id = -1;
+      int32_t stream_id = 0;
+      std::vector<int32_t> hour_indices;
+      std::vector<int32_t> iters;
+      std::vector<double> accurs;
+      std::vector<int32_t> bnd_written;
+      std::vector<int32_t> bnd_skipped;
+      std::vector<uint8_t> want_mat;
+      std::vector<uint8_t> want_spec;
+      std::vector<uint8_t> slot_ok;
+      std::vector<std::vector<float>> vals;
+      std::vector<ExtractRaw> spec_raw;
+      std::vector<double> spec_post_us;
+      std::vector<std::string> mat_err;
+      std::vector<std::string> mat_code;
+    };
+
+    const bool use_sparse_base =
+#if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
+        cuda_ && ent.base_ac2_interior_zero;
+#else
+        false;
+#endif
+    const Stage21SlotPinLayout pin_lay = Stage21SlotPinLayout::build(
+        ent.workers[0]->tab, ent.workers[0]->exec->smem_tile_active(), use_sparse_base,
+        use_sparse_base ? meta.nbgrpt : 0);
+
+    auto prep_slot = [&](Stage21Worker& wk, Stage21PrepScratch& ps, int32_t j, int32_t h, int32_t tid32,
+                         char* pin_slot_base, HeteroSlotData* out) {
+      out->err.clear();
+      out->code.clear();
+      out->reason.clear();
+      out->nbpt = 0;
+      out->bnd_written = 0;
+      out->bnd_masked_skipped = 0;
+      const HourInput& hi = hours[static_cast<size_t>(h)];
+      const bool want_mask = (hi.mask_id >= 0);
+      auto hdesc1 = [&](int32_t hh) { return "hour " + std::to_string(hh) + " (" + hdesc({hh}) + ")"; };
+      if (ps.compda.size() != ent.base_compda.size()) {
+        ps.compda = ent.base_compda;
+      } else {
+        for (int32_t jc : {meta.jbotlv, meta.jdp1, meta.jdp2, meta.jdp3})
+          if (jc >= 1)
+            std::memcpy(ps.compda.data() + static_cast<size_t>(jc - 1) * np,
+                        ent.base_compda.data() + static_cast<size_t>(jc - 1) * np, np * sizeof(float));
+      }
+      const float* botlev_src = want_mask ? binds[static_cast<size_t>(hi.mask_id)].botlev_h.data() : ent.botlev.data();
+      if (want_mask)
+        std::memcpy(ps.compda.data() + static_cast<size_t>(meta.jbotlv - 1) * np, botlev_src, np * sizeof(float));
+      std::string le;
+      if (!(le = stage21_apply_wlev(botlev_src, t0.mcgrd, hi.wlev, meta.jdp1, meta.jdp2, meta.jdp3, ps.compda.data())).empty()) {
+        out->err = hdesc1(h) + ": " + le;
+        out->code = "refused";
+        out->reason = le;
+        return;
+      }
+      if (want_mask) {
+        ps.kgrpnt_h = binds[static_cast<size_t>(hi.mask_id)].kgrpnt_h;
+        (void)stage21_apply_inactive_dep(ps.kgrpnt_h.data(), ngrid, t0.mcgrd, meta.jdp1, meta.jdp2, meta.jdp3, ps.compda.data());
+      } else {
+        ps.kgrpnt_h.clear();
+      }
+      ps.in = ent.in0;
+      ps.in.t.compda = ps.compda.data();
+      if (want_mask) {
+        ps.in.t.kgrpnt = ps.kgrpnt_h.data();
+        ps.in.t.grid.kgrpnt = ps.kgrpnt_h.data();
+      }
+      M1PosBuildOptions bopt;
+      bopt.skip_forcing = need_wind;
+      bopt.force_generic_adddis = ent.force_generic_adddis;
+      std::string fwhy, berr;
+      const bool fast = ent.rebind_tpl && m1pos_fast_rebind(*ent.rebind_tpl, ps.in, bopt, &ps.tab, &ps.rb, &fwhy);
+      if (!fast) {
+        if (!build_m1pos_tables(ps.in, bopt, &ps.tab, &berr)) {
+          const std::string why = "device solve abandoned and fallback=none: " + berr;
+          out->err = "tile " + std::to_string(tid32) + " (" + hdesc({h}) + "): " + why;
+          out->code = stage21_err_is_non_finite(berr) ? "non_finite" : "refused";
+          out->reason = why;
+        } else {
+          const std::string why = "heterogeneous_wlev: fast-rebind fallback (" + fwhy + ")";
+          out->err = hdesc1(h) + ": " + why;
+          out->code = "refused";
+          out->reason = why;
+        }
+        return;
+      }
+
+      float dump_u10 = ps.in.u10, dump_wdic = ps.in.wdic;
+      if (need_wind) {
+        if (varwi) {
+          stage21_write_wind_compda(hi.wx.data(), hi.wy.data(), t0.mcgrd, meta.jwx2, meta.jwy2, meta.jwx3, meta.jwy3,
+                                    ps.compda.data());
+          const float* wx_p = ps.compda.data() + static_cast<size_t>(meta.jwx2 - 1) * np;
+          const float* wy_p = ps.compda.data() + static_cast<size_t>(meta.jwy2 - 1) * np;
+          if (!build_m1pos_forcing(ps.in, ps.tab.t, wx_p, wy_p, ps.in.u10, ps.in.wdic, true, &ps.forcing, &berr)) {
+            out->err = hdesc1(h) + ": " + berr;
+            out->code = "refused";
+            out->reason = berr;
+            return;
+          }
+        } else {
+#if defined(SWG_STAGE21_MUTANT) && SWG_STAGE21_MUTANT == 2
+          const float u10_eff = ent.in0.u10;
+          const float wdic_eff = ent.in0.wdic;
+#else
+          const float u10_eff = hi.u10;
+          const float wdic_eff = hi.wdic;
+#endif
+          dump_u10 = u10_eff;
+          dump_wdic = wdic_eff;
+          if (!build_m1pos_forcing(ps.in, ps.tab.t, nullptr, nullptr, u10_eff, wdic_eff, false, &ps.forcing, &berr)) {
+            out->err = hdesc1(h) + ": " + berr;
+            out->code = "refused";
+            out->reason = berr;
+            return;
+          }
+        }
+      }
+
+      const uint8_t* slot_on = want_mask ? binds[static_cast<size_t>(hi.mask_id)].slot_on.data() : nullptr;
+      if (use_sparse_base) {
+#if defined(SWG_STAGE21_MUTANT) && SWG_STAGE21_MUTANT == 3
+        le = stage21_apply_bspecs_bgridp_sparse(ent.ng, hi.bspecs.data(), meta.nbspec, t0.bgridp, meta.nbgrpt,
+                                                ps.compda.data(), &ps.bpt_k0, &ps.bpt_vals, &out->bnd_written,
+                                                ent.base_ac2.data(), slot_on, &out->bnd_masked_skipped);
+#else
+        le = stage21_apply_bspecs_bgridp_sparse(ent.ng, hi.bspecs.data(), meta.nbspec, t0.bgridp, meta.nbgrpt,
+                                                ps.compda.data(), &ps.bpt_k0, &ps.bpt_vals, &out->bnd_written,
+                                                slot_on, &out->bnd_masked_skipped);
+#endif
+        if (!le.empty()) {
+          out->err = hdesc1(h) + ": " + le;
+          out->code = "refused";
+          out->reason = le;
+          return;
+        }
+        out->nbpt = static_cast<int32_t>(ps.bpt_k0.size());
+      } else {
+        ps.work_ac2 = ent.base_ac2;
+        if (!(le = stage21_apply_bspecs_bgridp(ent.ng, hi.bspecs.data(), meta.nbspec, t0.bgridp, meta.nbgrpt,
+                                               ps.work_ac2.data(), ps.compda.data(), &out->bnd_written, slot_on,
+                                               &out->bnd_masked_skipped))
+                 .empty()) {
+          out->err = hdesc1(h) + ": " + le;
+          out->code = "refused";
+          out->reason = le;
+          return;
+        }
+      }
+      ps.work_cols.resize(static_cast<size_t>(wk.tab.base.ncols_dev) * np);
+      stage21_pack_m1cols_raw(ent.in0, wk.tab, ps.compda.data(), ps.work_cols.data());
+
+      if (!dump_root.empty() && dump_hour[static_cast<size_t>(h)]) {
+        // Validation-only post-replacement dump (identical format to legacy dump_state)
+        const std::string dir = dump_root + "/" + hi.label;
+        std::string de;
+        if (!(de = stage21_dump_mkdir(dir)).empty()) {
+          out->err = hdesc1(h) + ": stage21 dump: " + de;
+          out->code = "io";
+          out->reason = de;
+          return;
+        }
+        const std::string meta_p = dir + "/meta.json";
+        if (::unlink(meta_p.c_str()) != 0 && errno != ENOENT) {
+          out->err = hdesc1(h) + ": stage21 dump: unlink " + meta_p;
+          out->code = "io";
+          out->reason = out->err;
+          return;
+        }
+        const size_t ug = static_cast<size_t>(ngrid);
+        const int32_t* kg = want_mask ? ps.kgrpnt_h.data() : t0.kgrpnt;
+        std::vector<float> sparse_ac2;
+        const float* ac2_p = nullptr;
+        if (use_sparse_base) {
+          sparse_ac2.assign(n_ac2, 0.f);
+          for (size_t bi = 0; bi < ps.bpt_k0.size(); ++bi) {
+            const int32_t k0 = ps.bpt_k0[bi];
+            if (k0 >= 0 && static_cast<size_t>(k0) < np)
+              std::memcpy(sparse_ac2.data() + static_cast<size_t>(k0) * nb, ps.bpt_vals.data() + bi * nb, nb * sizeof(float));
+          }
+          ac2_p = sparse_ac2.data();
+        } else {
+          ac2_p = ps.work_ac2.data();
+        }
+        if (!(de = stage21_dump_file(dir + "/kgrpnt.i32", kg, ug * sizeof(int32_t))).empty() ||
+            !(de = stage21_dump_file(dir + "/compda.f32", ps.compda.data(), ps.compda.size() * sizeof(float))).empty() ||
+            !(de = stage21_dump_file(dir + "/ac2.f32", ac2_p, n_ac2 * sizeof(float))).empty()) {
+          out->err = hdesc1(h) + ": stage21 dump: " + de;
+          out->code = "io";
+          out->reason = de;
+          return;
+        }
+        const M1PosForcing& fz = need_wind ? ps.forcing : ps.tab.forcing;
+        const TTables& tt = ps.tab.t;
+        auto di = [](int64_t v) { return std::to_string(v); };
+        auto dc = [](uint32_t v) { return "\"" + hex32(v) + "\""; };
+        std::string m = "{\"format\":\"swg-stage21-dump-1\",\"label\":" + json_quote(hi.label) + ",\"hour_index\":" + di(h) +
+                        ",\"backend\":\"" + std::string(cuda_ ? "cuda" : "cpu") + "\",\"mxc\":" + di(t0.mxc) + ",\"myc\":" + di(t0.myc) +
+                        ",\"mcgrd\":" + di(t0.mcgrd) + ",\"mdc\":" + di(t0.mdc) + ",\"msc\":" + di(t0.msc) + ",\"mcmvar\":" + di(t0.mcmvar) +
+                        ",\"nbgrpt\":" + di(meta.nbgrpt) + ",\"nbspec\":" + di(meta.nbspec) + ",\"jbotlv\":" + di(meta.jbotlv) +
+                        ",\"jdp1\":" + di(meta.jdp1) + ",\"jdp2\":" + di(meta.jdp2) + ",\"jdp3\":" + di(meta.jdp3) +
+                        ",\"jwx2\":" + di(meta.jwx2) + ",\"jwy2\":" + di(meta.jwy2) + ",\"jwx3\":" + di(meta.jwx3) +
+                        ",\"jwy3\":" + di(meta.jwy3) + ",\"jhsibc\":" + di(ent.ng.jhsibc) + ",\"iwind\":" + di(t0.iwind) +
+                        ",\"varwi\":" + di(ent.in0.varwi) + ",\"wlev\":" + stage21_dump_f32(hi.wlev) +
+                        ",\"depmin\":" + stage21_dump_f32(t0.depmin) + ",\"u10_eff\":" + stage21_dump_f32(dump_u10) +
+                        ",\"wdic_eff\":" + stage21_dump_f32(dump_wdic) + ",\"want_mask\":" + (want_mask ? "true" : "false") +
+                        ",\"mask_crc32\":" + dc(hi.mask_crc) + ",\"use_sparse\":" + (use_sparse_base ? "true" : "false") +
+                        ",\"fast_rebind_used\":" + (ps.tab.rebind_stamp != 0 ? "true" : "false") +
+                        ",\"bnd_written\":" + di(out->bnd_written) + ",\"bnd_masked_skipped\":" + di(out->bnd_masked_skipped) +
+                        ",\"forcing_src\":\"" + std::string(need_wind ? "hour" : "tables") + "\",\"crc32\":{" +
+                        "\"kgrpnt\":" + dc(crc32_update(0, kg, ug * sizeof(int32_t))) +
+                        ",\"compda\":" + dc(stage21_dump_crc(ps.compda)) + ",\"ac2\":" + dc(crc32_update(0, ac2_p, n_ac2 * sizeof(float))) +
+                        ",\"kwave\":" + dc(stage21_dump_crc(tt.kwave)) + ",\"cgo\":" + dc(stage21_dump_crc(tt.cgo)) +
+                        ",\"sinh2\":" + dc(stage21_dump_crc(tt.sinh2)) + ",\"sbot\":" + dc(stage21_dump_crc(ps.tab.sbot)) +
+                        ",\"wpt\":" + dc(stage21_dump_crc(fz.wpt)) + ",\"dirdis\":" + dc(stage21_dump_crc(fz.dirdis)) +
+                        ",\"fz_halfp\":" + dc(stage21_dump_crc(fz.fz_halfp)) + ",\"fz_f2pow\":" + dc(stage21_dump_crc(fz.fz_f2pow)) +
+                        ",\"fz_fac2\":" + dc(stage21_dump_crc(fz.fz_fac2)) + "},\"sizes\":{\"kwave\":" + di(static_cast<int64_t>(tt.kwave.size())) +
+                        ",\"sbot\":" + di(static_cast<int64_t>(ps.tab.sbot.size())) + ",\"wpt\":" + di(static_cast<int64_t>(fz.wpt.size())) +
+                        ",\"dirdis\":" + di(static_cast<int64_t>(fz.dirdis.size())) + ",\"fz_halfp\":" + di(static_cast<int64_t>(fz.fz_halfp.size())) +
+                        "}}\n";
+        if (!(de = stage21_dump_file(meta_p, m.data(), m.size())).empty()) {
+          out->err = hdesc1(h) + ": stage21 dump: " + de;
+          out->code = "io";
+          out->reason = de;
+          return;
+        }
+      }
+
+      (void)j;
+      if (cuda_ && pin_slot_base) {
+        stage21_pack_slot_to_pin(pin_lay, pin_slot_base, ps.tab, need_wind ? &ps.forcing : nullptr,
+                                 use_sparse_base ? ps.bpt_k0.data() : nullptr,
+                                 use_sparse_base ? ps.bpt_vals.data() : nullptr, out->nbpt, ps.work_cols.data(),
+                                 &out->du, &out->fu, &out->bpt_k0_pin, &out->bpt_vals_pin, &out->cols_pin);
+        if (!use_sparse_base) out->dense_ac2 = ps.work_ac2;
+      } else {
+        out->cpu_tab = ps.tab;
+        if (need_wind) out->cpu_forcing = ps.forcing;
+        out->dense_ac2 = ps.work_ac2;
+        out->cpu_cols = ps.work_cols;
+        out->cpu_compda = ps.compda;
+      }
+    };
+
+    auto check_prep_buf = [&](size_t tid, const HeteroTileBuf& tb) -> bool {
+      const Stage21TilePlan& tile = tiles[tid];
+      const int32_t T = static_cast<int32_t>(tile.hour_indices.size());
+      bool ok = true;
+      for (int32_t j = 0; j < T; ++j) {
+        if (!tb.slots[static_cast<size_t>(j)].err.empty()) {
+          const auto& s = tb.slots[static_cast<size_t>(j)];
+          record_err(s.err, s.code.empty() ? "refused" : s.code.c_str(), static_cast<int32_t>(tid),
+                     {tile.hour_indices[static_cast<size_t>(j)]}, s.reason);
+          ok = false;
+        }
+      }
+      return ok;
+    };
+
+    auto check_mat_buf = [&](const HeteroRoiBuf& rb) -> bool {
+      bool ok = true;
+      for (size_t j = 0; j < rb.hour_indices.size(); ++j) {
+        if (!rb.mat_err[j].empty()) {
+          const char* code = rb.mat_code[j].empty() ? "refused" : rb.mat_code[j].c_str();
+          record_err(rb.mat_err[j], code, rb.tile_id, {rb.hour_indices[j]}, rb.mat_err[j]);
+          ok = false;
+        }
+      }
+      return ok;
+    };
+
+    auto build_mat_slot = [&](HeteroRoiBuf& rb, size_t j) {
+      if (!rb.slot_ok[j]) return;
+      const int32_t h = rb.hour_indices[j];
+      const bool wm = rb.want_mat[j] != 0;
+      const bool ws = rb.want_spec[j] != 0;
+      finalize_hour_post(h, rb.tile_id, rb.stream_id, rb.iters[j], rb.accurs[j], rb.bnd_written[j], rb.bnd_skipped[j],
+                         wm, wm ? &rb.vals[j] : nullptr, ws, ws ? &rb.spec_raw[j] : nullptr, &rb.mat_err[j],
+                         &rb.mat_code[j], &rb.spec_post_us[j]);
+    };
+
+    if (ent.workers.size() == 1 || tiles.size() <= 1) {
+      // Single-stream wide G=B executor (Stage-21 v4 default): double-buffered CPU prep + async H2D + GPU solve + parallel MAT-5 & SPECOUT!
+      Stage21Worker& wk = *ent.workers[0];
+      PhaseUs& ph = phase[0];
+      std::string werr;
+#if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
+      if (cuda_ && !m1pos_cuda_bind_thread(wk.exec.get(), &werr)) {
+        record_err("stream 0: " + werr);
+      }
+#endif
+      if (!any_err.load(std::memory_order_acquire) && !tiles.empty()) {
+        HeteroTileBuf tbuf[2];
+        HeteroRoiBuf rbuf[2];
+        for (int b = 0; b < 2; ++b) {
+          tbuf[b].slots.resize(static_cast<size_t>(ent.max_tile));
+          rbuf[b].vals.assign(static_cast<size_t>(ent.max_tile), std::vector<float>(wk.roi_values.size()));
+          rbuf[b].spec_raw.resize(static_cast<size_t>(ent.max_tile));
+          rbuf[b].want_mat.resize(static_cast<size_t>(ent.max_tile), 0);
+          rbuf[b].want_spec.resize(static_cast<size_t>(ent.max_tile), 0);
+          rbuf[b].slot_ok.resize(static_cast<size_t>(ent.max_tile), 0);
+          rbuf[b].spec_post_us.resize(static_cast<size_t>(ent.max_tile), 0.0);
+          rbuf[b].iters.resize(static_cast<size_t>(ent.max_tile), 0);
+          rbuf[b].accurs.resize(static_cast<size_t>(ent.max_tile), 0.0);
+          rbuf[b].bnd_written.resize(static_cast<size_t>(ent.max_tile), 0);
+          rbuf[b].bnd_skipped.resize(static_cast<size_t>(ent.max_tile), 0);
+          rbuf[b].mat_err.resize(static_cast<size_t>(ent.max_tile));
+          rbuf[b].mat_code.resize(static_cast<size_t>(ent.max_tile));
+        }
+
+        Stage21ThreadPool::Group prep_grp, mat_grp;
+        struct GroupGuard {
+          Stage21ThreadPool::Group* a;
+          Stage21ThreadPool::Group* b;
+          ~GroupGuard() {
+            a->wait();
+            b->wait();
+          }
+        } grp_guard{&prep_grp, &mat_grp};
+
+        auto launch_prep = [&](size_t tid, int buf_idx) {
+          const Stage21TilePlan& tile = tiles[tid];
+          const size_t T = tile.hour_indices.size();
+          const int32_t tid32 = static_cast<int32_t>(tid);
+          char* slab_base = (cuda_ && wk.stage_pin[buf_idx].ptr) ? static_cast<char*>(wk.stage_pin[buf_idx].ptr) : nullptr;
+          prep_grp.start(pool, T, [&, tid, buf_idx, tid32, slab_base](size_t j, int32_t pw) {
+            char* sbase = slab_base ? (slab_base + j * wk.slot_pin_bytes) : nullptr;
+            prep_slot(wk, wk.prep_pool[static_cast<size_t>(pw)], static_cast<int32_t>(j),
+                      tiles[tid].hour_indices[j], tid32, sbase, &tbuf[buf_idx].slots[j]);
+          });
+        };
+
+        // Prime tile 0 into buffer 0
+        const auto tp0 = Clock::now();
+        launch_prep(0, 0);
+        prep_grp.wait();
+        ph.tables += us_since(tp0);
+        ph.table_builds += static_cast<int64_t>(tiles[0].hour_indices.size());
+        size_t prepped_tid = 0;
+        int prepped_buf = 0;
+        bool prev_mat_active = false;
+        int prev_mat_buf = -1;
+
+        for (size_t tid = 0; tid < tiles.size(); ++tid) {
+          if (wk.fatal_retired) break;
+          const int32_t beh = best_err_hour.load(std::memory_order_acquire);
+          if (beh <= suffix_min_hour[tid]) break;
+          if (tile_min_hour[tid] >= beh) continue;
+
+          const Stage21TilePlan& tile = tiles[tid];
+          const int32_t T = static_cast<int32_t>(tile.hour_indices.size());
+          const int32_t tid32 = static_cast<int32_t>(tid);
+          auto hdesc1 = [&](int32_t hh) { return "hour " + std::to_string(hh) + " (" + hdesc({hh}) + ")"; };
+          int cur = (prepped_tid == tid) ? prepped_buf : 0;
+          if (prepped_tid != tid) {
+            const auto tp_i = Clock::now();
+            launch_prep(tid, cur);
+            prep_grp.wait();
+            ph.tables += us_since(tp_i);
+            ph.table_builds += static_cast<int64_t>(tile.hour_indices.size());
+            prepped_tid = tid;
+            prepped_buf = cur;
+          }
+          if (!check_prep_buf(tid, tbuf[cur])) continue;
+          const int nxt = cur ^ 1;
+
+          // Step A: enqueue ALL slot uploads for tile `tid` from pinned staging (ZERO per-array sync on CUDA!)
+          const auto tu0 = Clock::now();
+          bool up_ok = true;
+          for (int32_t j = 0; j < T; ++j) {
+            const int32_t h = tile.hour_indices[static_cast<size_t>(j)];
+            const HeteroSlotData& sd = tbuf[cur].slots[static_cast<size_t>(j)];
+            if (cuda_) {
+#if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
+              if (!m1pos_cuda_upload_depth_slot_async(wk.exec.get(), j, sd.du, &werr)) {
+                record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                up_ok = false;
+                break;
+              }
+              if (need_wind && !m1pos_cuda_upload_forcing_async(wk.exec.get(), j, sd.fu, &werr)) {
+                record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                up_ok = false;
+                break;
+              }
+              if (use_sparse_base) {
+                if (!m1pos_cuda_upload_state_sparse_async(wk.exec.get(), j, sd.bpt_k0_pin, sd.bpt_vals_pin, sd.nbpt, &werr)) {
+                  record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                  up_ok = false;
+                  break;
+                }
+              } else {
+                if (!wk.exec->upload_state(j, sd.dense_ac2.data(), nullptr, &werr)) {
+                  record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                  up_ok = false;
+                  break;
+                }
+              }
+              if (!m1pos_cuda_upload_m1cols_async(wk.exec.get(), j, sd.cols_pin, &werr)) {
+                record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                up_ok = false;
+                break;
+              }
+#endif
+            } else {
+              if (!wk.exec->upload_depth_slot(j, sd.cpu_tab, &werr) ||
+                  (need_wind && !wk.exec->upload_forcing(j, sd.cpu_forcing, &werr)) ||
+                  !wk.exec->upload_state(j, sd.dense_ac2.data(), nullptr, &werr) ||
+                  !wk.exec->upload_m1cols(j, sd.cpu_cols.data(), &werr)) {
+                record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                up_ok = false;
+                break;
+              }
+            }
+          }
+          ph.rebind += us_since(tu0);
+          if (!up_ok) {
+            drain_worker_dma(wk);
+            continue;
+          }
+
+          // Step B: overlap tile `tid + 1` CPU prep on prep_threads while GPU solves tile `tid`!
+          const bool launched_next =
+              (tid + 1 < tiles.size()) && (tile_min_hour[tid + 1] < best_err_hour.load(std::memory_order_acquire));
+          if (launched_next) {
+            launch_prep(tid + 1, nxt);
+            prepped_tid = tid + 1;
+            prepped_buf = nxt;
+            ph.table_builds += static_cast<int64_t>(tiles[tid + 1].hour_indices.size());
+          }
+
+          // Step C: solve tile `tid` (all T heterogeneous depth/mask/wind/bnd hours in parallel on GPU!)
+          const auto tv0 = Clock::now();
+          M1PosSolveConfig scfg;
+          scfg.initial_active.resize(static_cast<size_t>(T));
+          for (int32_t j = 0; j < T; ++j) scfg.initial_active[static_cast<size_t>(j)] = j;
+          M1PosSolver solver(wk.in, wk.tab, wk.exec.get(), scfg, ent.max_tile);
+          if (!wk.exec->reset_counters(&werr) || !solver.begin(&werr) || !solver.run(&werr)) {
+            std::vector<int32_t> bad;
+            for (int32_t j = 0; j < T; ++j) {
+              bool fj = solver.case_failed(j);
+              if (!fj) {
+                unsigned long long cnt[kM1NumCounters] = {};
+                std::string cerr;
+                fj = wk.exec->m1_counters(j, cnt, &cerr) && !m1pos_uncovered_events(cnt).empty();
+              }
+              if (fj) bad.push_back(tile.hour_indices[static_cast<size_t>(j)]);
+            }
+            const std::vector<int32_t>& fail_hours = bad.empty() ? tile.hour_indices : bad;
+#if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
+            if (cuda_) {
+              std::string clear_err;
+              (void)m1pos_cuda_clear_state(wk.exec.get(), &clear_err);
+            }
+#endif
+            drain_worker_dma(wk);
+            record_err("tile " + std::to_string(tid) + " solve: " + werr + " (" + hdesc(fail_hours) + ")",
+                       stage21_err_is_non_finite(werr) ? "non_finite" : "refused", tid32, fail_hours, werr);
+            if (launched_next) prep_grp.wait();
+            continue;
+          }
+          ph.solve += us_since(tv0);
+
+          // Step D: extract & download ROI + optional SPECOUT for tile `tid` into a buffer disjoint from prev_mat_buf!
+          const auto tm0 = Clock::now();
+          const int rcur = prev_mat_active ? (prev_mat_buf ^ 1) : 0;
+          HeteroRoiBuf& rb = rbuf[rcur];
+          rb.tile_id = tid32;
+          rb.stream_id = 0;
+          rb.hour_indices = tile.hour_indices;
+          double tile_spec_ext_us = 0.0;
+          for (int32_t j = 0; j < T; ++j) {
+            const size_t uj = static_cast<size_t>(j);
+            const int32_t h = tile.hour_indices[uj];
+            const HeteroSlotData& sd = tbuf[cur].slots[uj];
+            const bool want_mat = !hours[static_cast<size_t>(h)].output.empty();
+            const bool want_spec = !hours[static_cast<size_t>(h)].specout_out.empty();
+            rb.want_mat[uj] = want_mat ? 1 : 0;
+            rb.want_spec[uj] = want_spec ? 1 : 0;
+            rb.slot_ok[uj] = 0;
+            rb.mat_err[uj].clear();
+            rb.mat_code[uj].clear();
+            rb.spec_post_us[uj] = 0.0;
+            SwgRoiOutputs host{want_mat ? rb.vals[uj].data() : nullptr, nullptr, nullptr, nullptr};
+            const int32_t act = 0;
+            int32_t rs = SWG_ROI_OK;
+            bool slot_failed = false;
+            if (cuda_) {
+#if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
+              void* st_ptr = nullptr;
+              const float *d_ac2 = nullptr, *d_dep2 = nullptr, *d_qb = nullptr, *d_dsxs = nullptr, *d_ubot = nullptr;
+              if (!m1pos_cuda_roi_view(wk.exec.get(), j, want_mat ? t0.jqb : 0,
+                                       (want_mat && meta.has_dissurf) ? meta.jdsxs : 0, want_mat ? t0.jubot : 0,
+                                       &st_ptr, &d_ac2, &d_dep2, &d_qb, &d_dsxs, &d_ubot, &werr)) {
+                drain_worker_dma(wk);
+                record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                slot_failed = true;
+              }
+              if (!slot_failed && want_mat) {
+                SwgRoiState st{SWG_ROI_ABI_VERSION, d_ac2, static_cast<int64_t>(n_ac2), static_cast<int64_t>(nb),
+                               SWG_ROI_LAYOUT_DIR_FAST, d_dep2, d_qb, d_dsxs, d_ubot, static_cast<int64_t>(np)};
+                SwgRoiOutputs dev{};
+                rs = swg_roi_plan_outputs(wk.roi_plan.get(), &dev);
+                if (rs == SWG_ROI_OK) {
+                  dev.wet_mask = nullptr;
+                  dev.witness = nullptr;
+                  dev.ac2_sparse = nullptr;
+                  rs = swg_roi_extract(wk.roi_plan.get(), &st, &act, 1, &dev, st_ptr);
+                }
+                if (rs == SWG_ROI_OK) rs = swg_roi_download(wk.roi_plan.get(), &dev, 1, &host, st_ptr);
+              }
+              if (!slot_failed && rs == SWG_ROI_OK && want_spec) {
+                const auto tse0 = Clock::now();
+                std::string se = wk.specout_cx->run_stream(d_ac2, d_dep2, st_ptr);
+                if (se.empty()) se = wk.specout_cx->fetch_raw_stream(&rb.spec_raw[uj], st_ptr);
+                tile_spec_ext_us += us_since(tse0);
+                if (!se.empty()) {
+                  drain_worker_dma(wk);
+                  const std::string why = "specout: " + se;
+                  record_err(hdesc1(h) + ": " + why, "refused", tid32, {h}, why);
+                  slot_failed = true;
+                }
+              }
+#endif
+            } else {
+              if (!wk.exec->download_state(j, wk.work_ac2.data(), nullptr, nullptr, &werr)) {
+                record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                slot_failed = true;
+              }
+              if (!slot_failed && want_mat) {
+                std::vector<float> cd = sd.cpu_compda;
+                if (!wk.exec->download_m1cols(j, wk.work_cols.data(), &werr)) {
+                  record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                  slot_failed = true;
+                } else if (!solver.materialize(j, wk.work_cols.data(), solver.iters_begun(j), solver.iters_done(j),
+                                               cd.data(), &werr, sd.cpu_tab.t.conv_mask.data())) {
+                  record_err(hdesc1(h) + ": materialize failed: " + werr, "refused", tid32, {h}, werr);
+                  slot_failed = true;
+                } else {
+                  auto colp = [&](int32_t jc) { return cd.data() + static_cast<size_t>(jc - 1) * np; };
+                  std::memcpy(wk.h_cols.data(), colp(t0.jdp2), np * sizeof(float));
+                  std::fill(wk.h_cols.begin() + static_cast<std::ptrdiff_t>(np), wk.h_cols.end(), 0.f);
+                  if (t0.jqb > 1) std::memcpy(wk.h_cols.data() + np, colp(t0.jqb), np * sizeof(float));
+                  if (meta.has_dissurf && meta.jdsxs > 1 && meta.jdsxs <= t0.mcmvar)
+                    std::memcpy(wk.h_cols.data() + 2 * np, colp(meta.jdsxs), np * sizeof(float));
+                  if (t0.jubot > 1) std::memcpy(wk.h_cols.data() + 3 * np, colp(t0.jubot), np * sizeof(float));
+                  SwgRoiState st{SWG_ROI_ABI_VERSION, wk.work_ac2.data(), static_cast<int64_t>(n_ac2), static_cast<int64_t>(nb),
+                                 SWG_ROI_LAYOUT_DIR_FAST, wk.h_cols.data(), t0.jqb > 1 ? wk.h_cols.data() + np : nullptr,
+                                 meta.has_dissurf ? wk.h_cols.data() + 2 * np : nullptr,
+                                 t0.jubot > 1 ? wk.h_cols.data() + 3 * np : nullptr, static_cast<int64_t>(np)};
+                  rs = swg_roi_extract(wk.roi_plan.get(), &st, &act, 1, &host, nullptr);
+                }
+              }
+              if (!slot_failed && rs == SWG_ROI_OK && want_spec) {
+                const auto tse0 = Clock::now();
+                const float* dep2_p = sd.cpu_compda.data() + static_cast<size_t>(t0.jdp2 - 1) * np;
+                extract_cpu(ent.specout_plan, wk.work_ac2.data(), dep2_p, &rb.spec_raw[uj]);
+                tile_spec_ext_us += us_since(tse0);
+              }
+            }
+            if (!slot_failed && rs != SWG_ROI_OK) {
+              drain_worker_dma(wk);
+              const std::string why =
+                  "roi: " + std::string(swg_roi_status_str(rs)) + ": " + swg_roi_last_error(wk.roi_plan.get());
+              record_err(hdesc1(h) + " " + why, "refused", tid32, {h}, why);
+              slot_failed = true;
+            }
+            if (slot_failed) {
+              if (wk.fatal_retired) break;
+              continue;
+            }
+            const auto& lg = solver.log(j);
+            rb.iters[uj] = static_cast<int32_t>(lg.size());
+            rb.accurs[uj] = lg.empty() ? 0.0 : static_cast<double>(lg.back().accur);
+            rb.bnd_written[uj] = sd.bnd_written;
+            rb.bnd_skipped[uj] = sd.bnd_masked_skipped;
+            rb.slot_ok[uj] = 1;
+          }
+          const double tm_tot = us_since(tm0);
+          ph.specout += tile_spec_ext_us;
+          ph.roi_mat += std::max(0.0, tm_tot - tile_spec_ext_us);
+
+          // Step E: join previous tile's MAT-5 + SPECOUT finalize/ASCII build before launching current tile's build
+          if (prev_mat_active) {
+            mat_grp.wait();
+            prev_mat_active = false;
+            for (size_t pj = 0; pj < rbuf[prev_mat_buf].hour_indices.size(); ++pj)
+              ph.specout += rbuf[prev_mat_buf].spec_post_us[pj];
+            (void)check_mat_buf(rbuf[prev_mat_buf]);
+          }
+          mat_grp.start(pool, static_cast<size_t>(T), [&, rcur](size_t j, int32_t) {
+            build_mat_slot(rbuf[rcur], j);
+          });
+          prev_mat_active = true;
+          prev_mat_buf = rcur;
+
+          // Step F: wait for tile `tid + 1` prep (already overlapped with GPU solve!)
+          if (launched_next) {
+            const auto twp0 = Clock::now();
+            prep_grp.wait();
+            ph.stage += us_since(twp0);
+          }
+        }
+        if (prev_mat_active) {
+          const auto twm0 = Clock::now();
+          mat_grp.wait();
+          const double twm_us = us_since(twm0);
+          double post_sp_us = 0.0;
+          for (size_t pj = 0; pj < rbuf[prev_mat_buf].hour_indices.size(); ++pj)
+            post_sp_us += rbuf[prev_mat_buf].spec_post_us[pj];
+          ph.specout += post_sp_us;
+          ph.roi_mat += std::max(0.0, twm_us - post_sp_us);
+          (void)check_mat_buf(rbuf[prev_mat_buf]);
+        }
+      }
+    } else {
+      // Multi-stream heterogeneous workers (caller explicitly set streams > 1 with heterogeneous_wlev: true)
+      auto hetero_stream_fn = [&](size_t wid) {
+        Stage21Worker& wk = *ent.workers[wid];
+        PhaseUs& ph = phase[wid];
+        std::string werr;
+#if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
+        if (cuda_ && !m1pos_cuda_bind_thread(wk.exec.get(), &werr)) {
+          record_err("stream " + std::to_string(wid) + ": " + werr);
+          return;
+        }
+#endif
+        HeteroTileBuf tb;
+        tb.slots.resize(static_cast<size_t>(ent.max_tile));
+        HeteroRoiBuf rb;
+        rb.vals.assign(static_cast<size_t>(ent.max_tile), std::vector<float>(wk.roi_values.size()));
+        rb.spec_raw.resize(static_cast<size_t>(ent.max_tile));
+        rb.want_mat.resize(static_cast<size_t>(ent.max_tile), 0);
+        rb.want_spec.resize(static_cast<size_t>(ent.max_tile), 0);
+        rb.slot_ok.resize(static_cast<size_t>(ent.max_tile), 0);
+        rb.spec_post_us.resize(static_cast<size_t>(ent.max_tile), 0.0);
+        rb.iters.resize(static_cast<size_t>(ent.max_tile), 0);
+        rb.accurs.resize(static_cast<size_t>(ent.max_tile), 0.0);
+        rb.bnd_written.resize(static_cast<size_t>(ent.max_tile), 0);
+        rb.bnd_skipped.resize(static_cast<size_t>(ent.max_tile), 0);
+        rb.mat_err.resize(static_cast<size_t>(ent.max_tile));
+        rb.mat_code.resize(static_cast<size_t>(ent.max_tile));
+        while (!wk.fatal_retired) {
+          const size_t tid = next_tile.fetch_add(1, std::memory_order_relaxed);
+          if (tid >= tiles.size()) break;
+          const int32_t beh = best_err_hour.load(std::memory_order_acquire);
+          if (beh <= suffix_min_hour[tid]) break;
+          if (tile_min_hour[tid] >= beh) continue;
+          const Stage21TilePlan& tile = tiles[tid];
+          const int32_t T = static_cast<int32_t>(tile.hour_indices.size());
+          const int32_t tid32 = static_cast<int32_t>(tid);
+          auto hdesc1 = [&](int32_t hh) { return "hour " + std::to_string(hh) + " (" + hdesc({hh}) + ")"; };
+          const auto tp0 = Clock::now();
+          char* slab_base = (cuda_ && wk.stage_pin[0].ptr) ? static_cast<char*>(wk.stage_pin[0].ptr) : nullptr;
+          for (int32_t j = 0; j < T; ++j) {
+            char* sbase = slab_base ? (slab_base + static_cast<size_t>(j) * wk.slot_pin_bytes) : nullptr;
+            prep_slot(wk, wk.prep_pool[0], j, tile.hour_indices[static_cast<size_t>(j)], tid32, sbase,
+                      &tb.slots[static_cast<size_t>(j)]);
+          }
+          ph.tables += us_since(tp0);
+          ph.table_builds += T;
+          if (!check_prep_buf(tid, tb)) continue;
+          const auto tu0 = Clock::now();
+          bool up_ok = true;
+          for (int32_t j = 0; j < T; ++j) {
+            const int32_t h = tile.hour_indices[static_cast<size_t>(j)];
+            const HeteroSlotData& sd = tb.slots[static_cast<size_t>(j)];
+            if (cuda_) {
+#if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
+              if (!m1pos_cuda_upload_depth_slot_async(wk.exec.get(), j, sd.du, &werr) ||
+                  (need_wind && !m1pos_cuda_upload_forcing_async(wk.exec.get(), j, sd.fu, &werr)) ||
+                  (use_sparse_base ? !m1pos_cuda_upload_state_sparse_async(wk.exec.get(), j, sd.bpt_k0_pin, sd.bpt_vals_pin, sd.nbpt, &werr)
+                                   : !wk.exec->upload_state(j, sd.dense_ac2.data(), nullptr, &werr)) ||
+                  !m1pos_cuda_upload_m1cols_async(wk.exec.get(), j, sd.cols_pin, &werr)) {
+                drain_worker_dma(wk);
+                record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                up_ok = false;
+                break;
+              }
+#endif
+            } else {
+              if (!wk.exec->upload_depth_slot(j, sd.cpu_tab, &werr) ||
+                  (need_wind && !wk.exec->upload_forcing(j, sd.cpu_forcing, &werr)) ||
+                  !wk.exec->upload_state(j, sd.dense_ac2.data(), nullptr, &werr) ||
+                  !wk.exec->upload_m1cols(j, sd.cpu_cols.data(), &werr)) {
+                record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                up_ok = false;
+                break;
+              }
+            }
+          }
+          ph.rebind += us_since(tu0);
+          if (!up_ok) continue;
+          const auto tv0 = Clock::now();
+          M1PosSolveConfig scfg;
+          scfg.initial_active.resize(static_cast<size_t>(T));
+          for (int32_t j = 0; j < T; ++j) scfg.initial_active[static_cast<size_t>(j)] = j;
+          M1PosSolver solver(wk.in, wk.tab, wk.exec.get(), scfg, ent.max_tile);
+          if (!wk.exec->reset_counters(&werr) || !solver.begin(&werr) || !solver.run(&werr)) {
+            std::vector<int32_t> bad;
+            for (int32_t j = 0; j < T; ++j) {
+              bool fj = solver.case_failed(j);
+              if (!fj) {
+                unsigned long long cnt[kM1NumCounters] = {};
+                std::string cerr;
+                fj = wk.exec->m1_counters(j, cnt, &cerr) && !m1pos_uncovered_events(cnt).empty();
+              }
+              if (fj) bad.push_back(tile.hour_indices[static_cast<size_t>(j)]);
+            }
+            const std::vector<int32_t>& fail_hours = bad.empty() ? tile.hour_indices : bad;
+#if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
+            if (cuda_) {
+              std::string clear_err;
+              (void)m1pos_cuda_clear_state(wk.exec.get(), &clear_err);
+            }
+#endif
+            drain_worker_dma(wk);
+            record_err("tile " + std::to_string(tid) + " solve: " + werr + " (" + hdesc(fail_hours) + ")",
+                       stage21_err_is_non_finite(werr) ? "non_finite" : "refused", tid32, fail_hours, werr);
+            continue;
+          }
+          ph.solve += us_since(tv0);
+          const auto tm0 = Clock::now();
+          rb.tile_id = tid32;
+          rb.stream_id = static_cast<int32_t>(wid);
+          rb.hour_indices = tile.hour_indices;
+          double tile_spec_us = 0.0;
+          for (int32_t j = 0; j < T; ++j) {
+            const size_t uj = static_cast<size_t>(j);
+            const int32_t h = tile.hour_indices[uj];
+            const HeteroSlotData& sd = tb.slots[uj];
+            const bool want_mat = !hours[static_cast<size_t>(h)].output.empty();
+            const bool want_spec = !hours[static_cast<size_t>(h)].specout_out.empty();
+            rb.want_mat[uj] = want_mat ? 1 : 0;
+            rb.want_spec[uj] = want_spec ? 1 : 0;
+            rb.slot_ok[uj] = 0;
+            rb.mat_err[uj].clear();
+            rb.mat_code[uj].clear();
+            rb.spec_post_us[uj] = 0.0;
+            SwgRoiOutputs host{want_mat ? rb.vals[uj].data() : nullptr, nullptr, nullptr, nullptr};
+            const int32_t act = 0;
+            int32_t rs = SWG_ROI_OK;
+            bool slot_failed = false;
+            if (cuda_) {
+#if defined(SWG_HAVE_CUDA) && SWG_HAVE_CUDA
+              void* st_ptr = nullptr;
+              const float *d_ac2 = nullptr, *d_dep2 = nullptr, *d_qb = nullptr, *d_dsxs = nullptr, *d_ubot = nullptr;
+              if (!m1pos_cuda_roi_view(wk.exec.get(), j, want_mat ? t0.jqb : 0,
+                                       (want_mat && meta.has_dissurf) ? meta.jdsxs : 0, want_mat ? t0.jubot : 0,
+                                       &st_ptr, &d_ac2, &d_dep2, &d_qb, &d_dsxs, &d_ubot, &werr)) {
+                drain_worker_dma(wk);
+                record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                slot_failed = true;
+              }
+              if (!slot_failed && want_mat) {
+                SwgRoiState st{SWG_ROI_ABI_VERSION, d_ac2, static_cast<int64_t>(n_ac2), static_cast<int64_t>(nb),
+                               SWG_ROI_LAYOUT_DIR_FAST, d_dep2, d_qb, d_dsxs, d_ubot, static_cast<int64_t>(np)};
+                SwgRoiOutputs dev{};
+                rs = swg_roi_plan_outputs(wk.roi_plan.get(), &dev);
+                if (rs == SWG_ROI_OK) {
+                  dev.wet_mask = nullptr;
+                  dev.witness = nullptr;
+                  dev.ac2_sparse = nullptr;
+                  rs = swg_roi_extract(wk.roi_plan.get(), &st, &act, 1, &dev, st_ptr);
+                }
+                if (rs == SWG_ROI_OK) rs = swg_roi_download(wk.roi_plan.get(), &dev, 1, &host, st_ptr);
+              }
+              if (!slot_failed && rs == SWG_ROI_OK && want_spec) {
+                const auto tse0 = Clock::now();
+                std::string se = wk.specout_cx->run_stream(d_ac2, d_dep2, st_ptr);
+                if (se.empty()) se = wk.specout_cx->fetch_raw_stream(&rb.spec_raw[uj], st_ptr);
+                tile_spec_us += us_since(tse0);
+                if (!se.empty()) {
+                  drain_worker_dma(wk);
+                  const std::string why = "specout: " + se;
+                  record_err(hdesc1(h) + ": " + why, "refused", tid32, {h}, why);
+                  slot_failed = true;
+                }
+              }
+#endif
+            } else {
+              if (!wk.exec->download_state(j, wk.work_ac2.data(), nullptr, nullptr, &werr)) {
+                record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                slot_failed = true;
+              }
+              if (!slot_failed && want_mat) {
+                std::vector<float> cd = sd.cpu_compda;
+                if (!wk.exec->download_m1cols(j, wk.work_cols.data(), &werr) ||
+                    !solver.materialize(j, wk.work_cols.data(), solver.iters_begun(j), solver.iters_done(j), cd.data(), &werr,
+                                        sd.cpu_tab.t.conv_mask.data())) {
+                  record_err(hdesc1(h) + ": " + werr, "refused", tid32, {h}, werr);
+                  slot_failed = true;
+                } else {
+                  auto colp = [&](int32_t jc) { return cd.data() + static_cast<size_t>(jc - 1) * np; };
+                  std::memcpy(wk.h_cols.data(), colp(t0.jdp2), np * sizeof(float));
+                  std::fill(wk.h_cols.begin() + static_cast<std::ptrdiff_t>(np), wk.h_cols.end(), 0.f);
+                  if (t0.jqb > 1) std::memcpy(wk.h_cols.data() + np, colp(t0.jqb), np * sizeof(float));
+                  if (meta.has_dissurf && meta.jdsxs > 1 && meta.jdsxs <= t0.mcmvar)
+                    std::memcpy(wk.h_cols.data() + 2 * np, colp(meta.jdsxs), np * sizeof(float));
+                  if (t0.jubot > 1) std::memcpy(wk.h_cols.data() + 3 * np, colp(t0.jubot), np * sizeof(float));
+                  SwgRoiState st{SWG_ROI_ABI_VERSION, wk.work_ac2.data(), static_cast<int64_t>(n_ac2), static_cast<int64_t>(nb),
+                                 SWG_ROI_LAYOUT_DIR_FAST, wk.h_cols.data(), t0.jqb > 1 ? wk.h_cols.data() + np : nullptr,
+                                 meta.has_dissurf ? wk.h_cols.data() + 2 * np : nullptr,
+                                 t0.jubot > 1 ? wk.h_cols.data() + 3 * np : nullptr, static_cast<int64_t>(np)};
+                  rs = swg_roi_extract(wk.roi_plan.get(), &st, &act, 1, &host, nullptr);
+                }
+              }
+              if (!slot_failed && rs == SWG_ROI_OK && want_spec) {
+                const auto tse0 = Clock::now();
+                const float* dep2_p = sd.cpu_compda.data() + static_cast<size_t>(t0.jdp2 - 1) * np;
+                extract_cpu(ent.specout_plan, wk.work_ac2.data(), dep2_p, &rb.spec_raw[uj]);
+                tile_spec_us += us_since(tse0);
+              }
+            }
+            if (!slot_failed && rs != SWG_ROI_OK) {
+              drain_worker_dma(wk);
+              const std::string why =
+                  "roi: " + std::string(swg_roi_status_str(rs)) + ": " + swg_roi_last_error(wk.roi_plan.get());
+              record_err(hdesc1(h) + " " + why, "refused", tid32, {h}, why);
+              slot_failed = true;
+            }
+            if (slot_failed) {
+              if (wk.fatal_retired) break;
+              continue;
+            }
+            const auto& lg = solver.log(j);
+            rb.iters[uj] = static_cast<int32_t>(lg.size());
+            rb.accurs[uj] = lg.empty() ? 0.0 : static_cast<double>(lg.back().accur);
+            rb.bnd_written[uj] = sd.bnd_written;
+            rb.bnd_skipped[uj] = sd.bnd_masked_skipped;
+            rb.slot_ok[uj] = 1;
+          }
+          for (int32_t j = 0; j < T; ++j) {
+            const size_t uj = static_cast<size_t>(j);
+            if (!rb.slot_ok[uj]) continue;
+            build_mat_slot(rb, uj);
+            tile_spec_us += rb.spec_post_us[uj];
+          }
+          (void)check_mat_buf(rb);
+          const double tm_tot = us_since(tm0);
+          ph.specout += tile_spec_us;
+          ph.roi_mat += std::max(0.0, tm_tot - tile_spec_us);
+        }
+      };
+      std::vector<std::thread> threads;
+      threads.reserve(n_workers - 1);
+      for (size_t w = 1; w < n_workers; ++w) threads.emplace_back(hetero_stream_fn, w);
+      hetero_stream_fn(0);
+      for (std::thread& th : threads) th.join();
+    }
+  } else if (n_workers <= 1) {
     worker_fn(0);
   } else {
     std::vector<std::thread> threads;
@@ -3191,11 +5178,17 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
 
   // Phase 3: two-phase batch publication (write & close ALL temp files before renaming ANY!)
   const auto tw0 = Clock::now();
+  size_t outputs_published = 0;
   {
     std::vector<PublishItem> pub;
-    pub.reserve(H);
-    for (size_t h = 0; h < H; ++h) pub.push_back({hours[h].output, results[h].mat.data(), results[h].mat.size()});
-    if (!(e = publish_batch_two_phase(pub)).empty()) {
+    pub.reserve(H * 2);
+    for (size_t h = 0; h < H; ++h) {
+      if (!hours[h].output.empty()) pub.push_back({hours[h].output, results[h].mat.data(), results[h].mat.size()});
+      if (!hours[h].specout_out.empty())
+        pub.push_back({hours[h].specout_out, results[h].specout_ascii.data(), results[h].specout_ascii.size()});
+    }
+    outputs_published = pub.size();
+    if (!(e = publish_batch_two_phase(pub, &fail->outputs_written)).empty()) {
       fail->code = "io";
       fail->phase = 3;
       fail->hour_indices.resize(H);
@@ -3241,9 +5234,19 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
     hrs += ",\"wlev\":" + num9(hours[h].wlev) + ",\"tile_id\":" + std::to_string(hr.tile_id) +
            ",\"stream_id\":" + std::to_string(hr.stream_id) + ",\"iterations\":" + std::to_string(hr.iterations) +
            ",\"accur\":" + num(hr.accur) + ",\"bnd_written\":" + std::to_string(hr.bnd_written) +
-           ",\"bnd_masked_skipped\":" + std::to_string(hr.bnd_masked_skipped) +
-           ",\"mat_crc32\":\"" + hex32(hr.mat_crc32) + "\",\"mat_bytes\":" + std::to_string(hr.mat.size()) +
-           ",\"output\":" + json_quote(hours[h].output) + "}";
+           ",\"bnd_masked_skipped\":" + std::to_string(hr.bnd_masked_skipped);
+    if (!hours[h].output.empty()) {
+      hrs += ",\"mat_crc32\":\"" + hex32(hr.mat_crc32) + "\",\"mat_bytes\":" + std::to_string(hr.mat.size()) +
+             ",\"output\":" + json_quote(hours[h].output);
+    } else {
+      hrs += ",\"mat_crc32\":null,\"mat_bytes\":0,\"output\":null";
+    }
+    if (!hours[h].specout_out.empty()) {
+      hrs += ",\"specout_crc32\":\"" + hex32(hr.specout_crc32) + "\",\"specout_bytes\":" +
+             std::to_string(hr.specout_ascii.size()) + ",\"specout_points\":" + std::to_string(hr.specout_points) +
+             ",\"specout_out\":" + json_quote(hours[h].specout_out);
+    }
+    hrs += "}";
   }
   hrs += "]";
 
@@ -3251,7 +5254,7 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
        ",\"hours_count\":" + std::to_string(H) + ",\"runs\":" + std::to_string(ent.runs) +
        ",\"wlev_groups\":" + std::to_string(n_wlev_groups) + ",\"tiles_executed\":" + std::to_string(tiles.size()) +
        ",\"streams_used\":" + std::to_string(n_workers) + ",\"grouped\":" + (group_by_wlev ? "true" : "false") +
-       ",\"outputs_written\":" + std::to_string(H) + ",\"wet_masks_distinct\":" + std::to_string(masks.size()) + ",\"roi_atan2_slow\":" + std::to_string(atan2_slow) +
+       ",\"outputs_written\":" + std::to_string(outputs_published) + ",\"wet_masks_distinct\":" + std::to_string(masks.size()) + ",\"roi_atan2_slow\":" + std::to_string(atan2_slow) +
        ",\"roi_atan2_undecided\":" + std::to_string(atan2_undecided) + ",\"hours\":" + hrs +
        ",\"timing_us\":{\"validate_read\":" + num(t_val_read) + ",\"compute_wall\":" + num(t_comp) +
        ",\"write\":" + num(t_write) + ",\"wall\":" + num(us_since(t_wall0)) + "}";
@@ -3262,6 +5265,11 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
       fast_rb += w->rb.fast;
       fast_fb += w->rb.fallback;
       exact_sw += w->rb.exact_swpsel;
+      for (const auto& ps : w->prep_pool) {
+        fast_rb += ps.rb.fast;
+        fast_fb += ps.rb.fallback;
+        exact_sw += ps.rb.exact_swpsel;
+      }
     }
     for (const PhaseUs& p : phase) {
       sum.tables += p.tables;
@@ -3270,12 +5278,23 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
       sum.stage += p.stage;
       sum.solve += p.solve;
       sum.roi_mat += p.roi_mat;
+      sum.specout += p.specout;
       sum.table_builds += p.table_builds;
     }
-    *o += ",\"cuda_sync\":" + json_quote(cuda_sync_) + ",\"table_builds\":" + std::to_string(sum.table_builds) +
+    uint64_t gu_after = 0, gr_after = 0;
+    for (const auto& w : ent.workers) {
+      gu_after += w->exec->graph_updates();
+      gr_after += w->exec->graph_rebuilds();
+    }
+    *o += ",\"cuda_sync\":" + json_quote(cuda_sync_) + ",\"heterogeneous_wlev\":" +
+          (ent.heterogeneous_wlev ? "true" : "false") + ",\"prep_threads\":" + std::to_string(ent.prep_threads) +
+          ",\"table_builds\":" + std::to_string(sum.table_builds) +
+          ",\"graph_updates\":" + std::to_string(gu_after - gu_before) +
+          ",\"graph_rebuilds\":" + std::to_string(gr_after - gr_before) +
           ",\"validate_read_us\":" + num(t_val_read) +
           ",\"tables_us\":" + num(sum.tables) + ",\"rebind_us\":" + num(sum.rebind) + ",\"forcing_us\":" + num(sum.forcing) +
           ",\"stage_us\":" + num(sum.stage) + ",\"solve_us\":" + num(sum.solve) + ",\"roi_mat_us\":" + num(sum.roi_mat) +
+          ",\"specout_us\":" + num(sum.specout) +
           ",\"write_us\":" + num(t_write) + ",\"fast_rebind\":" + (ent.rebind_tpl ? "true" : "false") +
           ",\"fast_rebinds_total\":" + std::to_string(fast_rb) + ",\"fast_rebind_fallbacks_total\":" + std::to_string(fast_fb) +
           ",\"fast_rebind_exact_swpsel_total\":" + std::to_string(exact_sw);

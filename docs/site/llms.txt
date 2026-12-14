@@ -30,6 +30,7 @@
 
 - [Home & Overview](https://science-to-gpu.github.io/swan_gpu/): Headline speedups, bit-exact scorecard, and entry-point index.
 - [Getting Started](https://science-to-gpu.github.io/swan_gpu/getting-started/): Prerequisites, `scripts/fetch_swan.sh`, `scripts/build_oracle.sh serial`, `scripts/build.sh cuda`, and 60-second verification run.
+- [Community Validation Suite](https://science-to-gpu.github.io/swan_gpu/validation/): 14-deck release CUDA parity (`52/52` byte-identical files, `0` bit diffs), live fail-closed control, and the committed-evidence [FP32 vs FP64, Convergence & Triads FAQ](https://science-to-gpu.github.io/swan_gpu/validation/#precision-convergence-triads-faq).
 - [Benchmarks & Oracle Fidelity](https://science-to-gpu.github.io/swan_gpu/benchmarks/): All measured `[M]` single-run, operational 12x nesting, inverse bathymetry, VRAM, and bit-exact verification numbers.
 - [User Manual](https://science-to-gpu.github.io/swan_gpu/user-manual/): Drop-in `INPUT` workflow, every `SWG_*` env var, `PRINT` `SWG:` lines, `swg_run.jsonl` schema, and troubleshooting.
 - [Feature Matrix](https://science-to-gpu.github.io/swan_gpu/feature-matrix/): `v2.0.0` accounting of all 128 option values (47 gpu-validated + 74 gpu-implemented + 7 host-io, 0 gaps) and the validated rows.

@@ -161,6 +161,13 @@ enum : int32_t {
   kM1MutNstatRdtim = 13,    // NSTATC=1 drops RDTIM time-derivative term
   kM1MutDyndepCas = 14,     // DYNDEP=1 zeroes CAS frequency-shift velocity
   kM1MutSandlCoef = 15,     // PROPSC=3 SANDL FXY1 *= (1 + 2^-20)
+  // Stage-21 v4 (G=B heterogeneous & SMEM-DISSURF) deletion-sensitive validation mutants (C2):
+  kM1MutDepthPtStrideZero = 16,    // zeroes depth_pt_stride in M1PosViews
+  kM1MutDepthTaskStrideZero = 17,  // zeroes depth_task_stride in M1PosViews
+  kM1MutConvMaskStrideZero = 18,   // zeroes conv_mask mask_stride in INSAC/SWSTPC
+  kM1MutDsxsPostSolveAold = 19,    // uses post-RESCALE act1 instead of aold in c_dis2 d0s
+  kM1MutDsxsIdOuterOrder = 20,     // folds c_dis2 in (id outer, is inner) instead of SWAN (is outer, id inner)
+  kM1MutJdissDropDis13 = 21,       // drops dis1 (WCAP) and dis3 (SBOT) from JDISS = SUM(ADISSIP)
 };
 
 // Extra 13-point stencil indices for PROPSC=3 S&L (SWAN 41.51 swancom1.ftn:3063-3142 SWOMPU).
@@ -355,6 +362,7 @@ struct M1PosParams {
   int32_t dspher = 0;        // KSPHER > 0 && IREFR != 0
   int32_t limiter = 0;       // PNUMS(20) < 100 && MSC > 3 (0 during PRECOR iter 1!)
   int32_t ladds = 0;         // LADDS
+  int32_t dsxs_fast = 0;     // 1 when LADDS=1 has ONLY JDSXS (DISSURF) active -> runs SMEM kM1ModeFast!
   int32_t adddis_path = 0;   // kM1AdddisPathAuto | kM1AdddisPathForceSerial
   int32_t canary = 0;        // kM1CanaryQ2Moments | kM1CanaryQ3Cad
   int32_t mutant = 0;        // kM1Mut* (ignored unless kMutants == true)
@@ -410,17 +418,20 @@ struct M1PosViews {
   const real* ac1 = nullptr;           // nonstationary only (null for stationary)
   real* cols = nullptr;                // [capacity][ncols_dev][npoint]
   M1PosCaseState* cases = nullptr;     // [capacity]
-  // Shared depth/grid-epoch tables
-  const real* dep2 = nullptr;          // [npoint]
-  const real* kwave = nullptr;         // [npoint][msc]
-  const real* cgo = nullptr;           // [npoint][msc]
-  const real* sinh2 = nullptr;         // [npoint][msc]
+  // Depth-epoch tables (per-case when depth_pt_stride == npoint / depth_task_stride == ntasks, shared when 0)
+  int64_t depth_pt_stride = 0;
+  int64_t depth_task_stride = 0;
+  // Shared or per-slot depth/grid-epoch tables
+  const real* dep2 = nullptr;          // [G_d][npoint]
+  const real* kwave = nullptr;         // [G_d][npoint][msc]
+  const real* cgo = nullptr;           // [G_d][npoint][msc]
+  const real* sinh2 = nullptr;         // [G_d][npoint][msc]
   const real* spcsig = nullptr;        // [msc]
   const real* sigpow6 = nullptr;       // [6][msc] SIGPOW(:,1..6)
   const real* ecos = nullptr;          // [mdc]
   const real* esin = nullptr;          // [mdc]
-  const SbotEntry* sbot = nullptr;     // [npoint][msc] (null if ibot == 0); IBOT 2/3: facb = (SPCSIG/SINH(KD))**2
-  const real* frcoef = nullptr;        // [npoint] COMPDA(:,JFRC2) (VARFR, IBOT 2/3; host executor only until lane b2)
+  const SbotEntry* sbot = nullptr;     // [G_d][npoint][msc] (null if ibot == 0); IBOT 2/3: facb = (SPCSIG/SINH(KD))**2
+  const real* frcoef = nullptr;        // [G_d][npoint] COMPDA(:,JFRC2) (VARFR, IBOT 2/3)
   const real* coslat = nullptr;        // [npoint] (null if kspher == 0)
   const real* tanlat = nullptr;        // [npoint] (null if kspher == 0)
   // Forcing-epoch tables (per-case when forcing_pt_stride == npoint, shared when 0)

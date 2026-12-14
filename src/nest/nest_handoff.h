@@ -19,14 +19,23 @@
 namespace swg {
 namespace nest {
 
+// Maximum locations representable in SWAN 41.51 SWSPEC ASCII header FORMAT (I6, T41, A)
+// (swanout2.ftn:1917,1928): 1,000,000 overflows I6 to '******'.
+constexpr int32_t kMaxAsciiLoc = 999999;
+
 struct ParentGrid {
   int32_t mxc = 0, myc = 0, mcgrd = 0, mdc = 0, msc = 0;
   int32_t mxf = 1, myf = 1, kreptx = 0, optg = 1, oned = 0, kspher = 0, numobs = 0, nstatm = 0;
-  int32_t inrhog = 0, bnaut = 1, dec_spec = 4;
+  int32_t inrhog = 0, bnaut = 1, dec_spec = 4, icur = 0;
   float dx = 0, dy = 0, xpc = 0, ypc = 0, alpc = 0, pi = 0, dnorth = 0, depmin = 0, rho = 0, grav = 0;
   float xoffs = 0, yoffs = 0;                 // XOFFS/YOFFS (READXY swanser.ftn:55-190)
   float ovexcv1 = -1.e10f, ovexcv2 = -1.e10f;  // XP/YP exception values (-999. for spherical, swanpre1.ftn:835)
   float ovexcv4 = -99.0f, ovexcv22 = -99.0f;   // depth / spectrum exception values (swanmain.ftn:1959)
+  // Attestation flags: default true for caller-constructed ParentGrid structs; parent_from_capsule[_bytes]
+  // sets each flag true ONLY when the capsule explicitly carries the field. build_plan_points fails closed
+  // unless all six are attested (either from the capsule or via explicit caller override).
+  bool have_inrhog = true, have_dec_spec = true, have_ovexcv = true;
+  bool have_xoffs = true, have_yoffs = true, have_bnaut = true;
   std::vector<int32_t> kgrpnt;                 // KGRPNT(MXC,MYC), ix fastest, values in [1, MCGRD]
   std::vector<float> spcsig;                   // SPCSIG(MSC)
   std::vector<float> spcdir1;                  // SPCDIR(MDC,1) (radians)
@@ -54,8 +63,27 @@ struct NestPlan {
 
 // Builds the plan; "" or an error. Refuses (fail closed) what is not validated: OPTG != 1, ONED,
 // obstacles, nonstationary output, repeating grids, INRHOG = 1, DEC_SPEC != 4, MDC > 200, and more
-// output locations than a boundary may hold (kMaxLoc: such a boundary could never be validated).
+// output locations than SWAN's I6 ASCII header may hold (kMaxAsciiLoc = 999,999).
 std::string build_plan(const ParentGrid& g, const NestGridSpec& n, NestPlan* out);
+
+// Arbitrary-point 2-D spectral output plan (SWAN POINTS 'sname' + SPECOUT 'sname' SPEC2D ABS|REL,
+// swanpre2.ftn:536-600,1873-1976; REFIXY swanser.ftn:188-309; SWSPEC/SWCMSP swanout2.ftn:1719-2418).
+//   xy         interleaved (x0, y0, x1, y1, ...) in problem coordinates (double, as REFIXY reads),
+//              xy.size() == 2*n with 1 <= n <= kMaxAsciiLoc (999,999), all finite.
+//   freq_kind  kAFreq (SPECOUT SPEC2D ABS, SWAN default) or kRFreq (SPECOUT SPEC2D REL).
+//              Fails closed on kAFreq with g.icur != 0 (Doppler-shift SWCMSP branch not ported),
+//              or when any of have_{inrhog,dec_spec,ovexcv,xoffs,yoffs,bnaut} is false.
+std::string build_plan_points(const ParentGrid& g, const std::vector<double>& xy, FreqKind freq_kind, NestPlan* out);
+
+// Parses a SWAN POINTS ... FILE coordinate file strictly matching the one-pair-per-record subset of
+// Fortran REFIXY (`READ (NDS, *, END=10, ERR=20) XTMP, YTMP`, swanser.ftn:279):
+//   - Blank lines (spaces/tabs/\r only) are skipped (matches Fortran list-directed READ).
+//   - Every non-blank line MUST contain exactly two whitespace-separated finite decimal coordinates
+//     (allowing Fortran D/d exponents). Lines with 1 or >= 3 tokens (where Fortran REFIXY silently
+//     discards trailing values or merges records) and comment lines ('$', '!', '#', which Fortran
+//     REFIXY rejects with ERR=20) are refused fail-closed.
+//   - Also refuses control/NUL bytes, malformed/non-finite tokens, empty input, or > kMaxAsciiLoc points.
+bool parse_points_file(const std::string& text, std::vector<double>* xy, std::string* err);
 
 // Raw extraction result (what the device produces): per location status, FACTOR as WRSPEC computes it,
 // values = NINT(ACLOC/EFAC) as REAL in file order [MSC][MDC]. Rows that are not kFactor are all zero.

@@ -3,8 +3,11 @@
 // (default REAL = float, -ffp-contract=off, SSE: no excess precision).
 #include "nest/nest_handoff.h"
 
+#include <cctype>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 
@@ -46,81 +49,105 @@ std::string fmt(const char* f, double v) {
   std::snprintf(buf, sizeof buf, f, v);
   return buf;
 }
-}  // namespace
 
-std::string build_plan(const ParentGrid& g, const NestGridSpec& n, NestPlan* out) {
+// Strict decimal floating-point parser for Fortran list-directed DOUBLE PRECISION tokens
+// (REFIXY swanser.ftn:279). Accepts [+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eEdD][+-]?[0-9]+)?;
+// rejects hex floats, NaN/Inf, commas, trailing garbage, and overflow/underflow.
+bool parse_decimal_f64(const std::string& tok, double* out) {
+  if (tok.empty()) return false;
+  size_t i = 0;
+  const size_t n = tok.size();
+  if (tok[i] == '+' || tok[i] == '-') ++i;
+  size_t digits = 0;
+  while (i < n && std::isdigit(static_cast<unsigned char>(tok[i]))) {
+    ++i;
+    ++digits;
+  }
+  if (i < n && tok[i] == '.') {
+    ++i;
+    while (i < n && std::isdigit(static_cast<unsigned char>(tok[i]))) {
+      ++i;
+      ++digits;
+    }
+  }
+  if (digits == 0) return false;
+  std::string norm = tok;
+  if (i < n && (tok[i] == 'e' || tok[i] == 'E' || tok[i] == 'd' || tok[i] == 'D')) {
+    norm[i] = 'e';
+    ++i;
+    if (i < n && (tok[i] == '+' || tok[i] == '-')) ++i;
+    size_t edigits = 0;
+    while (i < n && std::isdigit(static_cast<unsigned char>(tok[i]))) {
+      ++i;
+      ++edigits;
+    }
+    if (edigits == 0) return false;
+  }
+  if (i != n) return false;
+  errno = 0;
+  char* end = nullptr;
+  const double v = std::strtod(norm.c_str(), &end);
+  if (errno != 0 || !end || *end != '\0' || !std::isfinite(v)) return false;
+  *out = v;
+  return true;
+}
+
+// Shared plan builder for both NGRID/NESTOUT (PSTYPE='N', RTYPE='SPRC') and POINTS/SPECOUT
+// (PSTYPE='P', RTYPE='SPEC' or 'SPRC'). Provenance: SWOEXC swanout1.ftn:1393-1417,
+// SWIPOL swanout1.ftn:2989-3036, SWSPEC/SWCMSP swanout2.ftn:1719-2418, SWOINA swanout1.ftn:5051-5124.
+std::string build_plan_core(const ParentGrid& g, const std::vector<float>& xp, const std::vector<float>& yp,
+                            FreqKind freq_kind, const char* tag, const char* producer, NestPlan* out) {
+  const std::string pre = std::string(tag) + ": ";
+  if (!out) return pre + "null output";
+  if (freq_kind != kRFreq && freq_kind != kAFreq) return pre + "invalid frequency kind";
   // ---- admission (fail closed on everything the oracle tests do not exercise)
-  if (g.optg != 1) return "NESTOUT handoff: only regular grids (OPTG=1) are supported";
-  if (g.oned) return "NESTOUT handoff: 1-D computations are not supported (SWAN refuses NEST with ONED)";
-  if (g.numobs > 0) return "NESTOUT handoff: obstacles (CROSS) are not supported";
-  if (g.nstatm != 0) return "NESTOUT handoff: nonstationary output (TIME blocks) is not supported";
-  if (g.kreptx != 0) return "NESTOUT handoff: repeating grids (KREPTX) are not supported";
-  if (g.inrhog != 0) return "NESTOUT handoff: INRHOG=1 (energy densities) is not validated";
-  if (g.dec_spec != 4) return "NESTOUT handoff: only the default spectral output precision (NDEC=4) is supported";
-  if (g.mxc < 2 || g.myc < 2 || g.mcgrd < 2 || g.mdc < 1 || g.msc < 1) return "NESTOUT handoff: bad grid dimensions";
-  if (g.mdc > 200) return "NESTOUT handoff: MDC > 200 (format reversion) is not supported";
-  if (int64_t(g.mxc) * g.myc != int64_t(g.kgrpnt.size())) return "NESTOUT handoff: KGRPNT size";
+  if (g.optg != 1) return pre + "only regular grids (OPTG=1) are supported";
+  if (g.oned) return pre + "1-D computations are not supported (SWAN refuses NEST with ONED)";
+  if (g.numobs > 0) return pre + "obstacles (CROSS) are not supported";
+  if (g.nstatm != 0) return pre + "nonstationary output (TIME blocks) is not supported";
+  if (g.kreptx != 0) return pre + "repeating grids (KREPTX) are not supported";
+  if (g.inrhog != 0) return pre + "INRHOG=1 (energy densities) is not validated";
+  if (g.dec_spec != 4) return pre + "only the default spectral output precision (NDEC=4) is supported";
+  if (freq_kind == kAFreq && g.icur != 0)
+    return pre + "ABS frequency (OTYPE=-2) with currents (ICUR != 0) is not supported";
+  if (g.mxc < 2 || g.myc < 2 || g.mcgrd < 2 || g.mdc < 1 || g.msc < 1) return pre + "bad grid dimensions";
+  if (g.msc > kMaxMsc) return pre + "MSC exceeds kMaxMsc";
+  if (g.mdc > 200) return pre + "MDC > 200 (format reversion) is not supported";
+  if (int64_t(g.mxc) * g.myc != int64_t(g.kgrpnt.size())) return pre + "KGRPNT size";
   if (g.spcsig.size() != static_cast<size_t>(g.msc) || g.spcdir1.size() != static_cast<size_t>(g.mdc))
-    return "NESTOUT handoff: SPCSIG/SPCDIR size";
+    return pre + "SPCSIG/SPCDIR size";
   for (int32_t k : g.kgrpnt)
-    if (k < 1 || k > g.mcgrd) return "NESTOUT handoff: KGRPNT value out of [1, MCGRD]";
-  if (!(g.dx > 0.0f) || !(g.dy > 0.0f) || !std::isfinite(g.pi)) return "NESTOUT handoff: bad DX/DY/PI";
-  if (n.mxn < 1 || n.myn < 1 || int64_t(n.mxn) + n.myn > 5000000) return "NESTOUT handoff: bad MXN/MYN";
-  if (!std::isfinite(n.xpn) || !std::isfinite(n.ypn) || !std::isfinite(n.alpn) || !std::isfinite(n.xlenn) ||
-      !std::isfinite(n.ylenn))
-    return "NESTOUT handoff: NGRID values not finite";
+    if (k < 1 || k > g.mcgrd) return pre + "KGRPNT value out of [1, MCGRD]";
+  if (!(g.dx > 0.0f) || !(g.dy > 0.0f) || !std::isfinite(g.dx) || !std::isfinite(g.dy) || !std::isfinite(g.pi) ||
+      !(g.pi > 0.0f))
+    return pre + "bad DX/DY/PI";
+  if (!std::isfinite(g.xpc) || !std::isfinite(g.ypc) || !std::isfinite(g.alpc) || !std::isfinite(g.dnorth) ||
+      !std::isfinite(g.depmin) || !std::isfinite(g.xoffs) || !std::isfinite(g.yoffs) || !std::isfinite(g.ovexcv1) ||
+      !std::isfinite(g.ovexcv2) || !std::isfinite(g.ovexcv4) || !std::isfinite(g.ovexcv22))
+    return pre + "non-finite ParentGrid scalar";
+  if (xp.empty() || xp.size() != yp.size()) return pre + "no output locations";
+  if (xp.size() > static_cast<size_t>(kMaxAsciiLoc))
+    return pre + std::to_string(xp.size()) + " output locations (exceeds SWAN I6 ASCII limit " +
+           std::to_string(kMaxAsciiLoc) + ")";
+  const int32_t mip = static_cast<int32_t>(xp.size());
+  if (int64_t(mip) * int64_t(g.msc) * int64_t(g.mdc) > kMaxValues)
+    return pre + "n_loc*msc*mdc exceeds kMaxValues";
 
   NestPlan p;
+  p.mip = mip;
   p.mcgrd = g.mcgrd;
   p.mdc = g.mdc;
   p.msc = g.msc;
   p.spcsig = g.spcsig;
   p.sc.depmin = g.depmin;
   p.sc.ovexcv4 = g.ovexcv4;
-  p.sc.ofac = 1.0f;  // INRHOG = 0 (swanout2.ftn:1964-1968)
+  p.sc.ofac = 1.0f;  // INRHOG = 0 (swanout2.ftn:1889-1893)
   p.sc.pow10dec = powisf2(10.0f, -g.dec_spec);
   p.sc.pi = g.pi;
   p.sc.mdc = g.mdc;
   p.sc.msc = g.msc;
 
-  // ---- NGRID output points, SWREPS swanpre2.ftn:902-947 (READXY swanser.ftn:150-187)
-  auto readxy = [&](double v, float off) -> float {
-    if (!eqreal(off, static_cast<float>(v))) return static_cast<float>(v - static_cast<double>(off));
-    return 0.0f;  // OPTG = 1
-  };
-  const float xpcn = readxy(n.xpn, g.xoffs), ypcn = readxy(n.ypn, g.yoffs);
-  const float pi2 = 2.0f * g.pi;  // PI2 = 2.*PI swanmain.ftn:1273
-  const float altnp = n.alpn / 360.0f;
-  const float ang = pi2 * (altnp - static_cast<float>(fnint(altnp)));
-  std::vector<float> xp, yp;
-  xp.reserve(2 * static_cast<size_t>(n.mxn + n.myn));
-  yp.reserve(xp.capacity());
-  float xf = xpcn, yf = ypcn;
-  for (int i = 1; i <= 4; ++i) {
-    int32_t inte = n.mxn;
-    float alon = n.xlenn;
-    const float angle = ang + pi2 * (90.0f * static_cast<float>(i - 1)) / 360.0f;
-    if (i == 2 || i == 4) {
-      inte = n.myn;
-      alon = n.ylenn;
-    }
-    const float xi = xf, yi = yf;
-    float sa = 0.0f, ca = 0.0f;
-    sincosf(angle, &sa, &ca);
-    xf = xi + alon * ca;
-    yf = yi + alon * sa;
-    for (int32_t kk = 1; kk <= inte; ++kk) {
-      xp.push_back(xi + static_cast<float>(kk) * (xf - xi) / static_cast<float>(inte));
-      yp.push_back(yi + static_cast<float>(kk) * (yf - yi) / static_cast<float>(inte));
-    }
-  }
-  if (xp.size() > static_cast<size_t>(kMaxLoc))
-    return "NESTOUT handoff: " + std::to_string(xp.size()) + " output locations (more than a boundary may hold, " +
-           std::to_string(kMaxLoc) + ")";
-  const int32_t mip = static_cast<int32_t>(xp.size());
-  p.mip = mip;
-
-  // ---- SWOEXC swanout1.ftn:1394-1403 (OPTG = 1), transformation swanmain.ftn:3963-3966
+  // ---- SWOEXC swanout1.ftn:1393-1417 (OPTG = 1), transformation swanmain.ftn:3963-3966
   float sinpc = 0.0f, cospc = 0.0f;
   sincosf(g.alpc, &sinpc, &cospc);
   const float xcp = -(g.xpc * cospc) - g.ypc * sinpc;
@@ -128,10 +155,14 @@ std::string build_plan(const ParentGrid& g, const NestGridSpec& n, NestPlan* out
   std::vector<float> xc(static_cast<size_t>(mip)), yc(static_cast<size_t>(mip));
   for (int32_t ip = 0; ip < mip; ++ip) {
     const size_t u = static_cast<size_t>(ip);
+    if (!std::isfinite(xp[u]) || !std::isfinite(yp[u]))
+      return pre + "non-finite output coordinate at location " + std::to_string(ip + 1);
     float x = (xcp + xp[u] * cospc + yp[u] * sinpc) / g.dx;
     xc[u] = x - static_cast<float>(g.mxf) + 1.0f;
     float y = (ycp - xp[u] * sinpc + yp[u] * cospc) / g.dy;
     yc[u] = y - static_cast<float>(g.myf) + 1.0f;
+    if (!std::isfinite(xc[u]) || !std::isfinite(yc[u]))
+      return pre + "non-finite computational coordinate at location " + std::to_string(ip + 1);
   }
 
   auto kg = [&](int32_t jx, int32_t jy) -> int32_t {  // KGRPNT(JX,JY), 1-based arguments
@@ -140,12 +171,14 @@ std::string build_plan(const ParentGrid& g, const NestGridSpec& n, NestPlan* out
   auto in_range = [&](int32_t jx, int32_t jy) { return jx >= 1 && jx <= g.mxc && jy >= 1 && jy <= g.myc; };
 
   p.pts.assign(static_cast<size_t>(mip), PlanPoint{});
+  const float xc_hi = static_cast<float>(g.mxc) + 1.0f;
+  const float yc_hi = static_cast<float>(g.myc) + 1.0f;
   for (int32_t ip = 0; ip < mip; ++ip) {
     PlanPoint& q = p.pts[static_cast<size_t>(ip)];
     std::memset(&q, 0, sizeof q);
     const float XC = xc[static_cast<size_t>(ip)], YC = yc[static_cast<size_t>(ip)];
-    // ---- SWIPOL swanout1.ftn:2989-3036
-    if (XC <= -0.5f || YC <= -0.5f) {
+    // ---- SWIPOL swanout1.ftn:2989-3036 (guard high bound before fint to avoid signed int32 UB)
+    if (XC <= -0.5f || YC <= -0.5f || XC > xc_hi || YC > yc_hi) {
       q.ip_static_exc = 1;
     } else {
       bool outsid = false;
@@ -169,7 +202,7 @@ std::string build_plan(const ParentGrid& g, const NestGridSpec& n, NestPlan* out
                         static_cast<double>(sx2 * sy2)};
         double sum = 0.0;
         for (int jc = 0; jc < 4; ++jc) {
-          if (!in_range(jx[jc], jy[jc])) return "NESTOUT handoff: SWIPOL corner outside KGRPNT (location " + std::to_string(ip + 1) + ")";
+          if (!in_range(jx[jc], jy[jc])) return pre + "SWIPOL corner outside KGRPNT (location " + std::to_string(ip + 1) + ")";
           const int32_t indx = kg(jx[jc], jy[jc]);
           q.ip_indx[jc] = indx - 1;
           if (ww[jc] < static_cast<double>(0.01f)) {
@@ -187,7 +220,7 @@ std::string build_plan(const ParentGrid& g, const NestGridSpec& n, NestPlan* out
         q.ip_sumww = sum;
       }
     }
-    // ---- SWCMSP swanout2.ftn:2251-2262 range test (KREPTX = 0)
+    // ---- SWCMSP swanout2.ftn:2257-2263 range test (KREPTX = 0)
     bool nodata = false;
     if (XC < -0.01f) nodata = true;
     if (XC > static_cast<float>(g.mxc - 1) + 0.01f) nodata = true;
@@ -223,7 +256,7 @@ std::string build_plan(const ParentGrid& g, const NestGridSpec& n, NestPlan* out
       float ww[4] = {sx1 * sy1, sx2 * sy1, sx1 * sy2, sx2 * sy2};
       float sum = 0.0f;
       for (int jc = 0; jc < 4; ++jc) {
-        if (!in_range(jx[jc], jy[jc])) return "NESTOUT handoff: SWOINA corner outside KGRPNT (location " + std::to_string(ip + 1) + ")";
+        if (!in_range(jx[jc], jy[jc])) return pre + "SWOINA corner outside KGRPNT (location " + std::to_string(ip + 1) + ")";
         const int32_t indx = kg(jx[jc], jy[jc]);
         q.sp_indx[jc] = indx - 1;
         if (ww[jc] < 0.01f) {
@@ -247,29 +280,39 @@ std::string build_plan(const ParentGrid& g, const NestGridSpec& n, NestPlan* out
     if (nodata) ++p.n_static_nodata;
   }
 
-  // ---- file-equivalent header (SWSPEC swanout2.ftn:1980-2054), values as a reader gets them
+  // ---- file-equivalent header (SWSPEC swanout2.ftn:1906-1975), values as a reader gets them
+  const float pi2 = 2.0f * g.pi;  // PI2 = 2.*PI swanmain.ftn:1273
   NestBnd& h = p.header;
   h.resize(mip, g.msc, g.mdc);
   h.coord_kind = g.kspher ? kLonLat : kLocations;
-  h.freq_kind = kRFreq;  // NESTOUT = 'SPRC' (relative frequency)
+  h.freq_kind = freq_kind;  // SPRC -> RFREQ (NESTOUT / SPECOUT REL), SPEC -> AFREQ (SPECOUT ABS)
   h.dir_kind = g.bnaut ? kNDir : kCDir;
   h.quant_kind = kVaDens;
   h.exc_value = g.ovexcv22;
   {
-    // E14.4 text → REAL as list-directed READ gives it
+    // E14.4 text → REAL as list-directed READ gives it; fail closed if OVEXCV(22) overflows E14.4
     const std::string t = fortran_e(static_cast<double>(g.ovexcv22), 14, 4);
+    if (t.find('*') != std::string::npos) return pre + "OVEXCV(22) is not representable as E14.4";
     h.exc_value = std::strtof(t.c_str(), nullptr);
+    if (!std::isfinite(h.exc_value)) return pre + "OVEXCV(22) is not finite";
   }
   h.head_line = std::string("SWAN   1") + std::string(32, ' ') + "Swan standard spectral file, version";
   h.comments = {"$   Data produced by SWAN version " + g.vertxt, "$   Project: " + g.projid + ";  run number: " + g.projnr};
   const char* cf = g.kspher ? "%12.6f" : "%14.4f";
+  const size_t cw = g.kspher ? 12u : 14u;
   for (int32_t ip = 0; ip < mip; ++ip) {
     const size_t u = static_cast<size_t>(ip);
-    // SWOEXD swanout1.ftn:2853-2861: VOQ(IP,1) = XP + XOFFS unless EQREAL(XP, OVEXCV(1)); written DBLE()
+    // SWOEXD swanout1.ftn:2853-2862: VOQ(IP,1) = XP + XOFFS unless EQREAL(XP, OVEXCV(1)); written DBLE()
     const float vx = eqreal(xp[u], g.ovexcv1) ? xp[u] : xp[u] + g.xoffs;
     const float vy = eqreal(yp[u], g.ovexcv2) ? yp[u] : yp[u] + g.yoffs;
-    h.xy[2 * u] = std::strtod(fmt(cf, static_cast<double>(vx)).c_str(), nullptr);
-    h.xy[2 * u + 1] = std::strtod(fmt(cf, static_cast<double>(vy)).c_str(), nullptr);
+    if (!std::isfinite(vx) || !std::isfinite(vy))
+      return pre + "non-finite output coordinate at location " + std::to_string(ip + 1);
+    const std::string sx = fmt(cf, static_cast<double>(vx));
+    const std::string sy = fmt(cf, static_cast<double>(vy));
+    if (sx.size() != cw || sy.size() != cw)
+      return pre + "coordinate at location " + std::to_string(ip + 1) + " exceeds SWAN ASCII field width";
+    h.xy[2 * u] = std::strtod(sx.c_str(), nullptr);
+    h.xy[2 * u + 1] = std::strtod(sy.c_str(), nullptr);
   }
   for (int32_t is = 0; is < g.msc; ++is)
     h.freq_hz[static_cast<size_t>(is)] =
@@ -281,7 +324,7 @@ std::string build_plan(const ParentGrid& g, const NestGridSpec& n, NestPlan* out
   }
   h.values.clear();  // the header carries no spectra (finalize adds them; device values stay on the device)
   h.values.shrink_to_fit();
-  h.producer = "swg nest_handoff (SWAN 41.51 SWOUTP/SWSPEC/SWCMSP/SWOINA/WRSPEC)";
+  h.producer = producer;
   h.source = g.source;
   p.xp = xp;
   p.yp = yp;
@@ -289,6 +332,144 @@ std::string build_plan(const ParentGrid& g, const NestGridSpec& n, NestPlan* out
   p.yc = yc;
   *out = std::move(p);
   return "";
+}
+}  // namespace
+
+bool parse_points_file(const std::string& text, std::vector<double>* xy, std::string* err) {
+  auto fail = [&](const std::string& msg) {
+    if (xy) xy->clear();
+    if (err) *err = msg;
+    return false;
+  };
+  if (!xy) return fail("parse_points_file: null output");
+  xy->clear();
+  if (err) err->clear();
+  std::vector<double> vals;
+  size_t pos = 0;
+  size_t line_no = 0;
+  const size_t n = text.size();
+  // Strict one-pair-per-record subset of SWAN 41.51 REFIXY (swanser.ftn:279: READ(NDS,*) XTMP, YTMP).
+  // Blank lines are skipped (matches Fortran); every non-blank line MUST have exactly 2 finite decimal
+  // coordinates (comments '$','!','#' and multi-pair or 1-token lines are refused fail-closed).
+  while (pos < n) {
+    ++line_no;
+    size_t nl = text.find('\n', pos);
+    if (nl == std::string::npos) nl = n;
+    for (size_t k = pos; k < nl; ++k) {
+      const unsigned char c = static_cast<unsigned char>(text[k]);
+      if (c == 0 || (c < 0x20 && c != '\t' && c != '\r') || c == 0x7f)
+        return fail("points file line " + std::to_string(line_no) + ": control character");
+    }
+    double pair[2] = {0.0, 0.0};
+    int count = 0;
+    size_t k = pos;
+    while (k < nl) {
+      while (k < nl && (text[k] == ' ' || text[k] == '\t' || text[k] == '\r')) ++k;
+      if (k >= nl) break;
+      const size_t s = k;
+      while (k < nl && text[k] != ' ' && text[k] != '\t' && text[k] != '\r') ++k;
+      if (count >= 2)
+        return fail("points file line " + std::to_string(line_no) +
+                    ": expected exactly 2 coordinates per record (SWAN REFIXY discards trailing values)");
+      const std::string tok = text.substr(s, k - s);
+      if (!parse_decimal_f64(tok, &pair[count]))
+        return fail("points file line " + std::to_string(line_no) + ": invalid coordinate '" + tok + "'");
+      ++count;
+    }
+    if (count == 1)
+      return fail("points file line " + std::to_string(line_no) + ": expected 2 coordinates on record, got 1");
+    if (count == 2) {
+      if (vals.size() >= static_cast<size_t>(kMaxAsciiLoc) * 2u)
+        return fail("points file exceeds SWAN I6 ASCII limit (" + std::to_string(kMaxAsciiLoc) + ")");
+      vals.push_back(pair[0]);
+      vals.push_back(pair[1]);
+    }
+    pos = nl < n ? nl + 1 : n;
+  }
+  if (vals.empty()) return fail("points file contains no coordinates");
+  *xy = std::move(vals);
+  return true;
+}
+
+std::string build_plan(const ParentGrid& g, const NestGridSpec& n, NestPlan* out) {
+  if (n.mxn < 1 || n.myn < 1 || int64_t(n.mxn) + n.myn > 5000000) return "NESTOUT handoff: bad MXN/MYN";
+  if (2 * (int64_t(n.mxn) + n.myn) > kMaxAsciiLoc)
+    return "NESTOUT handoff: " + std::to_string(2 * (int64_t(n.mxn) + n.myn)) +
+           " output locations (exceeds SWAN I6 ASCII limit " + std::to_string(kMaxAsciiLoc) + ")";
+  if (!std::isfinite(n.xpn) || !std::isfinite(n.ypn) || !std::isfinite(n.alpn) || !std::isfinite(n.xlenn) ||
+      !std::isfinite(n.ylenn))
+    return "NESTOUT handoff: NGRID values not finite";
+  if (!std::isfinite(g.pi) || !std::isfinite(g.xoffs) || !std::isfinite(g.yoffs))
+    return "NESTOUT handoff: bad PI/XOFFS/YOFFS";
+
+  // ---- NGRID output points, SWREPS swanpre2.ftn:902-947 (READXY swanser.ftn:150-187)
+  auto readxy = [&](double v, float off) -> float {
+    if (!eqreal(off, static_cast<float>(v))) return static_cast<float>(v - static_cast<double>(off));
+    return 0.0f;  // OPTG = 1
+  };
+  const float xpcn = readxy(n.xpn, g.xoffs), ypcn = readxy(n.ypn, g.yoffs);
+  const float pi2 = 2.0f * g.pi;  // PI2 = 2.*PI swanmain.ftn:1273
+  const float altnp = n.alpn / 360.0f;
+  const float ang = pi2 * (altnp - static_cast<float>(fnint(altnp)));
+  std::vector<float> xp, yp;
+  xp.reserve(2 * static_cast<size_t>(n.mxn + n.myn));
+  yp.reserve(xp.capacity());
+  float xf = xpcn, yf = ypcn;
+  for (int i = 1; i <= 4; ++i) {
+    int32_t inte = n.mxn;
+    float alon = n.xlenn;
+    const float angle = ang + pi2 * (90.0f * static_cast<float>(i - 1)) / 360.0f;
+    if (i == 2 || i == 4) {
+      inte = n.myn;
+      alon = n.ylenn;
+    }
+    const float xi = xf, yi = yf;
+    float sa = 0.0f, ca = 0.0f;
+    sincosf(angle, &sa, &ca);
+    xf = xi + alon * ca;
+    yf = yi + alon * sa;
+    for (int32_t kk = 1; kk <= inte; ++kk) {
+      xp.push_back(xi + static_cast<float>(kk) * (xf - xi) / static_cast<float>(inte));
+      yp.push_back(yi + static_cast<float>(kk) * (yf - yi) / static_cast<float>(inte));
+    }
+  }
+  return build_plan_core(g, xp, yp, kRFreq, "NESTOUT handoff",
+                         "swg nest_handoff (SWAN 41.51 SWOUTP/SWSPEC/SWCMSP/SWOINA/WRSPEC)", out);
+}
+
+std::string build_plan_points(const ParentGrid& g, const std::vector<double>& xy, FreqKind freq_kind, NestPlan* out) {
+  if (!g.have_inrhog) return "SPECOUT handoff: ParentGrid missing INRHOG attestation (regenerate capsule with current swghost)";
+  if (!g.have_dec_spec) return "SPECOUT handoff: ParentGrid missing DEC_SPEC attestation (regenerate capsule with current swghost)";
+  if (!g.have_ovexcv) return "SPECOUT handoff: ParentGrid missing OVEXCV(1,2,4,22) attestation (regenerate capsule with current swghost)";
+  if (!g.have_xoffs || !g.have_yoffs) return "SPECOUT handoff: ParentGrid missing XOFFS/YOFFS attestation";
+  if (!g.have_bnaut) return "SPECOUT handoff: ParentGrid missing BNAUT attestation";
+  if (xy.empty() || (xy.size() % 2u) != 0u)
+    return "SPECOUT handoff: xy must contain an even, non-zero count of coordinates";
+  const size_t n = xy.size() / 2u;
+  if (n > static_cast<size_t>(kMaxAsciiLoc))
+    return "SPECOUT handoff: " + std::to_string(n) + " output locations (exceeds SWAN I6 ASCII limit " +
+           std::to_string(kMaxAsciiLoc) + ")";
+  if (!std::isfinite(g.xoffs) || !std::isfinite(g.yoffs)) return "SPECOUT handoff: non-finite XOFFS/YOFFS";
+
+  // ---- POINTS output coordinates, SWREPS swanpre2.ftn:536-600 + REFIXY swanser.ftn:279-298
+  auto readxy = [&](double v, float off) -> float {
+    if (!eqreal(off, static_cast<float>(v))) return static_cast<float>(v - static_cast<double>(off));
+    return 0.0f;  // OPTG = 1
+  };
+  std::vector<float> xp(n), yp(n);
+  for (size_t i = 0; i < n; ++i) {
+    const double x = xy[2 * i], y = xy[2 * i + 1];
+    if (!std::isfinite(x) || !std::isfinite(y))
+      return "SPECOUT handoff: non-finite coordinate at location " + std::to_string(i + 1);
+    const float xf = readxy(x, g.xoffs);
+    const float yf = readxy(y, g.yoffs);
+    if (!std::isfinite(xf) || !std::isfinite(yf))
+      return "SPECOUT handoff: coordinate overflows float at location " + std::to_string(i + 1);
+    xp[i] = xf;
+    yp[i] = yf;
+  }
+  return build_plan_core(g, xp, yp, freq_kind, "SPECOUT handoff",
+                         "swg nest_handoff (SWAN 41.51 SWREPS/REFIXY/SWOUTP/SWSPEC/SWCMSP/SWOINA/WRSPEC)", out);
 }
 
 void extract_cpu(const NestPlan& p, const float* ac2, const float* dep2, ExtractRaw* raw) {
@@ -411,10 +592,17 @@ std::string parent_from_capsule(const std::string& path, ParentGrid* g, std::vec
 
 std::string parent_from_capsule_bytes(std::vector<uint8_t> bytes, const std::string& path, ParentGrid* g,
                                       std::vector<float>* dep2) {
+  if (!g || !dep2) return "capsule: null output";
   Capsule c;
   std::string err;
   if (!c.parse(std::move(bytes), &err)) return "capsule " + path + ": " + err;
   ParentGrid r;
+  r.have_inrhog = false;
+  r.have_dec_spec = false;
+  r.have_ovexcv = false;
+  r.have_xoffs = false;
+  r.have_yoffs = false;
+  r.have_bnaut = false;
   int32_t jdp2 = 0, mcmvar = 0;
   bool oned = false;
   struct I {
@@ -423,11 +611,28 @@ std::string parent_from_capsule_bytes(std::vector<uint8_t> bytes, const std::str
   };
   for (const I& i : {I{"MXC", &r.mxc}, I{"MYC", &r.myc}, I{"MCGRD", &r.mcgrd}, I{"MDC", &r.mdc}, I{"MSC", &r.msc},
                      I{"MXF", &r.mxf}, I{"MYF", &r.myf}, I{"KREPTX", &r.kreptx}, I{"OPTG", &r.optg},
-                     I{"KSPHER", &r.kspher}, I{"NUMOBS", &r.numobs}, I{"NSTATM", &r.nstatm}, I{"JDP2", &jdp2},
-                     I{"MCMVAR", &mcmvar}})
+                     I{"KSPHER", &r.kspher}, I{"NUMOBS", &r.numobs}, I{"NSTATM", &r.nstatm}, I{"ICUR", &r.icur},
+                     I{"JDP2", &jdp2}, I{"MCMVAR", &mcmvar}})
     if (!c.get_i32(i.n, i.v)) return std::string("capsule: missing i32 ") + i.n;
   if (!c.get_logical("ONED", &oned)) return "capsule: missing ONED";
   r.oned = oned ? 1 : 0;
+  int32_t inrhog_c = 0, dec_spec_c = 4, bnaut_i = 0;
+  if (c.get_i32("INRHOG", &inrhog_c)) {
+    r.inrhog = inrhog_c;
+    r.have_inrhog = true;
+  }
+  if (c.get_i32("DEC_SPEC", &dec_spec_c)) {
+    r.dec_spec = dec_spec_c;
+    r.have_dec_spec = true;
+  }
+  bool bnaut = true;
+  if (c.get_logical("BNAUT", &bnaut)) {
+    r.bnaut = bnaut ? 1 : 0;
+    r.have_bnaut = true;
+  } else if (c.get_i32("BNAUT", &bnaut_i)) {
+    r.bnaut = bnaut_i ? 1 : 0;
+    r.have_bnaut = true;
+  }
   struct F {
     const char* n;
     float* v;
@@ -436,6 +641,28 @@ std::string parent_from_capsule_bytes(std::vector<uint8_t> bytes, const std::str
                      F{"PI", &r.pi}, F{"DNORTH", &r.dnorth}, F{"DEPMIN", &r.depmin}, F{"RHO", &r.rho},
                      F{"GRAV", &r.grav}})
     if (!c.get_f32(f.n, f.v)) return std::string("capsule: missing f32 ") + f.n;
+  float xoffs_c = 0.0f, yoffs_c = 0.0f;
+  bool lxoffs = true;
+  const bool have_lx = c.get_logical("LXOFFS", &lxoffs);
+  if ((!have_lx || lxoffs) && c.get_f32("XOFFS", &xoffs_c)) {
+    r.xoffs = xoffs_c;
+    r.have_xoffs = true;
+  }
+  if ((!have_lx || lxoffs) && c.get_f32("YOFFS", &yoffs_c)) {
+    r.yoffs = yoffs_c;
+    r.have_yoffs = true;
+  }
+  r.ovexcv1 = r.kspher ? -999.0f : -1.e10f;  // swanpre1.ftn:835-841 / swanmain.ftn:1926-1938
+  r.ovexcv2 = r.ovexcv1;
+  float ov1 = 0.0f, ov2 = 0.0f, ov4 = 0.0f, ov22 = 0.0f;
+  if (c.get_f32("OVEXCV1", &ov1) && c.get_f32("OVEXCV2", &ov2) && c.get_f32("OVEXCV4", &ov4) &&
+      c.get_f32("OVEXCV22", &ov22)) {
+    r.ovexcv1 = ov1;
+    r.ovexcv2 = ov2;
+    r.ovexcv4 = ov4;
+    r.ovexcv22 = ov22;
+    r.have_ovexcv = true;
+  }
   uint64_t n = 0;
   const int32_t* kg = c.i32_array("KGRPNT", &n);
   if (!kg || n != static_cast<uint64_t>(int64_t(r.mxc) * r.myc)) return "capsule: KGRPNT missing or wrong size";
@@ -457,8 +684,6 @@ std::string parent_from_capsule_bytes(std::vector<uint8_t> bytes, const std::str
   if (!cd || mcmvar < 1 || n != static_cast<uint64_t>(int64_t(r.mcgrd) * mcmvar) || jdp2 < 1 || jdp2 > mcmvar)
     return "capsule: COMPDA/JDP2";
   dep2->assign(cd + int64_t(jdp2 - 1) * r.mcgrd, cd + int64_t(jdp2) * r.mcgrd);
-  r.ovexcv1 = r.kspher ? -999.0f : -1.e10f;  // swanpre1.ftn:835-841 / swanmain.ftn:1926-1938
-  r.ovexcv2 = r.ovexcv1;
   r.source = "capsule " + path;
   *g = std::move(r);
   return "";

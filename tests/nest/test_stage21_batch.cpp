@@ -967,6 +967,37 @@ void test_wind_inpgrid_swrbc() {
   check(!run(raw, sizeof(raw), w, xcg, ycg, kg_gap, &wx, &wy).empty(), "inpgrid refuses an unpopulated computational slot");
 }
 
+void test_v4_hetero_tiling_and_budget() {
+  using namespace swg::nest;
+  // Heterogeneous tiling: 10 hours with 10 distinct wlevs and 3 masks -> max_tile=4 yields 3 tiles (4, 4, 2)
+  // with truthful n_groups == 10 and deterministic (mask_id, wlev_bits, hour_idx) sort when group_by_wlev=true.
+  const std::vector<float> wlevs = {0.5f, -0.2f, 0.1f, -0.0f, 0.9f, -0.5f, 0.3f, 0.0f, 0.2f, -0.1f};
+  const std::vector<int32_t> mids = {1, 0, 1, -1, 0, 1, -1, 0, 1, 0};
+  std::vector<Stage21TilePlan> tiles;
+  int32_t ng = 0;
+  stage21_plan_tiles_hetero(wlevs, mids, 4, true, &tiles, &ng);
+  check(ng == 10, "hetero tiles reports truthful distinct (wlev, mask) count == 10");
+  check(tiles.size() == 3 && tiles[0].hour_indices.size() == 4 && tiles[1].hour_indices.size() == 4 &&
+            tiles[2].hour_indices.size() == 2,
+        "hetero tiles packs 10 distinct hours into [4, 4, 2]");
+  // Verify exact sort order: mask -1 (hours 3, 6) first, then mask 0 (1, 4, 7, 9), then mask 1 (0, 2, 5, 8)
+  std::vector<int32_t> flat;
+  for (const auto& t : tiles) flat.insert(flat.end(), t.hour_indices.begin(), t.hour_indices.end());
+  check(flat.size() == 10 && mids[static_cast<size_t>(flat[0])] == -1 && mids[static_cast<size_t>(flat[1])] == -1 &&
+            mids[static_cast<size_t>(flat[2])] == 0 && mids[static_cast<size_t>(flat[6])] == 1,
+        "hetero grouped tiles sort by (mask_id, wlev_bits, hour_idx)");
+  // Sequential packing when group_by_wlev=false
+  stage21_plan_tiles_hetero(wlevs, mids, 4, false, &tiles, &ng);
+  check(tiles.size() == 3 && tiles[0].hour_indices == std::vector<int32_t>({0, 1, 2, 3}) &&
+            tiles[1].hour_indices == std::vector<int32_t>({4, 5, 6, 7}) &&
+            tiles[2].hour_indices == std::vector<int32_t>({8, 9}),
+        "hetero ungrouped tiles chunk sequentially [0..3], [4..7], [8..9]");
+  // m1pos_budget_bytes monotonicity with ndepth (ndepth=8 > ndepth=1 for same B=8)
+  const uint64_t b1 = swg::m1pos_budget_bytes(8, 8, 4000, 36, 25, 7, 12000, 128, true, true, true, true, 5, 300, 0, false, false, false, 1);
+  const uint64_t b8 = swg::m1pos_budget_bytes(8, 8, 4000, 36, 25, 7, 12000, 128, true, true, true, true, 5, 300, 0, false, false, false, 8);
+  check(b8 > b1, "m1pos_budget_bytes accounts for ndepth=8 > ndepth=1");
+}
+
 int main() {
   test_wlev();
   test_wind();
@@ -978,6 +1009,7 @@ int main() {
   test_failure_code();
   test_botlev_svalqi();
   test_wind_inpgrid_swrbc();
+  test_v4_hetero_tiling_and_budget();
   if (g_fail) {
     std::fprintf(stderr, "stage21_batch_unit: %d failure(s)\n", g_fail);
     return 1;

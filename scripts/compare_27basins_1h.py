@@ -42,6 +42,8 @@ REPEAT_MIN_MARGIN_S = 180.0
 # Canonical SWAN MAT-5 field names (swanmain.ftn OVSNAM)
 SEVEN_CORE_FIELDS = ("Depth", "Hsig", "RTpeak", "Tm01", "Dir", "Dspr", "Qb")
 ALL_KNOWN_FIELDS = SEVEN_CORE_FIELDS + ("Ssurf",)
+# Strictly non-negative physical wave fields (wet finite GPU value < 0.0 ALWAYS FAILS; only Ssurf has L0505!)
+STRICT_NONNEG_FIELDS = ("Hsig", "RTpeak", "Tm01", "Dspr", "Qb")
 
 # Default GPU_TOLERANCES.md §2/§3 thresholds (overridable via --tolerances JSON)
 DEFAULT_TOLERANCES = {
@@ -2297,7 +2299,21 @@ def evaluate_mat_pair(
             }
         canon = canonical_field_name(vn)
         suf = _suffix(vn)
-        groups.setdefault(suf, {})[canon or vn] = vn
+        g_suf = groups.setdefault(suf, {})
+        key = canon or vn
+        if key in g_suf:
+            failures.append(
+                f"MAT-5 duplicate canonical field {key!r} in group [{suf or 'stat'}]: {g_suf[key]!r} vs {vn!r}"
+            )
+            return {
+                "verdict": "FAIL",
+                "preconditions": pre,
+                "total_bit_diffs": None,
+                "total_floats": 0,
+                "fields": {},
+                "failures": failures,
+            }
+        g_suf[key] = vn
 
     static_depth_vn = groups.get("", {}).get("Depth")
     wave_suffixes = [s for s in sorted(groups) if s != ""] or [""]
@@ -2331,10 +2347,30 @@ def evaluate_mat_pair(
         hsig_vn = gmap.get("Hsig")
         tm01_vn = gmap.get("Tm01")
 
-        first_vn = next(iter(gmap.values()))
-        nrow = g_mat[first_vn]["nrow"]
-        ncol = g_mat[first_vn]["ncol"]
+        ref_vn = depth_vn or hsig_vn or next(iter(gmap.values()))
+        nrow = g_mat[ref_vn]["nrow"]
+        ncol = g_mat[ref_vn]["ncol"]
         ncell = nrow * ncol
+
+        check_vns = list(gmap.values())
+        if depth_vn and depth_vn not in check_vns:
+            check_vns.append(depth_vn)
+        shape_errs = []
+        for vn_chk in sorted(set(check_vns)):
+            shp = (g_mat[vn_chk]["nrow"], g_mat[vn_chk]["ncol"])
+            if shp != (nrow, ncol):
+                shape_errs.append(f"{vn_chk} shape {shp} != mask/grid {ref_vn} shape {(nrow, ncol)}")
+        if shape_errs:
+            failures.append(f"grid_shape[{suf or 'stat'}]: " + "; ".join(shape_errs))
+            return {
+                "verdict": "FAIL",
+                "preconditions": pre,
+                "masks": masks_out,
+                "total_bit_diffs": None,
+                "total_floats": 0,
+                "fields": fields_out,
+                "failures": failures,
+            }
 
         g_dep = unpack_floats(g_mat[depth_vn]) if depth_vn else None
         c_dep = unpack_floats(c_mat[depth_vn]) if depth_vn else None
@@ -2347,6 +2383,8 @@ def evaluate_mat_pair(
         dry_diff = 0
         n_wet = 0
         dry_mask = bytearray(ncell)
+        gpu_dry_mask = bytearray(ncell)
+        cpu_dry_mask = bytearray(ncell)
         for i in range(ncell):
             gd = False
             cd = False
@@ -2360,6 +2398,10 @@ def evaluate_mat_pair(
                     gd = True
                 if _is_exc(c_hs[i]):
                     cd = True
+            if gd:
+                gpu_dry_mask[i] = 1
+            if cd:
+                cpu_dry_mask[i] = 1
             if gd != cd:
                 dry_diff += 1
             if cd or gd:
@@ -2434,7 +2476,9 @@ def evaluate_mat_pair(
 
             canon = canonical_field_name(vn)
             res = _score_single_field(
-                vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs, g_tm, c_tm, tol, pin_indices
+                vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs, g_tm, c_tm, tol, pin_indices,
+                g_raw=ge["raw"], c_raw=ce["raw"], dtype=ge["dtype"],
+                gpu_dry_mask=gpu_dry_mask, cpu_dry_mask=cpu_dry_mask,
             )
             fields_out[vn] = res
             if canon == "Depth" and res["pass"] is False:
@@ -2505,7 +2549,82 @@ def _resolve_spot_pins(spot_pins, nrow, ncol):
     return out, errs
 
 
-def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs, g_tm, c_tm, tol, pin_indices):
+def _count_ssurf_wet_neg(vn, ga, ca, bdiff, n, g_dry, c_dry, wet_min_raw, g_raw, c_raw, dtype):
+    """Count GPU/CPU negative wet Ssurf cells (< wet_min_raw) and IEEE-754 unmatched negatives (L0505)."""
+    if bdiff > 0:
+        if dtype == "f32":
+            fmt, fc = "I", "f"
+        elif dtype == "f64":
+            fmt, fc = "Q", "d"
+        else:
+            raise CompareError(f"{vn}: unsupported Ssurf dtype {dtype!r}")
+        if g_raw is None or c_raw is None:
+            ga_buf = array.array(fc, ga)
+            ca_buf = array.array(fc, ca)
+            if sys.byteorder != "little":
+                ga_buf.byteswap()
+                ca_buf.byteswap()
+            g_raw_b = ga_buf.tobytes()
+            c_raw_b = ca_buf.tobytes()
+        else:
+            g_raw_b = g_raw
+            c_raw_b = c_raw
+        g_bits = array.array(fmt)
+        c_bits = array.array(fmt)
+        g_bits.frombytes(g_raw_b)
+        c_bits.frombytes(c_raw_b)
+        if len(g_bits) != n or len(c_bits) != n:
+            raise CompareError(f"{vn}: raw bit buffer length mismatch ({len(g_bits)}, {len(c_bits)} vs {n})")
+    else:
+        g_bits = None
+        c_bits = None
+
+    wet_neg_gpu = 0
+    wet_neg_cpu = 0
+    wet_neg_unmatched = 0
+    min_wet_raw = None
+    min_wet_raw_cpu = None
+    for i in range(n):
+        g_wet_nonexc = (not g_dry[i]) and (not _is_exc(ga[i]))
+        c_wet_nonexc = (not c_dry[i]) and (not _is_exc(ca[i]))
+        g_wet_finite = g_wet_nonexc and math.isfinite(ga[i])
+        c_wet_finite = c_wet_nonexc and math.isfinite(ca[i])
+        if g_wet_nonexc:
+            gv = float(ga[i])
+            if g_wet_finite and (min_wet_raw is None or gv < min_wet_raw):
+                min_wet_raw = gv
+            if gv < wet_min_raw:
+                wet_neg_gpu += 1
+                bits_eq = (bdiff == 0) if g_bits is None else (g_bits[i] == c_bits[i])
+                if (not g_wet_finite) or (not c_wet_finite) or (not bits_eq):
+                    wet_neg_unmatched += 1
+        if c_wet_nonexc:
+            cv = float(ca[i])
+            if c_wet_finite and (min_wet_raw_cpu is None or cv < min_wet_raw_cpu):
+                min_wet_raw_cpu = cv
+            if cv < wet_min_raw:
+                wet_neg_cpu += 1
+    return {
+        "min_wet_raw": min_wet_raw,
+        "min_wet_raw_cpu": min_wet_raw_cpu,
+        "wet_neg_gpu": wet_neg_gpu,
+        "wet_neg_cpu": wet_neg_cpu,
+        "wet_neg_unmatched": wet_neg_unmatched,
+    }
+
+
+def _score_single_field(
+    vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs, g_tm, c_tm, tol, pin_indices,
+    g_raw=None, c_raw=None, dtype="f32", gpu_dry_mask=None, cpu_dry_mask=None,
+):
+    g_dry = dry_mask if gpu_dry_mask is None else gpu_dry_mask
+    c_dry = dry_mask if cpu_dry_mask is None else cpu_dry_mask
+    strict_wet_neg = (
+        sum(1 for i in range(n) if (not g_dry[i]) and (not _is_exc(ga[i])) and ga[i] < 0.0)
+        if canon in STRICT_NONNEG_FIELDS
+        else 0
+    )
+
     exc_diff = 0
     inf_cnt = 0
     if bdiff > 0:
@@ -2519,7 +2638,7 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
             if math.isinf(ga[i]):
                 inf_cnt += 1
     if inf_cnt > 0:
-        return {
+        out_inf = {
             "canonical": canon or vn,
             "bit_diffs": bdiff,
             "n_eval": n,
@@ -2528,6 +2647,27 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
             "pass": False,
             "reason": f"non-finite +/-inf values detected ({inf_cnt} cells)",
         }
+        if canon == "Ssurf":
+            sn = _count_ssurf_wet_neg(
+                vn, ga, ca, bdiff, n, g_dry, c_dry, tol["Ssurf"]["wet_min_raw"], g_raw, c_raw, dtype
+            )
+            out_inf.update({
+                "min_wet_raw": sn["min_wet_raw"],
+                "min_wet_raw_cpu": sn["min_wet_raw_cpu"],
+                "wet_neg_lt_m1e6_cells": sn["wet_neg_gpu"],
+                "wet_neg": sn["wet_neg_gpu"],
+                "wet_neg_cpu": sn["wet_neg_cpu"],
+                "wet_neg_unmatched": sn["wet_neg_unmatched"],
+                "reason": (
+                    f"non-finite +/-inf values detected ({inf_cnt} cells); "
+                    f"wet_neg={sn['wet_neg_gpu']} wet_neg_cpu={sn['wet_neg_cpu']} "
+                    f"wet_neg_unmatched={sn['wet_neg_unmatched']}"
+                ),
+            })
+        elif canon in STRICT_NONNEG_FIELDS:
+            out_inf["wet_neg"] = strict_wet_neg
+            out_inf["reason"] = f"non-finite +/-inf values detected ({inf_cnt} cells); wet_neg={strict_wet_neg}"
+        return out_inf
 
     # --- Depth (§2 Hard Precondition: 100% <= 1e-4 m) ---
     if canon == "Depth":
@@ -2580,7 +2720,7 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
                 if d > max(ft["cap_abs"], ft["cap_rel"] * abs(ca[i])):
                     n_cap_fail += 1
         frac = n_within / max(1, n_eval)
-        ok = exc_diff == 0 and n_cap_fail == 0 and (n_eval == 0 or frac >= ft["min_frac"])
+        ok = exc_diff == 0 and n_cap_fail == 0 and strict_wet_neg == 0 and (n_eval == 0 or frac >= ft["min_frac"])
         return {
             "canonical": "Hsig",
             "bit_diffs": bdiff,
@@ -2589,8 +2729,12 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
             "frac_within": round(frac, 8),
             "max_abs": max_abs,
             "cap_fails": n_cap_fail,
+            "wet_neg": strict_wet_neg,
             "pass": ok,
-            "reason": "" if ok else f"exc={exc_diff} frac={frac:.6f} (<{ft['min_frac']}) cap_fails={n_cap_fail} max_abs={max_abs:.6g}",
+            "reason": "" if ok else (
+                f"exc={exc_diff} frac={frac:.6f} (<{ft['min_frac']}) cap_fails={n_cap_fail} "
+                f"wet_neg={strict_wet_neg} max_abs={max_abs:.6g}"
+            ),
         }
 
     # --- RTpeak (E05: ref Hsig >= 0.05 m + Tm01 bin-switcher + spot pins) ---
@@ -2635,7 +2779,13 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
             if abs(ga[idx] - ca[idx]) > ft["spot_pin_abs"]:
                 pin_fails += 1
         frac = n_within / max(1, n_eval)
-        ok = exc_diff == 0 and n_hard_fail == 0 and pin_fails == 0 and (n_eval == 0 or frac >= ft["min_frac"])
+        ok = (
+            exc_diff == 0
+            and n_hard_fail == 0
+            and pin_fails == 0
+            and strict_wet_neg == 0
+            and (n_eval == 0 or frac >= ft["min_frac"])
+        )
         return {
             "canonical": "RTpeak",
             "bit_diffs": bdiff,
@@ -2647,10 +2797,11 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
             "spot_pin_fails": pin_fails,
             "spot_pins_outside_e05": pins_outside_e05,
             "max_abs": max_abs,
+            "wet_neg": strict_wet_neg,
             "pass": ok,
             "reason": "" if ok else (
                 f"exc={exc_diff} frac={frac:.6f} (<{ft['min_frac']}) hard_fails={n_hard_fail} "
-                f"pin_fails={pin_fails} max_abs={max_abs:.6g}"
+                f"pin_fails={pin_fails} wet_neg={strict_wet_neg} max_abs={max_abs:.6g}"
             ),
         }
 
@@ -2674,7 +2825,7 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
             if d > max(ft["cap_abs"], ft["cap_rel"] * abs(ca[i])):
                 n_cap_fail += 1
         frac = n_within / max(1, n_eval)
-        ok = exc_diff == 0 and n_cap_fail == 0 and (n_eval == 0 or frac >= ft["min_frac"])
+        ok = exc_diff == 0 and n_cap_fail == 0 and strict_wet_neg == 0 and (n_eval == 0 or frac >= ft["min_frac"])
         return {
             "canonical": "Tm01",
             "bit_diffs": bdiff,
@@ -2683,8 +2834,12 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
             "frac_within": round(frac, 8),
             "max_abs": max_abs,
             "cap_fails": n_cap_fail,
+            "wet_neg": strict_wet_neg,
             "pass": ok,
-            "reason": "" if ok else f"exc={exc_diff} frac={frac:.6f} (<{ft['min_frac']}) cap_fails={n_cap_fail} max_abs={max_abs:.6g}",
+            "reason": "" if ok else (
+                f"exc={exc_diff} frac={frac:.6f} (<{ft['min_frac']}) cap_fails={n_cap_fail} "
+                f"wet_neg={strict_wet_neg} max_abs={max_abs:.6g}"
+            ),
         }
 
     # --- Dir (circular angle mod 360) ---
@@ -2746,7 +2901,7 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
             if d > ft["cap_deg"]:
                 n_cap_fail += 1
         frac = n_within / max(1, n_eval)
-        ok = exc_diff == 0 and n_cap_fail == 0 and (n_eval == 0 or frac >= ft["min_frac"])
+        ok = exc_diff == 0 and n_cap_fail == 0 and strict_wet_neg == 0 and (n_eval == 0 or frac >= ft["min_frac"])
         return {
             "canonical": "Dspr",
             "bit_diffs": bdiff,
@@ -2755,8 +2910,12 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
             "frac_within": round(frac, 8),
             "max_abs_deg": max_abs,
             "cap_fails": n_cap_fail,
+            "wet_neg": strict_wet_neg,
             "pass": ok,
-            "reason": "" if ok else f"exc={exc_diff} frac={frac:.6f} (<{ft['min_frac']}) cap_fails={n_cap_fail} max_deg={max_abs:.6g}",
+            "reason": "" if ok else (
+                f"exc={exc_diff} frac={frac:.6f} (<{ft['min_frac']}) cap_fails={n_cap_fail} "
+                f"wet_neg={strict_wet_neg} max_deg={max_abs:.6g}"
+            ),
         }
 
     # --- Qb ---
@@ -2786,6 +2945,7 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
         ok = (
             exc_diff == 0
             and n_cap_fail == 0
+            and strict_wet_neg == 0
             and (n_eval == 0 or frac >= ft["min_frac"])
             and edge_frac <= ft["edge_max_flip_frac"] + 1e-15
         )
@@ -2799,42 +2959,46 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
             "edge_flip_frac": round(edge_frac, 8),
             "max_abs": max_abs,
             "cap_fails": n_cap_fail,
+            "wet_neg": strict_wet_neg,
             "pass": ok,
             "reason": "" if ok else (
                 f"exc={exc_diff} frac={frac:.6f} (<{ft['min_frac']}) edge_frac={edge_frac:.6f} "
-                f"cap_fails={n_cap_fail} max_abs={max_abs:.6g}"
+                f"cap_fails={n_cap_fail} wet_neg={strict_wet_neg} max_abs={max_abs:.6g}"
             ),
         }
 
-    # --- Ssurf (DISSURF — ONLY wet finite non-exception cells; all-wet NaN on both sides MUST FAIL!) ---
+    # --- Ssurf (DISSURF — ONLY wet finite non-exception cells; all-wet NaN on both sides MUST FAIL!
+    #      L0505: negative wet Ssurf (< wet_min_raw) passes ONLY when IEEE-754 bit-identical to pinned CPU wet cell!) ---
     if canon == "Ssurf":
         ft = tol["Ssurf"]
-        n_eval = n_within = n_cap_fail = neg_raw_fails = 0
+        sn = _count_ssurf_wet_neg(vn, ga, ca, bdiff, n, g_dry, c_dry, ft["wet_min_raw"], g_raw, c_raw, dtype)
+        wet_neg_gpu = sn["wet_neg_gpu"]
+        wet_neg_cpu = sn["wet_neg_cpu"]
+        wet_neg_unmatched = sn["wet_neg_unmatched"]
+        min_wet_raw = sn["min_wet_raw"]
+        min_wet_raw_cpu = sn["min_wet_raw_cpu"]
+
+        n_eval = n_within = n_cap_fail = 0
         max_abs = 0.0
         sum_g = 0.0
         sum_c = 0.0
-        min_wet_raw = None
         for i in range(n):
             if dry_mask[i] or _is_exc(ca[i]) or _is_exc(ga[i]):
                 continue
             n_eval += 1
-            gv = float(ga[i])
-            cv = float(ca[i])
-            sum_g += gv
-            sum_c += cv
-            if min_wet_raw is None or gv < min_wet_raw:
-                min_wet_raw = gv
-            if gv < ft["wet_min_raw"]:
-                neg_raw_fails += 1
+            gv_e = float(ga[i])
+            cv_e = float(ca[i])
+            sum_g += gv_e
+            sum_c += cv_e
             if bdiff == 0:
                 n_within += 1
                 continue
-            d = abs(gv - cv)
+            d = abs(gv_e - cv_e)
             if d > max_abs:
                 max_abs = d
-            if d <= max(ft["abs"], ft["rel"] * abs(cv)):
+            if d <= max(ft["abs"], ft["rel"] * abs(cv_e)):
                 n_within += 1
-            if d > max(ft["cap_abs"], ft["cap_rel"] * abs(cv)):
+            if d > max(ft["cap_abs"], ft["cap_rel"] * abs(cv_e)):
                 n_cap_fail += 1
         all_wet_missing = (n_wet > 0 and n_eval == 0)
         frac = n_within / max(1, n_eval)
@@ -2846,7 +3010,7 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
             exc_diff == 0
             and not all_wet_missing
             and n_cap_fail == 0
-            and neg_raw_fails == 0
+            and wet_neg_unmatched == 0
             and (n_eval == 0 or frac >= ft["min_frac"])
             and sum_rel <= ft["sum_max_rel"] + 1e-15
         )
@@ -2862,13 +3026,19 @@ def _score_single_field(vn, canon, ga, ca, bdiff, n, n_wet, dry_mask, g_hs, c_hs
             "domain_sum_cpu": sum_c,
             "domain_sum_rel_diff": round(sum_rel, 8),
             "min_wet_raw": min_wet_raw,
-            "wet_neg_lt_m1e6_cells": neg_raw_fails,
+            "min_wet_raw_cpu": min_wet_raw_cpu,
+            "wet_neg_lt_m1e6_cells": wet_neg_gpu,
+            "wet_neg": wet_neg_gpu,
+            "wet_neg_cpu": wet_neg_cpu,
+            "wet_neg_unmatched": wet_neg_unmatched,
             "max_abs": max_abs,
             "cap_fails": n_cap_fail,
             "pass": ok,
             "reason": "" if ok else (
                 f"exc={exc_diff} all_wet_exc={all_wet_missing} frac={frac:.6f} (<{ft['min_frac']}) "
-                f"sum_rel={sum_rel:.6f} cap_fails={n_cap_fail} wet_neg={neg_raw_fails} max_abs={max_abs:.6g}"
+                f"sum_rel={sum_rel:.6f} cap_fails={n_cap_fail} "
+                f"wet_neg={wet_neg_gpu} wet_neg_cpu={wet_neg_cpu} wet_neg_unmatched={wet_neg_unmatched} "
+                f"max_abs={max_abs:.6g}"
             ),
         }
 
@@ -2898,6 +3068,21 @@ def check_dissurf_7field_invariance(with_mat_path, no_mat_path):
     checked = {}
     total_diffs = 0
     errors = []
+
+    for side_lbl, mdict in (("with_dissurf", mw), ("no_dissurf", mn)):
+        seen_by_suf = {}
+        for vn in sorted(mdict):
+            canon = canonical_field_name(vn)
+            if canon is None:
+                continue
+            suf = vn.split("_", 1)[1] if "_" in vn else ""
+            gs = seen_by_suf.setdefault(suf, {})
+            if canon in gs:
+                errors.append(
+                    f"{side_lbl}[{suf or 'stat'}]: duplicate canonical field {canon!r}: {gs[canon]!r} vs {vn!r}"
+                )
+            else:
+                gs[canon] = vn
 
     found_canons_n = {canonical_field_name(vn) for vn in mn}
     found_canons_w = {canonical_field_name(vn) for vn in mw}
@@ -2975,7 +3160,14 @@ def _check_mat5_required_fields(mat_path, req_fields):
     for vn in sorted(mat):
         canon = canonical_field_name(vn)
         suf = vn.split("_", 1)[1] if "_" in vn else ""
-        groups.setdefault(suf, {})[canon or vn] = vn
+        g_suf = groups.setdefault(suf, {})
+        key = canon or vn
+        if key in g_suf:
+            errors.append(
+                f"{os.path.basename(mat_path)}[{suf or 'stat'}]: duplicate canonical field {key!r}: {g_suf[key]!r} vs {vn!r}"
+            )
+            continue
+        g_suf[key] = vn
     static_depth_vn = groups.get("", {}).get("Depth")
     wave_suffixes = [s for s in sorted(groups) if s != ""] or [""]
     for s in wave_suffixes:
@@ -2985,6 +3177,18 @@ def _check_mat5_required_fields(mat_path, req_fields):
             errors.append(
                 f"{os.path.basename(mat_path)}[{s or 'stat'}]: missing required field(s): {missing}"
             )
+        depth_vn = gmap.get("Depth") or static_depth_vn
+        ref_vn = depth_vn or gmap.get("Hsig") or next(iter(gmap.values()))
+        ref_shp = (mat[ref_vn]["nrow"], mat[ref_vn]["ncol"])
+        check_vns = list(gmap.values())
+        if depth_vn and depth_vn not in check_vns:
+            check_vns.append(depth_vn)
+        for vn_chk in sorted(set(check_vns)):
+            shp = (mat[vn_chk]["nrow"], mat[vn_chk]["ncol"])
+            if shp != ref_shp:
+                errors.append(
+                    f"{os.path.basename(mat_path)}[{s or 'stat'}]: shape mismatch {vn_chk} {shp} != {ref_vn} {ref_shp}"
+                )
     return errors
 
 
@@ -4317,6 +4521,65 @@ def run_score_phase(args, basins, report, out_dir, tol, cpu_deadline, out_real=N
     return 0 if (n_fail == 0 and not phase_summary_failures and not global_repeat_failures) else 1
 
 
+def _summarize_basin_ssurf_wet_neg(brec):
+    """Aggregate Ssurf negative-wet counts (gpu, cpu, unmatched) and min values across a basin's modes/MATs."""
+    if type(brec) is not dict:
+        return None
+    modes = brec.get("modes")
+    if type(modes) is not dict:
+        return None
+    found = False
+    wn_g = 0
+    wn_c = 0
+    wn_u = 0
+    min_g = None
+    min_c = None
+    for mres in modes.values():
+        if type(mres) is not dict:
+            continue
+        m_mats = mres.get("mat_results")
+        if type(m_mats) is not dict:
+            continue
+        for ev_r in m_mats.values():
+            if type(ev_r) is not dict:
+                continue
+            fields = ev_r.get("fields")
+            if type(fields) is not dict:
+                continue
+            for fres in fields.values():
+                if type(fres) is not dict or fres.get("canonical") != "Ssurf":
+                    continue
+                g_val = fres.get("wet_neg")
+                if type(g_val) is not int:
+                    g_val = fres.get("wet_neg_lt_m1e6_cells")
+                c_val = fres.get("wet_neg_cpu")
+                u_val = fres.get("wet_neg_unmatched")
+                if type(g_val) is int and type(c_val) is int and type(u_val) is int:
+                    found = True
+                    wn_g += g_val
+                    wn_c += c_val
+                    wn_u += u_val
+                mg = fres.get("min_wet_raw")
+                if ev.is_exact_num(mg):
+                    fg = float(mg)
+                    if min_g is None or fg < min_g:
+                        min_g = fg
+                mc = fres.get("min_wet_raw_cpu")
+                if ev.is_exact_num(mc):
+                    fc = float(mc)
+                    if min_c is None or fc < min_c:
+                        min_c = fc
+    if not found:
+        return None
+    return {
+        "wet_neg": wn_g,
+        "wet_neg_cpu": wn_c,
+        "wet_neg_unmatched": wn_u,
+        "min_wet_raw": min_g,
+        "min_wet_raw_cpu": min_c,
+    }
+
+
 def write_summary_md(path, report):
     sm = report.get("summary", {})
     lines = [
@@ -4328,9 +4591,10 @@ def write_summary_md(path, report):
         f"`{sm.get('pass_in_toleranz', 0)}` in Toleranz · `{sm.get('fail', 0)}` FAIL "
         f"(total `{sm.get('total_basins', 0)}`)",
         "",
-        "| Basin | Verdict | Modes (bit_diffs) | DISSURF 7-field 0-bit | GPU wall (s) | CPU wall (s) | Peak VRAM (MiB) |",
-        "|---|---|---|---|---:|---:|---:|",
+        "| Basin | Verdict | Modes (bit_diffs) | DISSURF 7-field 0-bit | Ssurf wet_neg (gpu/cpu/unmatched) | GPU wall (s) | CPU wall (s) | Peak VRAM (MiB) |",
+        "|---|---|---|---|---|---:|---:|---:|",
     ]
+    ssurf_neg_rows = []
     for bname, brec in sorted(report.get("basins", {}).items()):
         verdict = brec.get("verdict", "UNKNOWN")
         mode_parts = []
@@ -4339,13 +4603,28 @@ def write_summary_md(path, report):
             mode_parts.append(f"{m}:{mres.get('verdict', '?')}({bd})")
         inv = brec.get("dissurf_invariance", {})
         inv_str = "N/A" if not inv.get("applicable") else ("PASS" if inv.get("pass") is True else "FAIL")
+        ss_neg = _summarize_basin_ssurf_wet_neg(brec)
+        ss_neg_str = "-" if ss_neg is None else f"{ss_neg['wet_neg']}/{ss_neg['wet_neg_cpu']}/{ss_neg['wet_neg_unmatched']}"
+        if ss_neg is not None and (ss_neg["wet_neg"] > 0 or ss_neg["wet_neg_cpu"] > 0 or ss_neg["wet_neg_unmatched"] > 0):
+            ssurf_neg_rows.append((bname, ss_neg))
         g_wall = sum(v.get("wall_s", 0.0) for v in brec.get("gpu", {}).values() if ev.is_exact_num(v.get("wall_s")))
         c_wall = sum(v.get("wall_s", 0.0) for v in brec.get("cpu", {}).values() if ev.is_exact_num(v.get("wall_s")))
         vrams = [v.get("peak_vram_mib") for v in brec.get("gpu", {}).values() if ev.is_exact_num(v.get("peak_vram_mib"))]
         vram_str = f"{max(vrams):.0f}" if vrams else "-"
         lines.append(
-            f"| `{bname}` | {verdict} | {', '.join(mode_parts)} | {inv_str} | {g_wall:.2f} | {c_wall:.2f} | {vram_str} |"
+            f"| `{bname}` | {verdict} | {', '.join(mode_parts)} | {inv_str} | {ss_neg_str} | {g_wall:.2f} | {c_wall:.2f} | {vram_str} |"
         )
+
+    if ssurf_neg_rows:
+        lines += ["", "## Ssurf Negative Wet Cells (< -1e-6)", ""]
+        for bn, sn in ssurf_neg_rows:
+            mg_s = f"{sn['min_wet_raw']:.6g}" if sn["min_wet_raw"] is not None else "None"
+            mc_s = f"{sn['min_wet_raw_cpu']:.6g}" if sn["min_wet_raw_cpu"] is not None else "None"
+            lines.append(
+                f"- `{bn}`: `wet_neg={sn['wet_neg']} wet_neg_cpu={sn['wet_neg_cpu']} "
+                f"wet_neg_unmatched={sn['wet_neg_unmatched']}` "
+                f"(min_gpu=`{mg_s}`, min_cpu=`{mc_s}`)"
+            )
 
     rep = report.get("cpu_repeat", {})
     if rep:
@@ -4554,14 +4833,74 @@ def run_selftest():
         r_e = evaluate_mat_pair(p_dry_bad, p_ref, _clean_diag(True), _clean_diag(False), tol, required_fields=ALL_KNOWN_FIELDS)
         assert_ok("e_dry_mask_diff_fail", r_e["verdict"] == "FAIL" and r_e["masks"]["stat"]["dry_diff_cells"] == 1, str(r_e))
 
-        # (f) DISSURF wet < -1e-6 -> FAIL while dry -999/NaN -> PASS
+        # (f) L0505 DISSURF wet < -1e-6: bit-identical to CPU -> PASS; unmatched / 1-ULP diff -> FAIL; dry -999/NaN -> PASS
         p_ss_bad = os.path.join(td, "gpu_ssurf_neg.mat")
         write_mat5(p_ss_bad, _make_sample_fields(ssurf_override={200: -2.0e-6}))
         r_f = evaluate_mat_pair(p_ss_bad, p_ref, _clean_diag(True), _clean_diag(False), tol, required_fields=ALL_KNOWN_FIELDS)
         assert_ok(
             "f_ssurf_wet_neg_fail",
-            r_f["verdict"] == "FAIL" and r_f["fields"]["Ssurf"]["wet_neg_lt_m1e6_cells"] == 1,
+            r_f["verdict"] == "FAIL"
+            and r_f["fields"]["Ssurf"]["wet_neg_lt_m1e6_cells"] == 1
+            and r_f["fields"]["Ssurf"]["wet_neg"] == 1
+            and r_f["fields"]["Ssurf"]["wet_neg_cpu"] == 0
+            and r_f["fields"]["Ssurf"]["wet_neg_unmatched"] == 1,
             str(r_f),
+        )
+        med_ov = {200: -2.0e-6, 201: -5.5e-6, 202: -1.2e-5, 203: -4.7e-5, 204: -1.42e-4, 205: -3.1e-4}
+        p_ss_med = os.path.join(td, "ssurf_med_neg6.mat")
+        write_mat5(p_ss_med, _make_sample_fields(ssurf_override=med_ov))
+        r_f_ok = evaluate_mat_pair(p_ss_med, p_ss_med, _clean_diag(True), _clean_diag(False), tol, required_fields=ALL_KNOWN_FIELDS)
+        assert_ok(
+            "f2_ssurf_wet_neg_bit_identical_pass",
+            r_f_ok["verdict"] == "PASS (bitgleich)"
+            and r_f_ok["fields"]["Ssurf"]["wet_neg"] == 6
+            and r_f_ok["fields"]["Ssurf"]["wet_neg_cpu"] == 6
+            and r_f_ok["fields"]["Ssurf"]["wet_neg_unmatched"] == 0,
+            str(r_f_ok),
+        )
+        med_1ulp = dict(med_ov)
+        med_1ulp[200] = nextafter_f32(-2.0e-6, 1)
+        p_ss_1ulp = os.path.join(td, "ssurf_med_1ulp.mat")
+        write_mat5(p_ss_1ulp, _make_sample_fields(ssurf_override=med_1ulp))
+        r_f_1u = evaluate_mat_pair(p_ss_1ulp, p_ss_med, _clean_diag(True), _clean_diag(False), tol, required_fields=ALL_KNOWN_FIELDS)
+        assert_ok(
+            "f3_ssurf_wet_neg_1ulp_fail",
+            r_f_1u["verdict"] == "FAIL"
+            and r_f_1u["fields"]["Ssurf"]["wet_neg"] == 6
+            and r_f_1u["fields"]["Ssurf"]["wet_neg_cpu"] == 6
+            and r_f_1u["fields"]["Ssurf"]["wet_neg_unmatched"] == 1,
+            str(r_f_1u),
+        )
+        # Non-Ssurf nonnegative fields (Hsig, Tm01, Qb) fail closed on wet < 0 (both vs 0.0 and bit-equal)
+        p_hs_c0 = os.path.join(td, "hs_c0.mat")
+        p_hs_gn = os.path.join(td, "hs_gn.mat")
+        write_mat5(p_hs_c0, _make_sample_fields(hs_override={250: 0.0}))
+        write_mat5(p_hs_gn, _make_sample_fields(hs_override={250: -2.0e-6}))
+        r_hs_tol = evaluate_mat_pair(p_hs_gn, p_hs_c0, _clean_diag(True), _clean_diag(False), tol, required_fields=ALL_KNOWN_FIELDS)
+        r_hs_eq = evaluate_mat_pair(p_hs_gn, p_hs_gn, _clean_diag(True), _clean_diag(False), tol, required_fields=ALL_KNOWN_FIELDS)
+        assert_ok(
+            "f4_non_ssurf_wet_neg_fail",
+            r_hs_tol["verdict"] == "FAIL"
+            and r_hs_tol["fields"]["Hsig"]["wet_neg"] == 1
+            and r_hs_eq["verdict"] == "FAIL"
+            and r_hs_eq["fields"]["Hsig"]["wet_neg"] == 1,
+            str((r_hs_tol["verdict"], r_hs_eq["verdict"])),
+        )
+        # Duplicate canonical key ('ssurf' + 'Ssurf') and transposed field shape (40x50 vs 50x40) fail closed
+        clean_ss = [e[3] for e in _make_sample_fields() if e[0] == "Ssurf"][0]
+        p_dup = os.path.join(td, "dup_ssurf.mat")
+        write_mat5(p_dup, _make_sample_fields() + [("ssurf", 50, 40, clean_ss)])
+        r_dup = evaluate_mat_pair(p_dup, p_dup, _clean_diag(True), _clean_diag(False), tol, required_fields=ALL_KNOWN_FIELDS)
+        p_tr = os.path.join(td, "tr_ssurf.mat")
+        write_mat5(
+            p_tr,
+            [(nm, 40, 50, vals) if nm == "Ssurf" else (nm, nr, nc, vals) for (nm, nr, nc, vals) in _make_sample_fields()],
+        )
+        r_tr = evaluate_mat_pair(p_tr, p_tr, _clean_diag(True), _clean_diag(False), tol, required_fields=ALL_KNOWN_FIELDS)
+        assert_ok(
+            "f5_dup_canon_and_transposed_shape_fail",
+            r_dup["verdict"] == "FAIL" and r_tr["verdict"] == "FAIL",
+            str((r_dup["failures"], r_tr["failures"])),
         )
 
         # (g) 0-bit DISSURF invariance check PASS & 1-ULP tamper KILL

@@ -27,7 +27,7 @@ This page is a structured, unambiguous operating reference written specifically 
 ## `v2.0.0` Option Accounting (quote exactly)
 
 **`v2.0.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
-- **`47` gpu-validated** (`34` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61`).
+- **`47` gpu-validated** (`34` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61` and `sm_120`).
 - **`74` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
 - **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
 - `gpu-implemented` is **not** `gpu-validated`: never quote `128` as "GPU-validated".
@@ -108,7 +108,7 @@ This page is a structured, unambiguous operating reference written specifically 
 | `SWG_FAIL_CAPSULE` | Release + Val | `<path>` *(unset)* | Dump capsule on admitted solve failure / restore. |
 | `SWG_STATE_CRC` | Release + Val | `0` \| `1` (`0`) | Record pre/post `SWG_STATE` CRC-32 in `swg_run.jsonl`. |
 | `SWG_CUDA_ARCH` | Build (`scripts/host.sh`) | e.g. `61`, `86`, `89`, `120` | Native target SASS architecture (`${SWG_CUDA_ARCH}-real`). |
-| `SWG_ADMIT` | **Validation builds only** | `implemented` *(ignored in release)* | Admit `gpu-implemented` rows (`IBOT=2/3`, `VARFR`, unsealed archs). |
+| `SWG_ADMIT` | **Validation builds only** | `implemented` *(ignored in release)* | Admit `gpu-implemented` rows (`ITRIAD=2`, `OPTG=3`, `ICUR=1`, unsealed archs). |
 | `SWG_BACKEND` | **Validation builds only** | `cuda` \| `cpu` | Force backend in validation builds (`swg-replay` also reads it). |
 | `SWG_M1POS_EXECUTOR` | **Validation builds only** | `levels` \| `graph` \| `coop` \| `queue` | Override M1-POS GPU executor. |
 | `SWG_M1POS_MAPPING` | **Validation builds only** | `cta` \| `warp` \| `hybrid` | Override M1-POS thread mapping. |
@@ -149,3 +149,4 @@ Common machine-diagnosable refusals:
 3. **Never silently relax tolerances or clamp values:** Strict mode (`--mode strict`) guarantees `0` bit diffs on validated paths. If a strict diff appears, capture a capsule (`SWG_CAPSULE`) and run `swg-replay --dump-phases` / `--diff-phases` to localize it.
 4. **Cold-verify warm-started inverse finalists:** When running `FullPhysEngine` with `kFpInitWarm` (`ICOND=4`), always re-run final candidate bathymetries with `kFpInitCold` (and confirm with pristine serial SWAN 41.51) before publishing physical conclusions.
 5. **Respect VRAM & host-RAM caps:** Query `FullPhysEngine::max_cases(vram_cap)` and `host_bytes_per_slot()` before sizing large batches (`B ≥ 64`) or use `solve_tiled()`.
+6. **Check precision, stopping, and triad scope before interpreting diffs:** Always report iteration count, achieved percentage, and target percentage together; compare forced-iteration and free-stopping fields separately; see the committed-evidence [FP32 vs FP64, Convergence & Triads FAQ](validation.md#precision-convergence-triads-faq).
