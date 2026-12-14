@@ -156,6 +156,13 @@ Inside persistent `swg-serve` (`graph/hybrid`, `parent_tile=12`, `nest_tile=12`,
 | **24 MAT-5 atomic disk writes** | **`0.011 s`** | `0.3%` |
 | **Total timed wall (`<= 15.0 s` target)** | **`3.535 s`** (**`202.2×` `[I]`** vs `714.88 s`) | **`100%`** (`11.046 s` / `64.7×` `[I]` on `sm_61` release) |
 
+### `v2.1.0+` SMEM-Resident `DISSURF` & Batched `swg-serve` v4 Serving {#v21-serving-improvements}
+
+- **Timed 16-hour multi-depth `with_dissurf` GPU regression (`sm_61`, GTX 1080 Ti `[M]`):** Auto-tiled `swg-serve` v4 (`heterogeneous_wlev: true`, SMEM-resident `dsxs_fast`) completes in **`8.94 s` (`558.8 ms/hour`)** — **`5.82×` faster** than 4-stream generic `ADDDIS` (`52.00 s`) and **`11.35×` faster** than 1-stream generic `ADDDIS` (`101.48 s`) — with **`0` MAT CRC mismatches against the generic GPU `B=1` baseline**. *(RTX 5090 `sm_120` `v2.1` timings are not yet archived in public benchmarks `[U]`.)*
+- **Independent serial oracle fidelity (`sm_61` `[M]`):** Separately, the `v4` oracle gate (`197/197` checks PASS) verified **`0` IEEE-754 bit differences** against pinned serial SWAN 41.51 (`bbd804459840…`) across **`63` raw-state C1 checks** (`AC2`, `JDSXS`, `JDISS`, `JLEAK`, `QB`) plus **`21` separate MAT-5 checks** (`65,024,310` floats, including CPU cases).
+- **Parent `POINTS` + `SPECOUT SPEC2D` GPU stream validation (`sm_61` `[M]`):** Stream-ordered GPU extraction matched pristine serial SWAN 41.51 (`VaDens`, `INRHOG=0`, `OFAC=1`) with **`0 / 3,670,830` SPECOUT byte differences** and **`0 / 3,404,700` MAT bit differences** on 12-hour `ABS` (`AFREQ`) validation, plus **`0` byte differences** on separate 2-hour `REL` (`RFREQ`) validation.
+- See [Inverse & Nesting (`swg-serve` v4)](inverse-and-nesting.md#swg-serve-v4-heterogeneous-batching), [Architecture (`dsxs_fast`)](architecture.md#3-zero-spill-shared-memory-phase-engine-km1modefast), and [`CHANGELOG.md`](https://github.com/science-to-gpu/swan_gpu/blob/main/CHANGELOG.md) for full protocol and kernel details.
+
 ---
 
 ## 3. Bit-Exact Fidelity Scorecard {#bit-exact-fidelity}
@@ -167,7 +174,7 @@ Why is SWAN_GPU able to match serial SWAN 41.51 down to the last bit on strict-F
 1. **Exact serial read versions:** Our wavefront / ready-queue scheduler guarantees every grid point reads the exact same neighbor values `(AC2, JHS)` that serial SWAN's 4-sweep Gauss–Seidel loop reads.
 2. **Exact operation order & no FMA contraction:** Strict builds compile CUDA kernels with `--fmad=false` and explicit rounding primitives, matching `gfortran -O` (which emits zero FMA instructions in the reference oracle).
 3. **Bit-exact elementary math (`src/math/strict.h`):** Device transcendental functions match the pinned reference `libm` across the full input domain (`0` diffs across billions of tested values; `0` ULP across `146/146` special-physics CUDA tests).
-4. **No silent relaxed-precision mode in `v2.0.0`:** Experimental `prod` FP optimizations achieved `< 1.15×` gain over our already-optimized `strict` kernels (`1.06×–1.14×` on `sm_61`/`sm_120`), because optimized strict kernels are latency/dependency-bound rather than transcendental-bound. Therefore, `prod` is explicitly parked behind the fail-closed admission cap (`kValidatedCap`), and `v2.0.0` ships **100% strict bit-exact FP**.
+4. **No silent relaxed-precision mode in `v2.1.1`:** Experimental `prod` FP optimizations achieved `< 1.15×` gain over our already-optimized `strict` kernels (`1.06×–1.14×` on `sm_61`/`sm_120`), because optimized strict kernels are latency/dependency-bound rather than transcendental-bound. Therefore, `prod` is explicitly parked behind the fail-closed admission cap (`kValidatedCap`), and `v2.1.1` ships **100% strict bit-exact FP**.
 
 For committed-evidence answers on FP32-vs-FP64 sensitivity (`haringvliet01` `serial32` vs `ref64`), convergence threshold vs iteration-cap stopping, and DCTA/LTA/SPB triad scope, see the [FP32 vs FP64, Convergence & Triads FAQ](validation.md#precision-convergence-triads-faq).
 

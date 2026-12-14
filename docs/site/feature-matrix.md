@@ -11,9 +11,9 @@ SWAN_GPU maintains a **machine-verified feature matrix** linking [`features.yaml
 
 ---
 
-## 1. Release Status Overview (`v2.0.0`)
+## 1. Release Status Overview (`v2.1.1`)
 
-**`v2.0.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
+**`v2.1.1` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
 - **`47` gpu-validated** (`34` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61` + `sm_120`).
 - **`74` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
 - **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
@@ -30,7 +30,7 @@ The detailed per-option tables below list the validated rows; the `features.yaml
 
 ---
 
-## 2. Validated GPU Features in `v2.0.0` (`strict` FP, `sm_61` + `sm_120`)
+## 2. Validated GPU Features in `v2.1.1` (`strict` FP, `sm_61` + `sm_120`)
 
 ### Grids & Coordinate Systems
 
@@ -47,7 +47,7 @@ The detailed per-option tables below list the validated rows; the `features.yaml
 | SWAN Option | Value | Status | Notes |
 |---|---|---|---|
 | `MODE STATIONARY` (`NSTATC=0`) | `0` | **`gpu-validated`** | Full physics (`M1-POS`), coastal, and transport slices |
-| `MODE NONSTATIONARY` (`NSTATC=1`) | `1` | **`gpu-validated`** | Validated for pure transport (`BSBT`, device `SNEXTI` handoff); full-physics nonstationary is `gpu-implemented` in `v2.0.0` (§3) |
+| `MODE NONSTATIONARY` (`NSTATC=1`) | `1` | **`gpu-validated`** | Validated for pure transport (`BSBT`, device `SNEXTI` handoff); full-physics nonstationary is `gpu-implemented` in `v2.1.1` (§3) |
 | `PROP BSBT` (`PROPSC=1`) | `PROPSC=1` | **`gpu-validated`** | Stationary & nonstationary transport; stationary Cartesian & spherical full physics |
 | `PROP SORDUP` (`PROPSC=2`) | `PROPSC=2` | **`gpu-validated`** | Stationary Cartesian transport & full physics (with SWAN's exact boundary/dry downgrades) |
 | Depth refraction (`IREFR=1`) | `1` | **`gpu-validated`** | Exact SWAN refraction (`SPROSD`) |
@@ -71,11 +71,11 @@ The detailed per-option tables below list the validated rows; the `features.yaml
 
 ---
 
-## 3. `gpu-implemented` Features in `v2.0.0` (Validation Builds Only — Release Builds Fail Closed)
+## 3. `gpu-implemented` Features in `v2.1.1` (Validation Builds Only — Release Builds Fail Closed)
 
 All `74` rows below are ported and bit-exact in validation builds (CPU & CUDA, admitted only with `SWG_ADMIT=implemented`). A release build runs any deck requesting them **seamlessly on SWAN 41.51's embedded Fortran solver** (`SWG_FALLBACK=cpu`) until the row is promoted to `gpu-validated` (row by row, after critic-passed oracle evidence, post-`v2.0.0`):
 
-| Feature Group | SWAN Switches | Evidence in `v2.0.0` | Status |
+| Feature Group | SWAN Switches | Evidence in `v2.1.1` | Status |
 |---|---|---|---|
 | **Nonstationary Full Physics** | `NSTATC=1` + sources, `PROPSC=3` (S&L), `DYNDEP=1`, `ITFRE=1`, hosted `ICOND=4` | `31/31` + `4/4` bit-exact | **`gpu-implemented`** |
 | **Curvilinear Grids & Ambient Currents** | `OPTG=3`, `ICUR=1` | `0 / 83,046,352` bit diffs across 6 decks | **`gpu-implemented`** |

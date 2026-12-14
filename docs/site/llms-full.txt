@@ -35,9 +35,9 @@ CMake presets (`CMakePresets.json`): `cuda` (Release CUDA+CPU), `cpu` (Release C
 
 ---
 
-## 1b. v2.0.0 Release Facts
+## 1b. v2.1.1 Release Facts
 
-**`v2.0.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
+**`v2.1.1` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
 - **`47` gpu-validated** (`34` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61` and `sm_120`).
 - **`74` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
 - **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
@@ -45,9 +45,9 @@ CMake presets (`CMakePresets.json`): `cuda` (Release CUDA+CPU), `cpu` (Release C
 
 | Area | Status | Details |
 |---|---|---|
-| **Option accounting (`v2.0.0`)** | **`128 / 128`, `0` gaps** | `47` gpu-validated + `74` gpu-implemented + `7` host-io (see below); machine census `docs/FULL_RELEASE_MATRIX.json`. |
+| **Option accounting (`v2.1.1`)** | **`128 / 128`, `0` gaps** | `47` gpu-validated + `74` gpu-implemented + `7` host-io (see below); machine census `docs/FULL_RELEASE_MATRIX.json`. |
 | **Release architectures** | **`sm_61` + `sm_120` validated** | `SWG_VALIDATED_CUDA_ARCHS` (`61;120`) lists the CUDA architectures whose strict release evidence is ratified; `sm_120` was promoted by the one-shot release slot (native gate + independent review). RTX 5090 (`sm_120`) speed numbers below come from development validation builds `[M]`; the `sm_120` hero card is measured natively on the release slot `[M]` (`1,079.2×` peak batched throughput, receipt `c1d7728265d7…`). |
-| **`swg-serve` v2 (persistent batched server)** | **Dynamic per-hour `wet_mask`** | `load_stage21` / `run_stage21` solve many hourly cases of one coastal basin in one batch; each hour may carry its own wet/dry mask, re-bound with verbatim SWAN 41.51 `CGBOUN`/`PVALID`/`VALIDBP`/`SEPARAREA` logic (`78` serial masks, `0` mismatches; `0` bit diffs on `1.63M` Cartesian + `4.34M` spherical float32 values), no GPU re-allocation between hours; `check_stage21_masks` validates masks without touching the GPU. |
+| **`swg-serve` v4 (`v2.1.0+` persistent batched server)** | **Heterogeneous `G=B` + `dsxs_fast` + GPU `SPECOUT`** | `load_stage21` / `run_stage21` pack hours with distinct effective depths (`BOTLEV + wlev`) and optional per-hour `wet_mask` (`CGBOUN`/`PVALID`/`VALIDBP`/`SEPARAREA` re-binding) into one VRAM/pinned-staging auto-sized tile (`heterogeneous_wlev: true` on fast-rebind-eligible templates, `max_tile: "auto"`, `0` CUDA graph rebuilds, `0` solve-loop device allocations, overlapped `prep_threads`). Eligible `DISSURF` decks use the SMEM-resident `dsxs_fast` kernel (`95/94` regs `NoDia`, `96/96` `DIA`, `0` spills; 16-h timed GPU regression on `sm_61` `[M]`: `8.94 s` vs `52.00 s` `streams=4` = `5.82×` and `101.48 s` `streams=1` = `11.35×`, `0` MAT CRC mismatches vs generic GPU `B=1`; independent `v4` oracle gate: `63` C1 raw + `21` MAT `0` bit diffs vs serial `bbd804459840…`; RTX 5090 `v2.1` timings `[U]`). Optional `specout` / `specout_out` extracts SWAN 41.51 `POINTS` + `SPECOUT SPEC2D ABS|REL` (`VaDens`, `INRHOG=0`, `OFAC=1`; 12-h `ABS` parent validation `0 / 3,670,830` byte diffs & `0 / 3,404,700` MAT bit diffs plus separate 2-h `REL` validation `0` byte diffs vs serial `[M]`; `INRHOG=1` and `wet_mask + specout_out` refused fail-closed). |
 | **`prod` FP profile** | **Parked** | The FMA-contracted `prod` profile measured only `1.09–1.14×` over `strict` on RTX 5090, below the `1.15×` bar: every public number is `strict` FP. |
 
 ## 1c. Scaling & Batch Planning (rules for AI agents)
@@ -201,6 +201,9 @@ Operations:
 - `solve_m1pos` `{name, [extract_plan], [apply_token], [closed], [job]}`
 - `load_p4` `{name, parents:[...], nests:[...], ngrid:{...}, [closed], [parent_tile], [nest_tile], [executor], [mapping], [parent_roi], [nest_roi]}`
 - `run_p4` `{name, outputs:{parent:[...], nest:[...]}, [parents], [nests], [job]}`
+- `load_stage21` `{name, capsule, [heterogeneous_wlev:true], [max_tile:"auto"|1..64], [max_pin_bytes:1..128GiB], [streams:1], [executor:"graph"], [mapping:"warp"], [prep_threads:0], [nautical], [roi], [bottom], [bottom_inpgrid], [force_generic_adddis], [specout:{points_file|xy, freq_kind:"abs"|"rel", projid, projnr}]}` — loads a coastal basin for v4 heterogeneous multi-depth/multi-mask `G=B` batching (`heterogeneous_wlev:true` requires a fast-rebind-eligible template, `fast_rebind:true`; omit `max_pin_bytes` for dynamic `/proc/meminfo` default `clamp(MemAvailable/4, 2 GiB, 12 GiB)`; `0` graph rebuilds, `0` solve-loop device allocations; eligible `DISSURF` decks auto-route to SMEM `dsxs_fast`; `specout` validates `VaDens`, `INRHOG=0`, `OFAC=1` and refuses `INRHOG=1`/`EnDens` fail-closed). With `max_tile:"auto"`, serve one basin at a time (`load_stage21 -> run_stage21 (1..1024 hours per call; split longer forecasts) -> unload_stage21`).
+- `run_stage21` `{name, hours:[{wlev, [wet_mask], [wind:{path,bytes,crc32,format:"mcgrd"|"grid"|"inpgrid"}|{u10,wdic}], bnd:{spc_paths|swnb|action_bin}, [output], [specout_out], [specout_points_file|specout_indices], [label]}], [group_by_wlev], [job]}` — accepts `1..max_hours` (`1024`) hours per call; `wind` is mandatory when `IWIND != 0` and forbidden when `IWIND == 0` (`VARWI` selects file vs uniform; `format:"inpgrid"` requires `VARWI` + `wind_inpgrid:true`); requires `output` when `specout` is not loaded, or at least one of `output`/`specout_out` when `specout` is loaded; `wet_mask` + `specout_out` is refused fail-closed (`NestPlan` uses static base `KGRPNT`).
+- `check_stage21_masks` `{name, masks:[...]}` / `unload_stage21` `{name}` — validates masks without touching the GPU / releases basin allocations.
 - `stats` -> `{ok, jobs, errors, device_allocs, device_bytes, fallbacks, ...}`
 - `shutdown` -> releases device memory and exits 0
 
@@ -225,7 +228,7 @@ Namespace `swg::batch`:
 
 ---
 
-## 6. Feature Matrix (`features.yaml`, validated rows `strict` `sm_61` and `sm_120`; v2.0.0 accounting in section 1b)
+## 6. Feature Matrix (`features.yaml`, validated rows `strict` `sm_61` and `sm_120`; v2.1.1 accounting in section 1b)
 
 - **`gpu-validated` (34 explicit `features.yaml` rows / 47 census values incl. gated-off defaults; `strict`, `sm_61` and `sm_120`):**
   `grid.type=regular`, `grid.oned=0`, `grid.repeating_x=0`, `grid.spherical=0|1`, `mode.nstatc=0|1` (nonstat pure transport), `propagation.scheme=PROPSC=1|2` (`BSBT`/`SORDUP`), `propagation.irefr=1`, `depth.dyndep=0`, `generation.igen=3`, `wind.iwind=0|5` (`GEN3 WESTH`), `wind.idrag=1`, `whitecapping.iwcap=0|7`, `quadruplets.iquad=0|2` (DIA), `triads.itriad=0|1|5` (LTA/DCTA), `triads.ibiph=1`, `breaking.isurf=0|1`, `breaking.ifrsrf=0`, `breaking.idisrf=0`, `friction.ibot=0|1|2|3` (JONSWAP/Collins/Madsen), `friction.varfr=0|1` (`INPGRID FRICTION`), `limiter.brescl=1`.
@@ -239,6 +242,6 @@ Namespace `swg::batch`:
 
 1. **Always check `norm_end` + `Errfile` + `swg_run.jsonl`** (SWAN Fortran can exit `0` after a terminating error).
 2. **`status -4` with `SWG_FALLBACK=none`:** Inspect `reason` and `gate_rows` in `swg_run.jsonl` to see the exact unvalidated switch or unfixtured `LADDS=1` term set.
-3. **`grid.type=regular is gpu-implemented`:** Either you invoked the parked `prod` DSO (`libswg_host_prod.so`) or compiled for a CUDA arch outside `SWG_VALIDATED_CUDA_ARCHS` (`"61;120"` in `v2.0.0`). Use strict `swangpu`, or test with `val/host/swangpu` + `SWG_ADMIT=implemented`.
+3. **`grid.type=regular is gpu-implemented`:** Either you invoked the parked `prod` DSO (`libswg_host_prod.so`) or compiled for a CUDA arch outside `SWG_VALIDATED_CUDA_ARCHS` (`"61;120"` in `v2.1.1`). Use strict `swangpu`, or test with `val/host/swangpu` + `SWG_ADMIT=implemented`.
 4. **Localizing any discrepancy:** Run `SWG_CAPSULE=/tmp/cap swangpu`, then `swg-replay --dump-phases /tmp/cap.0001.swgc --out cpu.spl --backend cpu` and `--backend cuda`, then `swg-replay --diff-phases cpu.spl gpu.spl`.
 5. **Cold-verify warm starts:** Always verify `ICOND=4` warm-started inverse finalists with `kFpInitCold` against serial `swan.exe`.

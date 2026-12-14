@@ -15,7 +15,7 @@ Inverse bathymetry/parameter searches and multi-hour forecasts are the workloads
 
 - **One basin, many variants, one batch:** seabed candidates, friction or forcing variants and forecast hours of one computational grid go into one `FullPhysEngine` batch (`active_cases[]`) or one `swg-serve` `run_stage21` call; per-case state is private, grid tables are shared.
 - **Fill VRAM, not the clock:** measure the per-case VRAM slope once (`B=1`, `B=2`), then size `B` to `~85 %` of the card. Measured `[M]`: `96.5×` aggregate throughput vs serial on a GTX 1080 Ti at `B=396` (`88 %` of VRAM); `1,079.2×` batched throughput on an RTX 5090 at `B=1024` (`79 %` of VRAM) — see the [hero benchmark and guide](benchmarks.md#scaling-batch-planning).
-- **`swg-serve` v2 hours with changing wet/dry areas:** each hour of a `run_stage21` batch may carry its own `wet_mask`; SWAN 41.51's `CGBOUN` logic re-binds the active grid per hour without GPU re-allocation, so tides do not break the batch.
+- **`swg-serve` v4 (`v2.1.0+`) heterogeneous multi-depth / multi-mask hours & batched `SPECOUT`:** each hour of a `run_stage21` batch may carry its own water level (`wlev`) and `wet_mask` (`CGBOUN` re-binding) inside one `G=B` auto-sized tile (`heterogeneous_wlev: true`, `max_tile: "auto"`), with `0` CUDA graph rebuilds, `0` solve-loop device allocations, overlapped multi-thread CPU prep, SMEM-resident `DISSURF` (`dsxs_fast`), and optional stream-ordered GPU `POINTS` + `SPECOUT SPEC2D ABS|REL` extraction.
 - **Warm-start continuation** (`ICOND=4`) shortens later inverse iterations; finalists are re-verified from a cold start.
 
 ## 1. Persistent Operational Nesting Server (`swg-serve`)
@@ -52,6 +52,9 @@ Inverse bathymetry/parameter searches and multi-hour forecasts are the workloads
 | `ingest` | `name`, `ascii{path}` \| `binary{path,bytes,crc32}` | Validates and uploads pre-transformed boundary spectra directly to device memory. |
 | `load_p4` | `name`, `parents[B]`, `nests[B]`, `ngrid{...}`, `[parent_tile]`, `[nest_tile]`, `[executor]`, `[mapping]`, `[parent_roi]`, `[nest_roi]` | **Operational Batched P4:** Loads `B` distinct-forcing parent & nest capsules through the hosted feature gate, allocates batched executors (`B % tile == 0`), `NGRID` extractor, and `swanout1`-exact ROI plans once. |
 | `run_p4` | `name`, `outputs{parent[B],nest[B]}`, `[parents[B]]`, `[nests[B]]`, `[job]` | **Operational Forecast Run:** Batched parent solves → device-resident `NESTOUT` extract → in-memory `BOUNDNEST1` apply → batched nest solves → GPU ROI → atomic `2B` MAT-5 file publish (`0` partial outputs on failure). |
+| `load_stage21` | `name`, `capsule`, `[heterogeneous_wlev]`, `[max_tile]`, `[max_pin_bytes]`, `[streams]`, `[executor]`, `[mapping]`, `[prep_threads]`, `[nautical]`, `[roi]`, `[bottom]`, `[bottom_inpgrid]`, `[force_generic_adddis]`, `[specout]` | **Multi-Hour Coastal Serving (`v4`):** Loads a coastal basin capsule for heterogeneous `G=B` multi-depth/multi-mask batching (`0` graph rebuilds, `0` solve-loop device allocations; requires a fast-rebind-eligible template), optional SMEM `dsxs_fast` `DISSURF`, and optional reusable `POINTS` + `SPECOUT SPEC2D` extraction plan. |
+| `run_stage21` | `name`, `hours[1..1024]`, `[group_by_wlev]`, `[job]` | Solves `1..max_hours` (`1024`) forecast hours per call in VRAM-sized tiles with overlapped CPU prep, writing atomic MAT-5 (`output`) and/or SWAN 41.51 2-D spectral ASCII (`specout_out`) files (split forecasts longer than `1024` hours across consecutive `run_stage21` calls). |
+| `check_stage21_masks` / `unload_stage21` | `name`, `masks[]` / `name` | Validates per-hour `wet_mask` payloads without touching the GPU / releases all device and pinned host buffers for a loaded basin. |
 | `stats` | — | Returns `jobs`, `errors`, `device_allocs`, `device_bytes`, `fallbacks`, `tokens_issued`, `tokens_consumed`, `stale_tokens`. |
 | `shutdown` | — | Cleanly frees all device allocations and exits `0`. |
 
@@ -64,6 +67,50 @@ Inverse bathymetry/parameter searches and multi-hour forecasts are the workloads
 {"id":4,"op":"stats"}
 {"id":5,"op":"shutdown"}
 ```
+
+### `swg-serve` v4 (`v2.1.0+`): Heterogeneous Multi-Depth/Multi-Mask Batching (`G=B`), Pipelined Multi-Thread Serving & Batched `SPECOUT` {#swg-serve-v4-heterogeneous-batching}
+
+Starting in `v2.1.0`, `load_stage21` / `run_stage21` pack hours with distinct effective depths (`BOTLEV + wlev`) and optional per-hour wet/dry masks on a shared bathymetry into a single VRAM-sized `G=B` tile (`ndepth = max_tile`) sharing one constant base-topology schedule — achieving **`0` CUDA graph rebuilds**, **`0` solve-loop device allocations**, multi-thread overlapped host preparation, automatic SMEM-resident `DISSURF` execution (`dsxs_fast`) on eligible decks, and optional stream-ordered GPU `POINTS` + `SPECOUT SPEC2D ABS|REL` ASCII output.
+
+#### `load_stage21` Options
+
+| Key | Type / Default | Behavior |
+|---|---|---|
+| `heterogeneous_wlev` | bool (`false`) | Set `true` to enable `G=B` multi-depth/multi-mask batching across distinct hourly water levels (`ndepth = max_tile`, single constant superset schedule); requires a base-topology fast-rebind-eligible template (`"fast_rebind": true`, refused fail-closed otherwise). |
+| `max_tile` | `"auto"` or int `1..64` | With `heterogeneous_wlev: true`, `"auto"` (or `0`) auto-sizes `B <= 64` against free VRAM and the pinned host staging budget (`max_pin_bytes`). |
+| `max_pin_bytes` | int (`1` byte .. `128 GiB`) | Explicit pinned host staging cap in bytes (`1` through `128 GiB`); omit to use the dynamic `/proc/meminfo` default (`clamp(MemAvailable / 4, 2 GiB, 12 GiB)`). |
+| `streams` / `executor` / `mapping` | `1` / `"graph"` / `"warp"` *(when `heterogeneous_wlev: true` on CUDA)* | Defaults give one wide `G=B` CUDA Graph executor full VRAM and all SMs with `0` graph rebuilds. |
+| `prep_threads` | int `0..64` (`0`) | Worker threads for parallel file reads, CRC-32 checks, wind interpolation (`SWRBC`/`SVALQI`), boundary parsing, next-tile prep overlap, and MAT-5 writes (`0` auto-sizes to `min(8, allowed_cpus)` via `sched_getaffinity`). |
+| `force_generic_adddis` | bool (`false`) | Diagnostic switch that bypasses the SMEM-resident `dsxs_fast` kernel and forces generic `ADDDIS` for regression checks. |
+| `specout` | object *(optional)* | `{"points_file": "<confined-path>" \| "xy": [[x, y], ...], "freq_kind": "abs"\|"rel", "projid": "...", "projnr": "..."}` (specify exactly one of `points_file` or `xy`; `freq_kind` defaults to `"abs"`). Builds a reusable GPU/CPU `POINTS` + `SPECOUT SPEC2D` extraction plan for validated variance densities (`VaDens`, `INRHOG=0`, `OFAC=1`); `INRHOG=1` / `EnDens` is refused fail-closed. |
+
+#### `run_stage21` Per-Hour Keys & Fail-Closed Rules
+
+Each `run_stage21` call accepts **`1..max_hours` (`1024`)** elements in `hours[]` (split longer forecasts into chunks of `<= 1024` hours). Each element of `hours[]` accepts:
+
+- **`wlev`** *(required)*: scalar water level for the hour.
+- **`wet_mask`** *(optional)*: per-hour wet/dry mask payload (validated via verbatim SWAN 41.51 `CGBOUN`/`PVALID`/`VALIDBP`/`SEPARAREA` logic).
+- **`wind`** *(conditional on `IWIND`)*: **mandatory** when the deck has `IWIND != 0`, and **forbidden** (refused fail-closed) when `IWIND == 0`. `VARWI` selects gridded/file wind (`{"path", "bytes", "crc32", "format": "mcgrd" | "grid" | "inpgrid"}`, default `"mcgrd"`) vs uniform wind (`{"u10", "wdic"}`). Using `"format": "inpgrid"` requires `VARWI` and a capsule carrying `INPGRID WIND` geometry (`load_stage21` reports `"wind_inpgrid": true`, refused fail-closed otherwise).
+- **`bnd`** *(required)*: boundary spectra object specifying exactly one of `"spc_paths"` (+ optional `"crc32s"`), `"swnb"`, or `"action_bin"`.
+- **`output`** / **`specout_out`**: atomic MAT-5 output path and/or SWAN 41.51 2-D spectral ASCII output path (`0` byte differences vs pristine serial SWAN 41.51; optional point subset via `"specout_points_file"` or `"specout_indices"`).
+  - When `specout` is loaded on `load_stage21`, each hour must provide **at least one** of `"output"` or `"specout_out"`.
+  - Supplying `"specout_out"` without `load_stage21` `"specout"` is refused fail-closed.
+  - Combining `"wet_mask"` with `"specout_out"` is refused fail-closed because the `SPECOUT` interpolation plan (`NestPlan`) uses static base `KGRPNT`.
+
+!!! tip "Multi-Basin Scheduling with `max_tile: 'auto'`"
+    When serving multiple distinct basins with `"max_tile": "auto"`, process basins **sequentially** — `load_stage21` → `run_stage21` (passing up to `max_hours` = `1024` forecast hours per call, splitting longer sequences into consecutive `<= 1024`-hour chunks) → `unload_stage21` — so each basin auto-sizes against the full free VRAM and pinned host staging budget rather than competing with other resident basins.
+
+#### Example `load_stage21` / `run_stage21` / `unload_stage21` Session (Heterogeneous `G=B` + `SPECOUT`)
+
+```json
+{"id":1,"op":"hello"}
+{"id":2,"op":"load_stage21","name":"coastal_parent","capsule":"/dev/shm/parent_base.0001.swgc","heterogeneous_wlev":true,"max_tile":"auto","streams":1,"executor":"graph","prep_threads":0,"specout":{"points_file":"/dev/shm/buoy_points.pts","freq_kind":"abs","projid":"COASTAL","projnr":"H01"}}
+{"id":3,"op":"run_stage21","name":"coastal_parent","job":"forecast_12h","hours":[{"label":"h00","wlev":0.15,"wind":{"path":"/dev/shm/wind_h00.bin","bytes":80000,"crc32":"01234567","format":"inpgrid"},"bnd":{"spc_paths":["/dev/shm/bnd_h00.spc"]},"output":"/dev/shm/out/parent_h00.mat","specout_out":"/dev/shm/out/buoys_h00.spec"},{"label":"h01","wlev":0.42,"wind":{"path":"/dev/shm/wind_h01.bin","bytes":80000,"crc32":"89abcdef","format":"inpgrid"},"bnd":{"spc_paths":["/dev/shm/bnd_h01.spc"]},"output":"/dev/shm/out/parent_h01.mat","specout_out":"/dev/shm/out/buoys_h01.spec"}]}
+{"id":4,"op":"unload_stage21","name":"coastal_parent"}
+{"id":5,"op":"shutdown"}
+```
+
+<sub>Verification (`sm_61`, GTX 1080 Ti `[M]`): on a timed 16-hour multi-depth `with_dissurf` GPU regression, auto-tiled `swg-serve` v4 (`dsxs_fast`) runs in **`8.94 s`** vs `52.00 s` (`streams=4`, **`5.82×`**) and `101.48 s` (`streams=1`, **`11.35×`**) with `0` MAT CRC mismatches against the generic GPU `B=1` baseline; independently, the `v4` oracle gate (`197/197` PASS) verified `0` IEEE-754 bit differences against pinned serial SWAN 41.51 (`bbd804459840…`) across `63` raw-state C1 + `21` MAT checks, and parent `POINTS` + `SPECOUT` validation verified `0 / 3,670,830` SPECOUT byte diffs and `0 / 3,404,700` MAT bit diffs on 12-hour `ABS` (`AFREQ`) plus `0` byte diffs on separate 2-hour `REL` (`RFREQ`) validation vs serial (RTX 5090 `v2.1` timings `[U]`).</sub>
 
 ---
 

@@ -6,6 +6,14 @@ Every performance and fidelity figure is labeled `[M]` (measured — stating whe
 
 ---
 
+## [v2.1.1] — 2026-12-14
+
+### Release Hygiene & Documentation
+- **Single-source `VERSION` release guard:** Added root [`VERSION`](VERSION) (`v2.1.1`) as the single source of truth for the active release version, synchronized all public current-release titles, headers, option-accounting banners, and BibTeX metadata (`README`, `docs/site/index.md`, `llms.txt`, `llms-full.txt`, `feature-matrix.md`, `ai-agent-guide.md`, `release-policy.md`, `getting-started.md`, `user-manual.md`, `benchmarks.md`, `architecture.md`), and enforced fail-closed version consistency across `VERSION`, `README`, `docs/site/`, `CHANGELOG.md`, and `RELEASE_MANIFEST.json` in `docs/site/scripts/check_docs.py` and the public release exporter.
+- **GitHub Pages documentation for `v2.1.0+` features:** Documented `swg-serve` v4 heterogeneous multi-depth/multi-mask (`G=B`) batching, pipelined multi-thread serving, arbitrary-point `POINTS` + `SPECOUT SPEC2D ABS|REL` GPU stream extraction, and the SMEM-resident `DISSURF` fast path (`dsxs_fast`) across `docs/site/inverse-and-nesting.md`, `docs/site/architecture.md`, `docs/site/ai-agent-guide.md`, `docs/site/llms.txt`, `docs/site/llms-full.txt`, `docs/site/index.md`, and `docs/site/benchmarks.md`.
+
+---
+
 ## `v2.1.0` — SMEM-Resident `DISSURF`, Heterogeneous `G=B` Batching & GPU `SPECOUT`
 
 ### Performance & Batch Serving (`swg-serve` & `libswg`)

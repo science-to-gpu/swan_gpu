@@ -1,4 +1,4 @@
-# SWAN_GPU `v2.0.0` — Bit-Exact GPU Acceleration for SWAN 41.51
+# SWAN_GPU `v2.1.1` — Bit-Exact GPU Acceleration for SWAN 41.51
 
 [![SWAN 41.51 Compatible](https://img.shields.io/badge/SWAN-41.51_Compatible-0284c7?style=flat-square)](https://swanmodel.sourceforge.io/)
 [![CUDA validated: sm_61 | sm_120](https://img.shields.io/badge/CUDA_validated-sm__61_%7C_sm__120-059669?style=flat-square)](https://science-to-gpu.github.io/swan_gpu/benchmarks/)
@@ -220,17 +220,17 @@ Expected dispatch line in `PRINT`:
 
 ---
 
-## Current Validation & Release Status (`v2.0.0`)
+## Current Validation & Release Status (`v2.1.1`)
 
 | Area | Status | Details |
 |---|---|---|
-| **Option accounting (`v2.0.0`)** | **`128 / 128`, `0` gaps** | `47` gpu-validated + `74` gpu-implemented + `7` host-io (see below); machine census `docs/FULL_RELEASE_MATRIX.json`. |
+| **Option accounting (`v2.1.1`)** | **`128 / 128`, `0` gaps** | `47` gpu-validated + `74` gpu-implemented + `7` host-io (see below); machine census `docs/FULL_RELEASE_MATRIX.json`. |
 | **Release architectures** | **`sm_61` + `sm_120` validated** | `SWG_VALIDATED_CUDA_ARCHS` (`61;120`) lists the CUDA architectures whose strict release evidence is ratified; `sm_120` was promoted by the one-shot release slot (native gate + independent review). RTX 5090 (`sm_120`) speed numbers below come from development validation builds `[M]`; the `sm_120` hero card is measured natively on the release slot `[M]` (`1,079.2×` peak batched throughput, receipt `c1d7728265d7…`). |
 | **`swg-serve` v2 (persistent batched server)** | **Dynamic per-hour `wet_mask`** | `load_stage21` / `run_stage21` solve many hourly cases of one coastal basin in one batch; each hour may carry its own wet/dry mask, re-bound with verbatim SWAN 41.51 `CGBOUN`/`PVALID`/`VALIDBP`/`SEPARAREA` logic (`78` serial masks, `0` mismatches; `0` bit diffs on `1.63M` Cartesian + `4.34M` spherical float32 values), no GPU re-allocation between hours; `check_stage21_masks` validates masks without touching the GPU. |
 | **`prod` FP profile** | **Parked** | The FMA-contracted `prod` profile measured only `1.09–1.14×` over `strict` on RTX 5090, below the `1.15×` bar: every public number is `strict` FP. |
 | **Validated GPU paths** | **`strict`, `sm_61` + `sm_120`** | Regular Cartesian & spherical grids; `BSBT`/`SORDUP`; stationary full physics (`GEN3 WESTH`/`SWIND5`, `IWCAP=7`, `IQUAD=2` DIA, `ITRIAD=1/5`, `ISURF=1` + `DISSURF`, `IBOT=1/2/3` + `VARFR`); nonstationary transport; `parent→nest` and batched `swg-serve`; `FullPhysEngine` inverse bathymetry & `swanout1`-exact ROI extraction. |
 
-**`v2.0.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
+**`v2.1.1` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
 - **`47` gpu-validated** (`34` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61` and `sm_120`).
 - **`74` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
 - **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
@@ -238,7 +238,9 @@ Expected dispatch line in `PRINT`:
 
 See the full **[Feature Coverage Matrix](https://science-to-gpu.github.io/swan_gpu/feature-matrix/)**, **[Release Policy](https://science-to-gpu.github.io/swan_gpu/release-policy/)**, and **[`CHANGELOG.md`](CHANGELOG.md)** for every SWAN 41.51 switch and release history.
 
-### What's New in `v2.1.0`
+### Release Highlights (`v2.1.1` / `v2.1.0`)
+
+- **Single-source `VERSION` release guard & `docs/site/` sync (`v2.1.1`):** Establishes root [`VERSION`](VERSION) (`v2.1.1`) as the single source of truth across all public release titles, headers, and BibTeX metadata, enforces fail-closed version consistency in `docs/site/scripts/check_docs.py` and the public release exporter, and documents all `v2.1.0+` `swg-serve` v4 heterogeneous batching, SMEM `DISSURF` fast-path, and GPU `SPECOUT` capabilities across the GitHub Pages documentation site.
 
 - **SMEM-resident `DISSURF` fast path (`dsxs_fast`):** Eligible full-circle (`FULCIR != 0`) `LADDS=1` decks with `ISURF >= 1`, `IFRSRF=0`, no dynamic-depth frequency shift (`DYNDEP+ITFRE`) or S&L (`PROPSC=3`), and no unaliased extra `ADDDIS` targets beyond `DISSURF` (`JDSXS`) and SWAN's permanent `JDISS`/`JLEAK` now run in the shared-memory-resident fast kernel (`NoDia`: `95` registers `WarpLane` / `94` `BlockLane`; `DIA`: `96/96` registers; `0` spills, `0` extra shared-memory bytes) instead of the `211`–`215`-register generic `ADDDIS` kernel (other `DISSURF` combinations stay on the generic path). On a timed 16-hour `with_dissurf` GPU regression on GTX 1080 Ti (`sm_61` `[M]`), auto-tiled `swg-serve` runs in **`8.94 s`** vs `52.00 s` (`streams=4`, **`5.82×`**) and `101.48 s` (`streams=1`, **`11.35×`**) with `0` MAT CRC mismatches against the generic GPU `B=1` baseline; independently, the `v4` oracle gate (`197/197` PASS) verified **`0` IEEE-754 bit differences** against pinned serial SWAN 41.51 (`bbd804459840…`) across `63` raw-state (`AC2`, `JDSXS`, `JDISS`, `JLEAK`, `QB`) C1 checks plus `21` separate MAT-5 checks (`65,024,310` floats, including CPU cases; RTX 5090 `v2.1.0` timings `[U]`).
 - **Heterogeneous multi-depth / multi-mask `G=B` batching + pipelined multi-thread `swg-serve`:** Packs hours with varying effective depth — via per-hour water levels (`wlev`) and wet/dry masks on a shared bathymetry — plus per-hour winds and boundaries into one VRAM-sized tile (`ndepth = max_tile`, auto-sized to free VRAM and pinned host staging) sharing one base-topology schedule, with **`0` CUDA graph rebuilds**, **`0` solve-loop device allocations**, and multi-thread CPU preparation overlapped via double-buffered pinned DMA.

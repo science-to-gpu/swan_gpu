@@ -10,7 +10,9 @@ SWAN_GPU follows **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** anchored to upst
 |---|---|---|
 | `v1.0.0` *(initial Stage-1 public release; superseded by `v2.0.0`)* | First `strict` `sm_61` row promotion (`22` rows): regular Cartesian & spherical grids, `BSBT`/`SORDUP`, stationary full physics (`M1-POS`), nonstationary transport, `swg-serve` `12×` nesting, `FullPhysEngine` inverse bathymetry. | Historical; every guarantee is carried and extended by `v2.0.0`. |
 | **`v2.0.0`** *(Full Option Accounting & Batch Serving)* | All `128` SWAN 41.51 option values accounted for (`47` gpu-validated + `74` gpu-implemented + `7` host-io, `0` gaps), `swg-serve` v2 batched hourly serving with dynamic per-hour `wet_mask`, hero batch-parallelism benchmark, `sm_120` promotion via one-shot release slot (`SWG_VALIDATED_CUDA_ARCHS` = `61;120`; `sm_120` hero card measured on the release slot `[M]`: `1,079.2×` peak batched throughput), `prod` FP profile parked. | `34` explicit `features.yaml` rows (`47` census values) `gpu-validated` with `0` bit differences vs pristine serial SWAN 41.51 (`strict` FP, `sm_61` + `sm_120`), `0` spills, `0` loop allocations; `74` `gpu-implemented` rows bit-exact in validation builds and fail-closed (embedded Fortran solver) in release builds. |
-| **post-`v2.0.0`** *(Incremental Validated Expansions)* | Row-by-row promotion of `gpu-implemented` rows to `gpu-validated` after critic-passed oracle evidence; promotion of additional CUDA architectures (e.g., `sm_80`/`sm_89`/`sm_90`) into `SWG_VALIDATED_CUDA_ARCHS` after native release-slot receipts and independent review. | Backwards-compatible CLI, `swg_run.jsonl`, and `swg-serve` protocols; every newly promoted row passes full `V0–V5` oracle parity and independent review. |
+| **`v2.1.0`** *(SMEM `DISSURF`, Heterogeneous `G=B` Batching & GPU `SPECOUT`)* | SMEM-resident `DISSURF` fast path (`dsxs_fast`, `95/94` regs `NoDia`, `96/96` `DIA`, `0` spills), `swg-serve` v4 heterogeneous multi-depth/multi-mask `G=B` batching (`0` CUDA graph rebuilds, `0` solve-loop device allocations, pipelined multi-thread prep), arbitrary-point `POINTS` + `SPECOUT SPEC2D ABS\|REL` GPU stream extractor (`VaDens`, `INRHOG=0`, `OFAC=1`), committed-evidence precision/convergence/triads FAQ, and hardened read-only chart & doc verification. | `0` IEEE-754 bit differences vs pinned serial SWAN 41.51 (`v4` oracle gate: `63` raw C1 + `21` MAT checks; 12-h `ABS` parent `0 / 3,670,830` SPECOUT byte diffs & `0 / 3,404,700` MAT bit diffs plus separate 2-h `REL` `0` byte diffs); timed 16-h `with_dissurf` GPU regression `8.94 s` vs `52.00 s` / `101.48 s` (`5.82×` / `11.35×`, `sm_61` `[M]`, RTX 5090 `v2.1` timings `[U]`); unchanged `47` `gpu-validated` / `74` `gpu-implemented` / `7` `host-io` admission boundary. |
+| **`v2.1.1`** *(Single-Source `VERSION` Release Guard & Site Sync)* | Establishes root `VERSION` as the single source of truth for the active release version, synchronizes all public release titles, headers, and BibTeX metadata, enforces fail-closed version consistency in `check_docs.py` and the public release exporter, and documents all `v2.1.0+` `swg-serve` v4 / `dsxs_fast` / GPU `SPECOUT` capabilities across the GitHub Pages site. | Zero solver or admission changes vs `v2.1.0`; fail-closed version consistency enforced across `VERSION`, `README`, `CHANGELOG.md`, `docs/site/`, and `RELEASE_MANIFEST.json`. |
+| **post-`v2.1.1`** *(Incremental Validated Expansions)* | Row-by-row promotion of `gpu-implemented` rows to `gpu-validated` after critic-passed oracle evidence; promotion of additional CUDA architectures (e.g., `sm_80`/`sm_89`/`sm_90`) into `SWG_VALIDATED_CUDA_ARCHS` after native release-slot receipts and independent review. | Backwards-compatible CLI, `swg_run.jsonl`, and `swg-serve` protocols; every newly promoted row passes full `V0–V5` oracle parity and independent review. |
 
 ---
 
@@ -22,7 +24,7 @@ Development happens in an internal working repository with full engineering hist
 2. **Strip internal dev artifacts:** Removes internal agent metadata, git hooks, host-specific overrides, and internal dev runbooks before packaging.
 3. **Promote public README & verify licensing:** Promotes `README_PUBLIC.md → README.md`, confirms verbatim `LICENSE` (`GPL-3.0-or-later`) and `NOTICE` (Delft University of Technology attribution) are present.
 4. **Fail-closed secret & private-data audit:** Scans every file in the exported tree and refuses to complete if any secret token, private key, LAN IP, or developer-machine path is detected.
-5. **Emit `RELEASE_MANIFEST.json`:** Records release version, source commit SHA, pinned SWAN 41.51 tarball SHA-256, validated CUDA architectures, and export file count/digest.
+5. **Verify single-source `VERSION` & emit `RELEASE_MANIFEST.json`:** Enforces fail-closed parity across root `VERSION`, `README.md` line 1, and `RELEASE_MANIFEST.json`, and records release version, source commit SHA, pinned SWAN 41.51 tarball SHA-256, validated CUDA architectures, and export file count/digest.
 
 ---
 
@@ -77,7 +79,7 @@ When publishing results generated with SWAN_GPU, please cite **both** the upstre
 @software{swan_gpu_v2,
   title   = {SWAN\_GPU: Bit-Exact Ahead-of-Time CUDA GPU Port of SWAN 41.51},
   author  = {{science-to-gpu contributors}},
-  version = {2.0.0},
+  version = {2.1.1},
   year    = {2026},
   url     = {https://github.com/science-to-gpu/swan_gpu},
   license = {GPL-3.0-or-later}

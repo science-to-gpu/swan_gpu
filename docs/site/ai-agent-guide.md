@@ -24,9 +24,9 @@ This page is a structured, unambiguous operating reference written specifically 
   its own-host serial reference; never mix a card's speedup with another host's serial wall.
 - Speedup definition used everywhere in the hero data: `serial wall (1 core, full run) / (GPU solve wall / B)`.
 
-## `v2.0.0` Option Accounting (quote exactly)
+## `v2.1.1` Option Accounting (quote exactly)
 
-**`v2.0.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
+**`v2.1.1` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
 - **`47` gpu-validated** (`34` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61` and `sm_120`).
 - **`74` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
 - **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
@@ -39,6 +39,7 @@ This page is a structured, unambiguous operating reference written specifically 
 | Run a single standard SWAN 41.51 `INPUT` directory | `build/cuda/host/swangpu` | Drop-in replacement for `swan.exe`; reads `INPUT`, writes `.mat`/`.tab`/`.spc`/`.hot`/`PRINT` + `swg_run.jsonl`. |
 | Guarantee GPU execution (never silently fall back to CPU) | `SWG_FALLBACK=none swangpu` | Fails closed with status `-4` + exact refusal reason if any option is not `gpu-validated`. |
 | Run operational multi-time `parent → nest` forecasts | `build/cuda/swg-serve --backend cuda --allow-root <DIR>` | Persistent warm CUDA context, NDJSON `load_p4`/`run_p4`, device-resident nest handoff, atomic MAT-5 outputs (`11.05 s` for `12×` pairs). |
+| Run multi-hour coastal forecasts with varying tides/masks & optional `SPECOUT` (`v2.1.0+`) | `build/cuda/swg-serve` (`load_stage21` / `run_stage21` v4) | Heterogeneous `G=B` batching (`heterogeneous_wlev: true`, fast-rebind template, `max_tile: "auto"`, `prep_threads: 0`, `wind.format: "inpgrid"` when `VARWI` + `wind_inpgrid`), `1..1024` hours/call, SMEM `dsxs_fast` for eligible `DISSURF` decks, and optional GPU `POINTS` + `SPECOUT SPEC2D ABS\|REL` (`VaDens`). |
 | Optimize seabed bathymetry / friction across `B=64..100+` variants | `swg::batch::FullPhysEngine` (`src/batch/batch_fullphys.h`) or `python/swg_batch` | Resident `G ≥ 1` groups, `update_bathymetry()` / `update_friction()`, `ICOND=4` warm starts, VRAM tiling, direct VRAM ROI extraction (0 disk I/O). |
 | Verify GPU output against official SWAN 41.51 | `PYTHONPATH=tools python3 -m swgcmp compare <ref> <cand> --mode strict --out cmp.json` | Machine-readable JSON verdict (`verdict == "PASS"`, `fields_failed == 0`, exit code `0`). |
 | Replay or localize a divergence without Fortran | `build/cuda/swg-replay` on capsule captured with `SWG_CAPSULE=<prefix>` | Isolates divergence to exact `(sweep, task, phase, bin)`. |
@@ -74,6 +75,11 @@ This page is a structured, unambiguous operating reference written specifically 
 - **CLI:** `swg-serve [--backend auto|cuda|cpu] [--allow-root DIR]...`
 - **Exit codes:** `0` clean shutdown, `1` init error (prints `{"id":null,"ok":false,"error":"..."}` on stdout), `2` invalid CLI args.
 - **Reply invariant:** Every response line on `stdout` is one JSON object with `"ok": true|false` and `"us"` (latency in microseconds). If `"ok": false`, `"error"` holds the exact failure reason and server state is unchanged.
+- **`v2.1.0+` `swg-serve` v4 batching (`load_stage21` / `run_stage21` / `unload_stage21`):**
+  - Pass `"heterogeneous_wlev": true` (requires a fast-rebind-eligible template, `"fast_rebind": true`), `"max_tile": "auto"` (`B <= 64`, auto-sized to free VRAM and pinned host staging; explicit `"max_pin_bytes"` accepts `1` byte through `128 GiB`, omit for dynamic `/proc/meminfo` default), `"streams": 1`, `"executor": "graph"`, and `"prep_threads": 0` (auto affinity) to `load_stage21` (`0` CUDA graph rebuilds, `0` solve-loop device allocations; eligible `DISSURF` decks automatically run inside the SMEM-resident `dsxs_fast` kernel).
+  - In `run_stage21`, per-hour `"wind"` is **mandatory** when `IWIND != 0` and **forbidden** when `IWIND == 0` (`VARWI` selects gridded/file wind vs uniform `{"u10", "wdic"}`; `"format": "inpgrid"` requires `VARWI` and `"wind_inpgrid": true` on `load_stage21`).
+  - With `"max_tile": "auto"`, run distinct basins **sequentially**: `load_stage21` → `run_stage21` (up to `max_hours` = `1024` hours per call; split longer forecasts into chunks `<= 1024` hours) → `unload_stage21`.
+  - For arbitrary-point 2-D spectral ASCII output, pass `"specout": {"points_file"|"xy": ..., "freq_kind": "abs"|"rel"}` to `load_stage21` and `"specout_out"` per hour in `run_stage21` (`VaDens`, `INRHOG=0`, `OFAC=1`; `0` byte diffs vs serial SWAN 41.51; `INRHOG=1`/`EnDens` and `wet_mask + specout_out` are refused fail-closed). See [Inverse & Nesting (`swg-serve` v4)](inverse-and-nesting.md#swg-serve-v4-heterogeneous-batching).
 
 ### `swg-replay` (Capsule Replay & Phase Diff)
 
@@ -138,7 +144,7 @@ for d in dispatches:
 Common machine-diagnosable refusals:
 1. **`non-validated rows` contains `grid.type=regular is gpu-implemented`:** You ran either the parked `prod` binary (`libswg_host_prod.so`) or a release build compiled for an unsealed CUDA arch (`SWG_VALIDATED_CUDA_ARCHS`). Switch to strict `swangpu`, or test with `val/host/swangpu` + `SWG_ADMIT=implemented`.
 2. **`reason` mentions `LADDS=1 (ADDDIS output) composed with ...`:** The deck's `BLOCK` requests a dissipation quantity (`DISSURF`, `DISBOT`, `DISWCAP`) on an unfixtured term combination. Either drop that diagnostic column or use `SWG_FALLBACK=cpu`.
-3. **`non-validated rows` contains `current.icur=1`, `grid.type=curvilinear`, `grid.type=unstructured`, `obstacles.numobs`, `setup.lsetup`, `diffraction.idiffr`, `wind.iwind=8`:** Feature is on the `v2.0.0` roadmap; allow `SWG_FALLBACK=cpu` so embedded SWAN 41.51 Fortran computes the exact result seamlessly.
+3. **`non-validated rows` contains `current.icur=1`, `grid.type=curvilinear`, `grid.type=unstructured`, `obstacles.numobs`, `setup.lsetup`, `diffraction.idiffr`, `wind.iwind=8`:** Feature is currently `gpu-implemented` (validation builds only); allow `SWG_FALLBACK=cpu` so embedded SWAN 41.51 Fortran computes the exact result seamlessly.
 
 ---
 

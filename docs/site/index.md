@@ -1,4 +1,4 @@
-# SWAN_GPU `v2.0.0` — Bit-Exact GPU Port of SWAN 41.51
+# SWAN_GPU `v2.1.1` — Bit-Exact GPU Port of SWAN 41.51
 
 !!! info "Upstream Attribution & Non-Affiliation Notice"
     **SWAN (Simulating WAves Nearshore) 41.51** was developed at **Delft University of Technology (TU Delft)** (*Copyright © 1993–2024 Delft University of Technology*, licensed under **GNU GPL-3.0-or-later** — see [`LICENSE`](https://github.com/science-to-gpu/swan_gpu/blob/main/LICENSE) and [`NOTICE`](https://github.com/science-to-gpu/swan_gpu/blob/main/NOTICE)).
@@ -34,12 +34,16 @@
   operational end-to-end speedups are reported separately below — **the main GPU gains come from larger grids and from
   filling the card with batched work** (see the [Scaling & Batch Planning Guide](benchmarks.md#scaling-batch-planning)).
 
-!!! note "`v2.0.0` status"
-    **`v2.0.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
+!!! note "`v2.1.1` status"
+    **`v2.1.1` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
     - **`47` gpu-validated** (`34` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61` and `sm_120`).
     - **`74` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
     - **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
     - `gpu-implemented` is **not** `gpu-validated`: never quote `128` as "GPU-validated".
+
+!!! tip "New in `v2.1.0` / `v2.1.1` (Serving, `DISSURF` & GPU `SPECOUT`)"
+    - **SMEM-resident `DISSURF` fast path (`dsxs_fast`):** Eligible `LADDS=1` `DISSURF` decks run inside `M1PosFast` (`95/94` regs `NoDia`, `96/96` `DIA`, `0` spills) — `8.94 s` vs `52.00 s` (`streams=4`, **`5.82×`**) and `101.48 s` (`streams=1`, **`11.35×`**) on a timed 16-h multi-depth `with_dissurf` GPU regression on GTX 1080 Ti (`sm_61` `[M]`, `0` MAT CRC mismatches vs generic GPU `B=1`; independent `v4` oracle gate: `63` raw C1 + `21` MAT checks, `0` bit diffs vs serial `bbd804459840…`; RTX 5090 `v2.1` timings `[U]`). See [Architecture](architecture.md#3-zero-spill-shared-memory-phase-engine-km1modefast) and [Benchmarks](benchmarks.md#v21-serving-improvements).
+    - **`swg-serve` v4 heterogeneous multi-depth/multi-mask (`G=B`) batching & GPU `SPECOUT`:** Auto-tiled (`max_tile: "auto"`), zero-graph-rebuild multi-hour serving (`heterogeneous_wlev: true`, `0` solve-loop device allocations, pipelined `prep_threads`) plus arbitrary-point `POINTS` + `SPECOUT SPEC2D ABS|REL` GPU stream extraction (`VaDens`, `INRHOG=0`, `OFAC=1`; `0 / 3,670,830` SPECOUT byte diffs and `0 / 3,404,700` MAT bit diffs on 12-h `ABS` parent validation plus `0` byte diffs on separate 2-h `REL` validation vs serial `[M]`). See [Inverse & Nesting (`swg-serve` v4)](inverse-and-nesting.md#swg-serve-v4-heterogeneous-batching) and [`CHANGELOG.md`](https://github.com/science-to-gpu/swan_gpu/blob/main/CHANGELOG.md).
 
 ![Real 2D Coastal Wavefields: Serial SWAN 41.51 vs Release CUDA SWAN_GPU](assets/charts/community_2d_wavefields.svg)
 
@@ -85,7 +89,7 @@
 
     ---
 
-    Exact `v2.0.0` accounting of all `128` option values (`47` gpu-validated + `74` gpu-implemented + `7` host-io) and the path from `gpu-implemented` to `gpu-validated`.
+    Exact `v2.1.1` accounting of all `128` option values (`47` gpu-validated + `74` gpu-implemented + `7` host-io) and the path from `gpu-implemented` to `gpu-validated`.
 
     [Feature Matrix →](feature-matrix.md)
 
@@ -93,7 +97,7 @@
 
     ---
 
-    Persistent `swg-serve` NDJSON server (`load_p4`/`run_p4`) and `FullPhysEngine` batched seabed & friction optimization.
+    Persistent `swg-serve` NDJSON server (`load_stage21`/`run_stage21` v4 heterogeneous `G=B` batching + GPU `SPECOUT`, `load_p4`/`run_p4`) and `FullPhysEngine` batched seabed & friction optimization.
 
     [Inverse & Nesting →](inverse-and-nesting.md)
 

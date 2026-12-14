@@ -24,26 +24,20 @@ _SCRIPT_REPO = os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT_DIR)))
 if _SCRIPT_REPO not in sys.path:
     sys.path.insert(0, _SCRIPT_REPO)
 
-from tests.lib.swg_evidence import is_exact_bool, is_exact_int, is_exact_num, load_strict  # noqa: E402
+from tests.lib.swg_evidence import EvidenceError, is_exact_bool, is_exact_int, is_exact_num, load_strict  # noqa: E402
 
 
 def _bind_root(root):
     """R7: every checked path derives from ONE root (default: this script's repo; `--root DIR` rebinds all of them)"""
     global REPO_ROOT, SITE_DIR, DATA_PATH, COMM_DATA_PATH, CHARTS_DIR, MKDOCS_YML, README_DOC, README_REL
     global CHANGELOG_DOC, LICENSE_PATH, NOTICE_PATH, LLMS_TXT, LLMS_FULL, FEATURES_YAML, FULL_MATRIX
-    global CMAKELISTS, SCALING_GUIDE_FILES
+    global CMAKELISTS, SCALING_GUIDE_FILES, VERSION_PATH, RELEASE_MANIFEST_PATH
     REPO_ROOT = os.path.abspath(root)
     SITE_DIR = os.path.join(REPO_ROOT, "docs", "site")
     DATA_PATH = os.path.join(SITE_DIR, "data", "benchmarks.json")
     COMM_DATA_PATH = os.path.join(SITE_DIR, "data", "community_validation.json")
     CHARTS_DIR = os.path.join(SITE_DIR, "assets", "charts")
     MKDOCS_YML = os.path.join(REPO_ROOT, "mkdocs.yml")
-    README_DOC = (
-        os.path.join(REPO_ROOT, "README_PUBLIC.md")
-        if os.path.isfile(os.path.join(REPO_ROOT, "README_PUBLIC.md"))
-        else os.path.join(REPO_ROOT, "README.md")
-    )
-    README_REL = os.path.relpath(README_DOC, REPO_ROOT)
     CHANGELOG_DOC = os.path.join(REPO_ROOT, "CHANGELOG.md")
     LICENSE_PATH = os.path.join(REPO_ROOT, "LICENSE")
     NOTICE_PATH = os.path.join(REPO_ROOT, "NOTICE")
@@ -52,6 +46,18 @@ def _bind_root(root):
     FEATURES_YAML = os.path.join(REPO_ROOT, "features.yaml")
     FULL_MATRIX = os.path.join(REPO_ROOT, "docs", "FULL_RELEASE_MATRIX.json")
     CMAKELISTS = os.path.join(REPO_ROOT, "CMakeLists.txt")
+    VERSION_PATH = os.path.join(REPO_ROOT, "VERSION")
+    RELEASE_MANIFEST_PATH = os.path.join(REPO_ROOT, "RELEASE_MANIFEST.json")
+    # A4: manifest-bearing export roots ALWAYS bind to README.md (never shadowed by a stray README_PUBLIC.md)
+    if os.path.lexists(RELEASE_MANIFEST_PATH):
+        README_DOC = os.path.join(REPO_ROOT, "README.md")
+    else:
+        README_DOC = (
+            os.path.join(REPO_ROOT, "README_PUBLIC.md")
+            if os.path.isfile(os.path.join(REPO_ROOT, "README_PUBLIC.md"))
+            else os.path.join(REPO_ROOT, "README.md")
+        )
+    README_REL = os.path.relpath(README_DOC, REPO_ROOT)
     # R8: README_REL-derived tuple is rebound too (Pass-5 #1: a frozen import-time copy skipped an export README.md)
     SCALING_GUIDE_FILES = (README_REL, "docs/site/benchmarks.md", "docs/site/user-manual.md",
                            "docs/site/inverse-and-nesting.md", "docs/site/ai-agent-guide.md", "docs/site/llms.txt",
@@ -115,43 +121,54 @@ def github_slug(text):
     return s.replace(" ", "-")
 
 
+FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+
+
+def iter_non_fenced_lines(text):
+    """Yield lines outside CommonMark §4.5 fenced code blocks (backtick & tilde, matching char & length)."""
+    fence_char = None
+    fence_len = 0
+    for ln in text.splitlines():
+        if fence_char is None:
+            m = FENCE_OPEN_RE.match(ln)
+            if m:
+                seq, info = m.group(1), m.group(2)
+                if seq[0] == "`" and "`" in info:
+                    yield ln
+                else:
+                    fence_char = seq[0]
+                    fence_len = len(seq)
+                continue
+            yield ln
+        else:
+            if re.match(rf"^[ ]{{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", ln):
+                fence_char = None
+                fence_len = 0
+
+
 def collect_anchors(md_path, slugger=None):
     """slugger=None: MkDocs rules for docs/site pages, GitHub rules for the README (README_PUBLIC.md / README.md)"""
     if slugger is None:
         slugger = github_slug if os.path.basename(md_path) in ("README.md", "README_PUBLIC.md") else slugify_heading
     anchors = set()
     seen = {}
-    in_fence = False
     with open(md_path, "r", encoding="utf-8") as f:
-        for ln in f:
-            stripped = ln.strip()
-            if stripped.startswith("```"):
-                in_fence = not in_fence
-                continue
-            if in_fence:
-                continue
-            m = HEADING_RE.match(ln)
-            if m:
-                a = slugger(m.group(2))
-                if slugger is github_slug and a in seen:   # GitHub de-duplicates repeated headings as a-1, a-2, ...
-                    seen[a] += 1
-                    a = f"{a}-{seen[a]}"
-                else:
-                    seen.setdefault(a, 0)
-                anchors.add(a)
+        text = f.read()
+    for ln in iter_non_fenced_lines(text):
+        m = HEADING_RE.match(ln)
+        if m:
+            a = slugger(m.group(2))
+            if slugger is github_slug and a in seen:   # GitHub de-duplicates repeated headings as a-1, a-2, ...
+                seen[a] += 1
+                a = f"{a}-{seen[a]}"
+            else:
+                seen.setdefault(a, 0)
+            anchors.add(a)
     return anchors
 
 
 def strip_code_fences(text):
-    out = []
-    in_fence = False
-    for ln in text.splitlines():
-        if ln.strip().startswith("```"):
-            in_fence = not in_fence
-            continue
-        if not in_fence:
-            out.append(ln)
-    return "\n".join(out)
+    return "\n".join(iter_non_fenced_lines(text))
 
 
 def check_benchmarks(errs, data=None, validated_archs=None):
@@ -371,8 +388,8 @@ def check_manual_crc_disclosure(txt, meas):
     return errs
 
 
-def check_hero_and_v2(errs):
-    """hero chart data (written only by render_v2_charts.py --ingest-hero), hero assets, v2.0.0 accounting + scaling guide"""
+def check_hero_and_v2(errs, ver=None):
+    """hero chart data (written only by render_v2_charts.py --ingest-hero), hero assets, option accounting + scaling guide"""
     sys.path.insert(0, SCRIPT_DIR)
     import render_v2_charts as R  # noqa: E402
     data = load_strict(DATA_PATH)
@@ -392,10 +409,12 @@ def check_hero_and_v2(errs):
     mc = load_strict(FULL_MATRIX)["counts"]
     if (mc.get("gpu-validated"), mc.get("gpu-implemented"), mc.get("host-io")) != (47, 74, 7):
         errs.append(f"docs/FULL_RELEASE_MATRIX.json counts {mc} changed: update ACCOUNTING_RE and every public doc")
-    for rel in (README_REL, "docs/site/index.md", "docs/site/feature-matrix.md", "docs/site/llms.txt", "docs/site/llms-full.txt"):
+    ver_lbl = ver or "current"
+    for rel in (README_REL, "docs/site/index.md", "docs/site/feature-matrix.md", "docs/site/ai-agent-guide.md",
+                "docs/site/llms.txt", "docs/site/llms-full.txt"):
         p = os.path.join(REPO_ROOT, rel)
         if os.path.isfile(p) and not ACCOUNTING_RE.search(open(p, encoding="utf-8").read()):
-            errs.append(f"{rel}: missing exact v2.0.0 accounting '47 gpu-validated + 74 gpu-implemented + 7 host-io'")
+            errs.append(f"{rel}: missing exact {ver_lbl} accounting '47 gpu-validated + 74 gpu-implemented + 7 host-io'")
     for rel in SCALING_GUIDE_FILES:
         p = os.path.join(REPO_ROOT, rel)
         if os.path.isfile(p) and not SCALING_RE.search(open(p, encoding="utf-8").read()):
@@ -1257,6 +1276,345 @@ def check_public_doc_hygiene(errs):
                         errs.append(f"hygiene[{tag}] {rel}:{lineno}: {line.strip()[:100]}")
 
 
+SEMVER_BYTES_RE = re.compile(rb"v([0-9]+\.[0-9]+\.[0-9]+)\n?")
+
+
+def read_release_version(errs, version_path=None):
+    """Read and strictly validate root VERSION raw bytes (no CR/CRLF, extra lines, spaces, or symlink)."""
+    vp = VERSION_PATH if version_path is None else version_path
+    if os.path.islink(vp) or not os.path.isfile(vp):
+        errs.append("version: missing or non-regular root VERSION file")
+        return None, None
+    try:
+        raw_bytes = open(vp, "rb").read()
+    except OSError as ex:
+        errs.append(f"version: unreadable VERSION file: {ex}")
+        return None, None
+    m = SEMVER_BYTES_RE.fullmatch(raw_bytes)
+    if not m:
+        errs.append(
+            f"version: malformed VERSION bytes {raw_bytes!r} "
+            "(expected strict LF/no-CR ^v[0-9]+\\.[0-9]+\\.[0-9]+\\n?$)"
+        )
+        return None, None
+    bare = m.group(1).decode("ascii")
+    return "v" + bare, bare
+
+
+def _non_fenced_lines(text):
+    """Return lines outside CommonMark §4.5 fenced code blocks while preserving order."""
+    return list(iter_non_fenced_lines(text))
+
+
+def check_release_version(errs, root=None):
+    """Fail-closed version consistency across root VERSION, every active public doc surface, and RELEASE_MANIFEST.json."""
+    base = REPO_ROOT if root is None else os.path.abspath(root)
+    ver_path = VERSION_PATH if root is None else os.path.join(base, "VERSION")
+    ver, bare = read_release_version(errs, version_path=ver_path)
+    if ver is None:
+        return None, None
+
+    if root is None:
+        site_dir, changelog_p, manifest_p = SITE_DIR, CHANGELOG_DOC, RELEASE_MANIFEST_PATH
+    else:
+        site_dir = os.path.join(base, "docs", "site")
+        changelog_p = os.path.join(base, "CHANGELOG.md")
+        manifest_p = os.path.join(base, "RELEASE_MANIFEST.json")
+
+    # A4: manifest-bearing export roots bind strictly to README.md and reject stray README_PUBLIC.md
+    is_export = os.path.lexists(manifest_p)
+    pub_p = os.path.join(base, "README_PUBLIC.md")
+    if is_export:
+        readme_p = os.path.join(base, "README.md")
+        readme_rel = "README.md"
+        if os.path.lexists(pub_p):
+            errs.append("version: ambiguous export layout — README_PUBLIC.md must not exist alongside RELEASE_MANIFEST.json")
+    else:
+        readme_p = pub_p if os.path.isfile(pub_p) else os.path.join(base, "README.md")
+        readme_rel = os.path.relpath(readme_p, base)
+
+    def _read_surface(path, label):
+        if os.path.islink(path) or not os.path.isfile(path):
+            errs.append(f"version: missing required file {label}")
+            return None
+        try:
+            return open(path, "r", encoding="utf-8").read()
+        except (OSError, UnicodeDecodeError) as ex:
+            errs.append(f"version: unreadable {label}: {ex}")
+            return None
+
+    def _require_unique_line(label, lines, family_rx, exact_rx, desc):
+        hits = [ln for ln in lines if family_rx.search(ln)]
+        if len(hits) != 1:
+            errs.append(f"version: {label} expected exactly 1 {desc} line, found {len(hits)}")
+            return None
+        if not exact_rx.search(hits[0]):
+            errs.append(f"version: {label} {desc} does not match `{ver}` (got {hits[0]!r})")
+            return None
+        return hits[0]
+
+    title_family_rx = re.compile(r"^[ ]{0,3}#\s+SWAN_GPU\b")
+    title_exact_rx = re.compile(rf"^[ ]{{0,3}}#\s+SWAN_GPU\s+`{re.escape(ver)}`(?:\s|$|\u2014|-)")
+    acct_banner_family = re.compile(r"^[ ]{0,7}\*\*`v[0-9]+\.[0-9]+\.[0-9]+`\s+option accounting\b")
+    acct_banner_exact = re.compile(rf"^[ ]{{0,7}}\*\*`{re.escape(ver)}`\s+option accounting\s+\u2014")
+    acct_row_family = re.compile(r"^[ ]{0,3}\|\s*\*\*Option accounting\b")
+    acct_row_exact = re.compile(rf"^[ ]{{0,3}}\|\s*\*\*Option accounting \(`{re.escape(ver)}`\)\*\*\s*\|")
+
+    # 1. README_PUBLIC.md (private) / README.md (exported)
+    rtxt = _read_surface(readme_p, readme_rel)
+    if rtxt is not None:
+        rlines = _non_fenced_lines(rtxt)
+        raw_rlines = rtxt.splitlines()
+        if not raw_rlines or not title_exact_rx.match(raw_rlines[0]):
+            got = raw_rlines[0] if raw_rlines else ""
+            errs.append(f"version: {readme_rel}:1 must start with '# SWAN_GPU `{ver}` ' (got {got!r})")
+        _require_unique_line(readme_rel, rlines, title_family_rx, title_exact_rx, "H1 SWAN_GPU title")
+        _require_unique_line(
+            readme_rel, rlines,
+            re.compile(r"^[ ]{0,3}##\s+Current Validation & Release Status\b"),
+            re.compile(rf"^[ ]{{0,3}}##\s+Current Validation & Release Status \(`{re.escape(ver)}`\)\s*$"),
+            "Current Validation & Release Status heading",
+        )
+        _require_unique_line(readme_rel, rlines, acct_row_family, acct_row_exact, "Option accounting table row")
+        _require_unique_line(readme_rel, rlines, acct_banner_family, acct_banner_exact, "option accounting banner")
+        hl_hits = [i for i, ln in enumerate(rlines) if re.match(r"^[ ]{0,3}###\s+(?:Release Highlights|What's New)\b", ln)]
+        if len(hl_hits) != 1:
+            errs.append(f"version: {readme_rel} expected exactly 1 Release Highlights heading, found {len(hl_hits)}")
+        else:
+            hl_idx = hl_hits[0]
+            if not re.match(rf"^[ ]{{0,3}}###\s+Release Highlights \(`{re.escape(ver)}`(?:\)|\s*/)", rlines[hl_idx]):
+                errs.append(f"version: {readme_rel} Release Highlights heading does not match `{ver}` (got {rlines[hl_idx]!r})")
+            first_bul = next((ln for ln in rlines[hl_idx + 1:] if re.match(r"^[ ]{0,3}-\s+", ln)), None)
+            if first_bul is None:
+                errs.append(f"version: {readme_rel} Release Highlights section missing lead bullet")
+            else:
+                b_vers = re.findall(r"\(`(v[0-9]+\.[0-9]+\.[0-9]+)`\)", first_bul)
+                if not b_vers or set(b_vers) != {ver}:
+                    errs.append(
+                        f"version: {readme_rel} Release Highlights lead bullet versions {b_vers!r} != [{ver!r}]"
+                    )
+
+    # 2. docs/site/index.md
+    idx_p = os.path.join(site_dir, "index.md")
+    itxt = _read_surface(idx_p, "docs/site/index.md")
+    if itxt is not None:
+        ilines = _non_fenced_lines(itxt)
+        raw_ilines = itxt.splitlines()
+        if not raw_ilines or not title_exact_rx.match(raw_ilines[0]):
+            got = raw_ilines[0] if raw_ilines else ""
+            errs.append(f"version: docs/site/index.md:1 must start with '# SWAN_GPU `{ver}` ' (got {got!r})")
+        _require_unique_line("docs/site/index.md", ilines, title_family_rx, title_exact_rx, "H1 SWAN_GPU title")
+        _require_unique_line(
+            "docs/site/index.md", ilines,
+            re.compile(r'^[ ]{0,3}!!!\s+note\s+"[^"]*\bstatus\b"'),
+            re.compile(rf'^[ ]{{0,3}}!!!\s+note\s+"`{re.escape(ver)}` status"\s*$'),
+            "status admonition",
+        )
+        _require_unique_line("docs/site/index.md", ilines, acct_banner_family, acct_banner_exact, "option accounting banner")
+        tip_hits = [ln for ln in ilines if re.match(r'^[ ]{0,3}!!!\s+tip\s+"New in\b', ln)]
+        if len(tip_hits) != 1:
+            errs.append(f"version: docs/site/index.md expected exactly 1 'New in' tip admonition, found {len(tip_hits)}")
+        else:
+            t_vers = re.findall(r"`(v[0-9]+\.[0-9]+\.[0-9]+)`", tip_hits[0])
+            if not t_vers or t_vers[-1] != ver:
+                errs.append(f"version: docs/site/index.md 'New in' tip versions {t_vers!r} must end with `{ver}`")
+        _require_unique_line(
+            "docs/site/index.md", ilines,
+            re.compile(r"\bExact `v[0-9]+\.[0-9]+\.[0-9]+` accounting of all `128` option values\b"),
+            re.compile(rf"\bExact `{re.escape(ver)}` accounting of all `128` option values\b"),
+            "Feature Matrix card accounting",
+        )
+
+    # 3. docs/site/llms.txt
+    ltxt = _read_surface(os.path.join(site_dir, "llms.txt"), "docs/site/llms.txt")
+    if ltxt is not None:
+        llines = _non_fenced_lines(ltxt)
+        quotes = [ln for ln in llines if re.match(r"^[ ]{0,3}>\s+", ln)]
+        if not quotes or not re.match(rf"^[ ]{{0,3}}>\s+SWAN_GPU {re.escape(ver)}:", quotes[0]):
+            got = quotes[0][:80] if quotes else ""
+            errs.append(f"version: docs/site/llms.txt summary quote must start with '> SWAN_GPU {ver}:' (got {got!r})")
+        _require_unique_line(
+            "docs/site/llms.txt", llines,
+            re.compile(r"^[ ]{0,3}>\s+SWAN_GPU\b"),
+            re.compile(rf"^[ ]{{0,3}}>\s+SWAN_GPU {re.escape(ver)}:"),
+            "SWAN_GPU summary quote",
+        )
+        _require_unique_line(
+            "docs/site/llms.txt", llines,
+            re.compile(r"^[ ]{0,3}-\s+\[Feature Matrix\]\([^)]+\):"),
+            re.compile(rf"`{re.escape(ver)}` accounting of all 128 option values"),
+            "Feature Matrix accounting entry",
+        )
+
+    # 4. docs/site/llms-full.txt
+    lftxt = _read_surface(os.path.join(site_dir, "llms-full.txt"), "docs/site/llms-full.txt")
+    if lftxt is not None:
+        lflines = _non_fenced_lines(lftxt)
+        _require_unique_line(
+            "docs/site/llms-full.txt", lflines,
+            re.compile(r"^[ ]{0,3}##\s+(?:1b\.|[^\n]*Release Facts\b)"),
+            re.compile(rf"^[ ]{{0,3}}##\s+1b\.\s+{re.escape(ver)} Release Facts\s*$"),
+            "section 1b Release Facts heading",
+        )
+        _require_unique_line("docs/site/llms-full.txt", lflines, acct_banner_family, acct_banner_exact, "option accounting banner")
+        _require_unique_line("docs/site/llms-full.txt", lflines, acct_row_family, acct_row_exact, "Option accounting table row")
+        _require_unique_line(
+            "docs/site/llms-full.txt", lflines,
+            re.compile(r"^[ ]{0,3}##\s+6\.\s+Feature Matrix\b"),
+            re.compile(rf";\s*{re.escape(ver)} accounting in section 1b\)"),
+            "section 6 Feature Matrix heading",
+        )
+        _require_unique_line(
+            "docs/site/llms-full.txt", lflines,
+            re.compile(r'SWG_VALIDATED_CUDA_ARCHS`\s*\(`"[0-9;]+"`\s+in\s+`v[0-9]+\.[0-9]+\.[0-9]+`\)'),
+            re.compile(rf'SWG_VALIDATED_CUDA_ARCHS`\s*\(`"[0-9;]+"`\s+in\s+`{re.escape(ver)}`\)'),
+            "SWG_VALIDATED_CUDA_ARCHS version note",
+        )
+
+    # 5. docs/site/feature-matrix.md
+    fmtxt = _read_surface(os.path.join(site_dir, "feature-matrix.md"), "docs/site/feature-matrix.md")
+    if fmtxt is not None:
+        fmlines = _non_fenced_lines(fmtxt)
+        _require_unique_line(
+            "docs/site/feature-matrix.md", fmlines,
+            re.compile(r"^[ ]{0,3}##\s+(?:1\.\s+)?Release Status Overview\b"),
+            re.compile(rf"^[ ]{{0,3}}##\s+1\.\s+Release Status Overview \(`{re.escape(ver)}`\)\s*$"),
+            "section 1 Release Status Overview heading",
+        )
+        _require_unique_line("docs/site/feature-matrix.md", fmlines, acct_banner_family, acct_banner_exact, "option accounting banner")
+        _require_unique_line(
+            "docs/site/feature-matrix.md", fmlines,
+            re.compile(r"^[ ]{0,3}##\s+(?:2\.\s+)?Validated GPU Features\b"),
+            re.compile(rf"^[ ]{{0,3}}##\s+2\.\s+Validated GPU Features in `{re.escape(ver)}`(?:\s|$)"),
+            "section 2 Validated GPU Features heading",
+        )
+        _require_unique_line(
+            "docs/site/feature-matrix.md", fmlines,
+            re.compile(r"full-physics nonstationary is `gpu-implemented` in `v[0-9]+\.[0-9]+\.[0-9]+`"),
+            re.compile(rf"full-physics nonstationary is `gpu-implemented` in `{re.escape(ver)}`"),
+            "nonstationary current-release row",
+        )
+        _require_unique_line(
+            "docs/site/feature-matrix.md", fmlines,
+            re.compile(r"^[ ]{0,3}##\s+(?:3\.\s+)?`gpu-implemented` Features\b"),
+            re.compile(rf"^[ ]{{0,3}}##\s+3\.\s+`gpu-implemented` Features in `{re.escape(ver)}`(?:\s|$)"),
+            "section 3 gpu-implemented Features heading",
+        )
+        _require_unique_line(
+            "docs/site/feature-matrix.md", fmlines,
+            re.compile(r"^[ ]{0,3}\|\s*Feature Group\s*\|\s*SWAN Switches\s*\|\s*Evidence in `v[0-9]+\.[0-9]+\.[0-9]+`"),
+            re.compile(rf"^[ ]{{0,3}}\|\s*Feature Group\s*\|\s*SWAN Switches\s*\|\s*Evidence in `{re.escape(ver)}`"),
+            "section 3 Evidence column header",
+        )
+
+    # 6. docs/site/ai-agent-guide.md
+    aigtxt = _read_surface(os.path.join(site_dir, "ai-agent-guide.md"), "docs/site/ai-agent-guide.md")
+    if aigtxt is not None:
+        aiglines = _non_fenced_lines(aigtxt)
+        _require_unique_line(
+            "docs/site/ai-agent-guide.md", aiglines,
+            re.compile(r"^[ ]{0,3}##\s+(?:`?v[0-9]+\.[0-9]+\.[0-9]+`?\s+)?Option Accounting\b"),
+            re.compile(rf"^[ ]{{0,3}}##\s+`{re.escape(ver)}` Option Accounting\b"),
+            "Option Accounting heading",
+        )
+        _require_unique_line("docs/site/ai-agent-guide.md", aiglines, acct_banner_family, acct_banner_exact, "option accounting banner")
+
+    # 7. docs/site/release-policy.md (BibTeX version + current release table row + post-<ver> row)
+    rptxt = _read_surface(os.path.join(site_dir, "release-policy.md"), "docs/site/release-policy.md")
+    if rptxt is not None:
+        rplines = _non_fenced_lines(rptxt)
+        bib_vers = re.findall(r"(?m)^\s*version\s*=\s*\{([^}]*)\}\s*,?\s*$", rptxt)
+        if bib_vers != [bare]:
+            errs.append(f"version: docs/site/release-policy.md BibTeX version {bib_vers!r} != [{bare!r}]")
+        rel_rows = []
+        for ln in rplines:
+            mr = re.match(r"^[ ]{0,3}\|\s*\*\*`(v[0-9]+\.[0-9]+\.[0-9]+)`\*\*", ln)
+            if mr:
+                rel_rows.append(mr.group(1))
+        if rel_rows.count(ver) != 1 or not rel_rows or rel_rows[-1] != ver:
+            errs.append(
+                f"version: docs/site/release-policy.md release table concrete rows {rel_rows!r} must end with unique `{ver}`"
+            )
+        _require_unique_line(
+            "docs/site/release-policy.md", rplines,
+            re.compile(r"^[ ]{0,3}\|\s*\*\*post-`v[0-9]+\.[0-9]+\.[0-9]+`\*\*"),
+            re.compile(rf"^[ ]{{0,3}}\|\s*\*\*post-`{re.escape(ver)}`\*\*"),
+            "post-release roadmap row",
+        )
+
+    # 8. CHANGELOG.md (CommonMark 0..3-space H2 parsing; first H2 and its VERSION mention must match VERSION)
+    cltxt = _read_surface(changelog_p, "CHANGELOG.md")
+    if cltxt is not None:
+        cllines = _non_fenced_lines(cltxt)
+        h2_idx = [i for i, ln in enumerate(cllines) if re.match(r"^[ ]{0,3}##\s+", ln)]
+        if not h2_idx or not re.match(
+            rf"^[ ]{{0,3}}##\s+(?:`{re.escape(ver)}`|\[{re.escape(ver)}\])(?:\s|$|\u2014|-)",
+            cllines[h2_idx[0]],
+        ):
+            got = cllines[h2_idx[0]] if h2_idx else ""
+            errs.append(f"version: CHANGELOG.md first '##' heading must match {ver!r} (got {got!r})")
+        else:
+            sec_end = h2_idx[1] if len(h2_idx) > 1 else len(cllines)
+            top_sec = "\n".join(cllines[h2_idx[0] + 1:sec_end])
+            for mv in re.finditer(r"\[`VERSION`\]\(VERSION\)\s*\(`(v[0-9]+\.[0-9]+\.[0-9]+)`\)", top_sec):
+                if mv.group(1) != ver:
+                    errs.append(f"version: CHANGELOG.md top section VERSION reference {mv.group(1)!r} != {ver!r}")
+
+    # 9. RELEASE_MANIFEST.json (when present in materialized public export root)
+    if is_export:
+        if os.path.islink(manifest_p) or not os.path.isfile(manifest_p):
+            errs.append("version: RELEASE_MANIFEST.json is a symlink or not a regular file")
+        else:
+            try:
+                man = load_strict(manifest_p)
+            except (OSError, EvidenceError, ValueError, UnicodeDecodeError) as ex:
+                errs.append(f"version: unreadable RELEASE_MANIFEST.json: {ex}")
+            else:
+                if not isinstance(man, dict) or man.get("version") != ver:
+                    got = man.get("version") if isinstance(man, dict) else type(man).__name__
+                    errs.append(f"version: RELEASE_MANIFEST.json version {got!r} != VERSION {ver!r}")
+
+    # 10. Secondary active current-release references (when present in site_dir)
+    gs_p = os.path.join(site_dir, "getting-started.md")
+    if os.path.isfile(gs_p):
+        gslines = _non_fenced_lines(open(gs_p, "r", encoding="utf-8").read())
+        _require_unique_line(
+            "docs/site/getting-started.md", gslines,
+            re.compile(r"In `v[0-9]+\.[0-9]+\.[0-9]+`, release binaries compile with"),
+            re.compile(rf"In `{re.escape(ver)}`, release binaries compile with"),
+            "release binaries version note",
+        )
+    um_p = os.path.join(site_dir, "user-manual.md")
+    if os.path.isfile(um_p):
+        umlines = _non_fenced_lines(open(um_p, "r", encoding="utf-8").read())
+        _require_unique_line(
+            "docs/site/user-manual.md", umlines,
+            re.compile(r'\(default `"[0-9;]+"` in `v[0-9]+\.[0-9]+\.[0-9]+`\)'),
+            re.compile(rf'\(default `"[0-9;]+"` in `{re.escape(ver)}`\)'),
+            "SWG_VALIDATED_CUDA_ARCHS default version note",
+        )
+    bm_p = os.path.join(site_dir, "benchmarks.md")
+    if os.path.isfile(bm_p):
+        bmlines = _non_fenced_lines(open(bm_p, "r", encoding="utf-8").read())
+        _require_unique_line(
+            "docs/site/benchmarks.md", bmlines,
+            re.compile(r"No silent relaxed-precision mode in `v[0-9]+\.[0-9]+\.[0-9]+`"),
+            re.compile(rf"No silent relaxed-precision mode in `{re.escape(ver)}`.*and `{re.escape(ver)}` ships \*\*100% strict bit-exact FP\*\*"),
+            "strict-FP release statement",
+        )
+    ar_p = os.path.join(site_dir, "architecture.md")
+    if os.path.isfile(ar_p):
+        arlines = _non_fenced_lines(open(ar_p, "r", encoding="utf-8").read())
+        _require_unique_line(
+            "docs/site/architecture.md", arlines,
+            re.compile(r"Parked since `v2\.0\.0` \(and in `v[0-9]+\.[0-9]+\.[0-9]+`\)"),
+            re.compile(rf"Parked since `v2\.0\.0` \(and in `{re.escape(ver)}`\)"),
+            "V4 parked-profile version row",
+        )
+
+    return ver, bare
+
+
 def check_internal_refs(errs, files=None):
     """R3 A4: README + CHANGELOG + every published docs/site text file (incl. shipped scripts & SVGs) is internal-ref free"""
     if files is None:
@@ -1448,7 +1806,7 @@ def selftest():
             return snap
 
         with tempfile.TemporaryDirectory(prefix="swg_check_docs_root_") as td:
-            for rel in ("docs", "mkdocs.yml", "README.md", "README_PUBLIC.md", "CHANGELOG.md", "LICENSE", "NOTICE",
+            for rel in ("VERSION", "docs", "mkdocs.yml", "README.md", "README_PUBLIC.md", "CHANGELOG.md", "LICENSE", "NOTICE",
                         "features.yaml", "CMakeLists.txt", os.path.join(".github", "workflows", "docs.yml"),
                         os.path.join("tests", "__init__.py"), os.path.join("tests", "lib"), os.path.join("oracle", "SHA256SUMS")):
                 src = os.path.join(REPO_ROOT, rel)
@@ -1608,6 +1966,56 @@ def selftest():
                 rc2, e2 = run_root()
                 if stripped == rtxt or rc2 != 1 or "README.md: missing the scaling" not in e2:
                     rbad.append(("root_r8_export_readme_scaling", f"rc={rc2}"))
+                with open(rr, "w", encoding="utf-8") as f:
+                    f.write(rtxt)
+                # Export version-guard end-to-end probes in BOTH strict AND --ci-svg-only modes
+                cur_ver = open(os.path.join(td, "VERSION"), encoding="utf-8").read().strip()
+                stale_readme = rtxt.replace(f"# SWAN_GPU `{cur_ver}`", "# SWAN_GPU `v2.0.0`", 1)
+                with open(rr, "w", encoding="utf-8") as f:
+                    f.write(stale_readme)
+                rc_vs, e_vs = run_root()
+                rc_vc, e_vc = run_root_ci()
+                if stale_readme == rtxt or rc_vs != 1 or "version:" not in e_vs or rc_vc != 1 or "version:" not in e_vc:
+                    rbad.append(("root_export_stale_readme_ver", f"strict=({rc_vs}) ci=({rc_vc})"))
+                with open(rr, "w", encoding="utf-8") as f:
+                    f.write(rtxt)
+                man_p = os.path.join(td, "RELEASE_MANIFEST.json")
+                with open(man_p, "w", encoding="utf-8") as f:
+                    f.write('{"version": "v2.0.0"}\n')
+                rc_ms1, e_ms1 = run_root()
+                rc_mc1, e_mc1 = run_root_ci()
+                if rc_ms1 != 1 or "RELEASE_MANIFEST.json" not in e_ms1 or rc_mc1 != 1 or "RELEASE_MANIFEST.json" not in e_mc1:
+                    rbad.append(("root_export_manifest_ver_mismatch", f"strict=({rc_ms1}) ci=({rc_mc1})"))
+                with open(man_p, "w", encoding="utf-8") as f:
+                    f.write(f'{{"version": "{cur_ver}"}}\n')
+                rc_mc0, e_mc0 = run_root_ci()
+                if rc_mc0 != 0:
+                    rbad.append(("root_export_manifest_ver_match", f"rc={rc_mc0} {e_mc0.strip()[-200:]}"))
+                # A4 end-to-end probe: valid README_PUBLIC.md placed beside stale README.md in manifest-bearing export MUST FAIL
+                with open(rr, "w", encoding="utf-8") as f:
+                    f.write(stale_readme)
+                with open(rp, "w", encoding="utf-8") as f:
+                    f.write(rtxt)
+                rc_sh1, e_sh1 = run_root_ci()
+                if rc_sh1 != 1 or "ambiguous export layout" not in e_sh1 or "README.md:1" not in e_sh1:
+                    rbad.append(("root_export_readme_shadow_stale", f"rc={rc_sh1} {e_sh1.strip()[-200:]}"))
+                with open(rr, "w", encoding="utf-8") as f:
+                    f.write(rtxt)
+                rc_sh2, e_sh2 = run_root_ci()
+                if rc_sh2 != 1 or "ambiguous export layout" not in e_sh2:
+                    rbad.append(("root_export_readme_shadow_valid", f"rc={rc_sh2} {e_sh2.strip()[-200:]}"))
+                os.remove(rp)
+                # A2 end-to-end probe: CR and CRLF in VERSION on disk MUST FAIL under --ci-svg-only
+                ver_p_td = os.path.join(td, "VERSION")
+                orig_ver_bytes = open(ver_p_td, "rb").read()
+                for tag_cr, payload_cr in (("root_export_version_cr", f"{cur_ver}\r".encode("ascii")),
+                                           ("root_export_version_crlf", f"{cur_ver}\r\n".encode("ascii"))):
+                    open(ver_p_td, "wb").write(payload_cr)
+                    rc_cr, e_cr = run_root_ci()
+                    if rc_cr != 1 or "malformed VERSION bytes" not in e_cr:
+                        rbad.append((tag_cr, f"rc={rc_cr} {e_cr.strip()[-200:]}"))
+                open(ver_p_td, "wb").write(orig_ver_bytes)
+                os.remove(man_p)
             else:
                 rbad.append(("root_r8_export_readme_scaling", "no README.md"))
         bad.extend(rbad)
@@ -1620,8 +2028,11 @@ def selftest():
                                ("root_export_ci_svg_only_ok", 0, ""), ("root_export_ci_stale_svg", 1, ""),
                                ("root_export_ci_missing_png", 1, ""), ("root_export_ci_text_png", 1, ""),
                                ("root_export_stale_png", 1, ""), ("root_export_unqualified_rtx", 1, ""),
-                               ("root_r8_export", 1, "")]
-        um_real_extra = 23
+                               ("root_r8_export", 1, ""), ("root_export_stale_readme_ver", 1, ""),
+                               ("root_export_manifest_ver_mismatch", 1, ""), ("root_export_manifest_ver_match", 0, ""),
+                               ("root_export_readme_shadow_stale", 1, ""), ("root_export_readme_shadow_valid", 1, ""),
+                               ("root_export_version_cr", 1, ""), ("root_export_version_crlf", 1, "")]
+        um_real_extra = 30
     else:
         um_real_extra = 0
     for name, want, body in um_cases[:len(um_cases) - um_real_extra]:
@@ -1874,7 +2285,197 @@ def selftest():
             if not errs_ds:
                 bad.append(("chart_pair_missing_svg", "not detected"))
             f2_probes.append(("chart_pair_missing_svg", 1, ""))
-    cases = cases + ref_cases + um_cases + gh_cases + arch_cases + real_arch + f2_probes
+    # Single-source VERSION guard negative probes: test EVERY active surface independently + dynamic bump to v2.2.0
+    ver_probes = []
+    if os.path.isfile(VERSION_PATH):
+        base_ver_errs = []
+        ship_ver, ship_bare = read_release_version(base_ver_errs)
+        if base_ver_errs or not ship_ver:
+            bad.append(("ver_shipped_read", base_ver_errs))
+        ver_probes.append(("ver_shipped_read", 0, ""))
+        if ship_ver:
+            ver_files = (
+                "VERSION", README_REL, "CHANGELOG.md",
+                "docs/site/index.md", "docs/site/llms.txt", "docs/site/llms-full.txt",
+                "docs/site/feature-matrix.md", "docs/site/ai-agent-guide.md", "docs/site/release-policy.md",
+                "docs/site/getting-started.md", "docs/site/user-manual.md",
+                "docs/site/benchmarks.md", "docs/site/architecture.md",
+            )
+            with tempfile.TemporaryDirectory(prefix="swg_check_docs_ver_") as td_v:
+                def _stage_ver_tree(sub):
+                    dst = os.path.join(td_v, sub)
+                    for rel in ver_files:
+                        src = os.path.join(REPO_ROOT, rel)
+                        if os.path.isfile(src):
+                            outp = os.path.join(dst, rel)
+                            os.makedirs(os.path.dirname(outp), exist_ok=True)
+                            shutil.copy2(src, outp)
+                    return dst
+
+                def _run_vp(nm, want, mut_fn, expect_substr=None):
+                    dst = _stage_ver_tree(nm)
+                    mut_fn(dst)
+                    assert os.path.getsize(os.path.join(dst, "CHANGELOG.md")) > 0, f"{nm}: CHANGELOG.md truncated to 0 B"
+                    verrs = []
+                    check_release_version(verrs, root=dst)
+                    if (1 if verrs else 0) != want:
+                        bad.append((nm, verrs))
+                    elif want == 1:
+                        if not expect_substr or not any(expect_substr in e for e in verrs):
+                            bad.append((nm, f"missing expected {expect_substr!r} in {verrs!r}"))
+                    ver_probes.append((nm, want, ""))
+
+                def _rep(rel, old, new, count=1):
+                    def _m(dst):
+                        p = os.path.join(dst, rel)
+                        t = open(p, encoding="utf-8").read()
+                        nt = t.replace(old, new, count)
+                        assert nt != t, f"mutation no-op on {rel}: {old!r}"
+                        open(p, "w", encoding="utf-8").write(nt)
+                    return _m
+
+                def _write_bytes(rel, data):
+                    def _m(dst):
+                        p = os.path.join(dst, rel)
+                        os.makedirs(os.path.dirname(p), exist_ok=True)
+                        open(p, "wb").write(data)
+                    return _m
+
+                def _promote_export(dst, manifest_ver):
+                    rp = os.path.join(dst, "README_PUBLIC.md")
+                    rr = os.path.join(dst, "README.md")
+                    if os.path.isfile(rp):
+                        os.replace(rp, rr)
+                    open(os.path.join(dst, "RELEASE_MANIFEST.json"), "w", encoding="utf-8").write(
+                        f'{{"version": "{manifest_ver}"}}\n'
+                    )
+
+                def _prepend_before(rel, needle, prefix):
+                    def _m(dst):
+                        p = os.path.join(dst, rel)
+                        t = open(p, encoding="utf-8").read()
+                        assert needle in t, f"needle missing on {rel}: {needle!r}"
+                        nt = t.replace(needle, prefix + needle, 1)
+                        assert nt != t, f"prepend no-op on {rel}: {needle!r}"
+                        open(p, "w", encoding="utf-8").write(nt)
+                    return _m
+
+                _run_vp("ver_clean_ok", 0, lambda d: None)
+                _run_vp("ver_missing_file", 1, lambda d: os.remove(os.path.join(d, "VERSION")), "missing or non-regular root VERSION")
+                _run_vp("ver_empty_file", 1, _write_bytes("VERSION", b""), "malformed VERSION bytes")
+                _run_vp("ver_bare_cr", 1, _write_bytes("VERSION", f"{ship_ver}\r".encode("ascii")), "malformed VERSION bytes")
+                _run_vp("ver_crlf", 1, _write_bytes("VERSION", f"{ship_ver}\r\n".encode("ascii")), "malformed VERSION bytes")
+                _run_vp("ver_extra_line", 1, _write_bytes("VERSION", f"{ship_ver}\nv9.9.9\n".encode("ascii")), "malformed VERSION bytes")
+                _run_vp("ver_trailing_blank", 1, _write_bytes("VERSION", f"{ship_ver}\n\n".encode("ascii")), "malformed VERSION bytes")
+                _run_vp("ver_bad_semver_nov", 1, _write_bytes("VERSION", f"{ship_bare}\n".encode("ascii")), "malformed VERSION bytes")
+                _run_vp("ver_bad_semver_rc", 1, _write_bytes("VERSION", f"{ship_ver}-rc1\n".encode("ascii")), "malformed VERSION bytes")
+                _run_vp("ver_stale_readme_line1", 1, _rep(README_REL, f"# SWAN_GPU `{ship_ver}`", "# SWAN_GPU `v2.0.0`"), "v2.0.0")
+                _run_vp("ver_stale_readme_status", 1, _rep(README_REL, f"## Current Validation & Release Status (`{ship_ver}`)",
+                                                           "## Current Validation & Release Status (`v2.0.0`)"), "v2.0.0")
+                _run_vp("ver_stale_readme_highlights_hdr", 1, _rep(README_REL, f"### Release Highlights (`{ship_ver}`",
+                                                                   "### Release Highlights (`v9.9.9`"), "v9.9.9")
+                _run_vp("ver_stale_readme_highlights_bul1", 1, _rep(README_REL, f"sync (`{ship_ver}`):**", "sync (`v9.9.9`):**"), "v9.9.9")
+                _run_vp("ver_stale_readme_highlights_bul2", 1, _rep(README_REL, f"[`VERSION`](VERSION) (`{ship_ver}`)",
+                                                                    "[`VERSION`](VERSION) (`v9.9.9`)"), "v9.9.9")
+                _run_vp("ver_stale_index_line1", 1, _rep("docs/site/index.md", f"# SWAN_GPU `{ship_ver}`", "# SWAN_GPU `v2.0.0`"), "v2.0.0")
+                _run_vp("ver_stale_index_note", 1, _rep("docs/site/index.md", f'!!! note "`{ship_ver}` status"', '!!! note "`v2.0.0` status"'), "v2.0.0")
+                _run_vp("ver_stale_index_tip", 1, _rep("docs/site/index.md", f"/ `{ship_ver}` (Serving", "/ `v9.9.9` (Serving"), "v9.9.9")
+                _run_vp("ver_stale_llms_txt", 1, _rep("docs/site/llms.txt", f"> SWAN_GPU {ship_ver}:", "> SWAN_GPU v2.0.0:"), "v2.0.0")
+                _run_vp("ver_stale_llms_full", 1, _rep("docs/site/llms-full.txt", f"## 1b. {ship_ver} Release Facts",
+                                                       "## 1b. v2.0.0 Release Facts"), "v2.0.0")
+                _run_vp("ver_stale_fm_h1", 1, _rep("docs/site/feature-matrix.md", f"## 1. Release Status Overview (`{ship_ver}`)",
+                                                   "## 1. Release Status Overview (`v2.0.0`)"), "v2.0.0")
+                _run_vp("ver_stale_fm_h2", 1, _rep("docs/site/feature-matrix.md", f"## 2. Validated GPU Features in `{ship_ver}`",
+                                                   "## 2. Validated GPU Features in `v2.0.0`"), "v2.0.0")
+                _run_vp("ver_stale_fm_nstat_row", 1, _rep("docs/site/feature-matrix.md", f"in `{ship_ver}` (\u00a73)", "in `v9.9.9` (\u00a73)"), "v9.9.9")
+                _run_vp("ver_stale_fm_h3", 1, _rep("docs/site/feature-matrix.md", f"## 3. `gpu-implemented` Features in `{ship_ver}`",
+                                                   "## 3. `gpu-implemented` Features in `v2.0.0`"), "v2.0.0")
+                _run_vp("ver_stale_fm_ev_hdr", 1, _rep("docs/site/feature-matrix.md", f"Evidence in `{ship_ver}`", "Evidence in `v9.9.9`"), "v9.9.9")
+                _run_vp("ver_stale_aig", 1, _rep("docs/site/ai-agent-guide.md", f"## `{ship_ver}` Option Accounting",
+                                                 "## `v2.0.0` Option Accounting"), "v2.0.0")
+                _run_vp("ver_stale_rp_bibtex", 1, _rep("docs/site/release-policy.md", f"version = {{{ship_bare}}}", "version = {2.0.0}"), "2.0.0")
+                _run_vp("ver_stale_rp_table", 1, _rep("docs/site/release-policy.md", f"| **`{ship_ver}`**", "| **`v2.0.9`**"), "v2.0.9")
+                _run_vp("ver_stale_rp_post_row", 1, _rep("docs/site/release-policy.md", f"| **post-`{ship_ver}`**", "| **post-`v9.9.9`**"), "v9.9.9")
+                _run_vp("ver_stale_changelog", 1, _rep("CHANGELOG.md", f"## [{ship_ver}]", "## [v2.1.0]"), "v2.1.0")
+                _run_vp("ver_indented_stale_changelog", 1, _prepend_before("CHANGELOG.md", f"## [{ship_ver}]", "  ## [v9.9.9] \u2014 2026-12-14\n\n"), "v9.9.9")
+                # A5 CommonMark §4.5 fenced code block probes (4-backtick + inner 3-backtick, tilde fence, trailing closer, backtick in info)
+                _run_vp("ver_changelog_4tick_fence_h2", 1, _prepend_before(
+                    "CHANGELOG.md", f"## [{ship_ver}]",
+                    "````markdown\n```\n````\n\n## [v9.9.9] \u2014 2026-12-14\n\n````markdown\n```\n````\n\n"), "v9.9.9")
+                _run_vp("ver_changelog_tilde_fence_spoof", 1, _rep(
+                    "CHANGELOG.md", f"## [{ship_ver}]",
+                    f"~~~markdown\n## [{ship_ver}] \u2014 2026-12-14\n~~~\n\n## [v9.9.9]"), "v9.9.9")
+                _run_vp("ver_changelog_closing_fence_trailing_txt", 1, _rep(
+                    "CHANGELOG.md", f"## [{ship_ver}]",
+                    f"```markdown\n```foo\n## [{ship_ver}] \u2014 2026-12-14\n```\n\n## [v9.9.9]"), "v9.9.9")
+                _run_vp("ver_changelog_backtick_in_info_not_fence", 1, _prepend_before(
+                    "CHANGELOG.md", f"## [{ship_ver}]",
+                    "```a`b\n## [v9.9.9] \u2014 2026-12-14\n```\n\n"), "v9.9.9")
+                # A5 conflicting duplicate heading probes (earlier stale heading before valid heading on all 5 surfaces)
+                _run_vp("ver_dup_readme_status", 1, _prepend_before(
+                    README_REL, f"## Current Validation & Release Status (`{ship_ver}`)",
+                    "## Current Validation & Release Status (`v2.0.0`)\n\n"), "found 2")
+                _run_vp("ver_dup_index_status", 1, _prepend_before(
+                    "docs/site/index.md", f'!!! note "`{ship_ver}` status"',
+                    '!!! note "`v2.0.0` status"\n\n'), "found 2")
+                _run_vp("ver_dup_llms_full_1b", 1, _prepend_before(
+                    "docs/site/llms-full.txt", f"## 1b. {ship_ver} Release Facts",
+                    "## 1b. v2.0.0 Release Facts\n\n"), "found 2")
+                _run_vp("ver_dup_fm_h1", 1, _prepend_before(
+                    "docs/site/feature-matrix.md", f"## 1. Release Status Overview (`{ship_ver}`)",
+                    "## 1. Release Status Overview (`v2.0.0`)\n\n"), "found 2")
+                _run_vp("ver_dup_aig_acct", 1, _prepend_before(
+                    "docs/site/ai-agent-guide.md", f"## `{ship_ver}` Option Accounting",
+                    "## `v2.0.0` Option Accounting (quote exactly)\n\n"), "found 2")
+                # A4 export manifest & README_PUBLIC.md shadowing probes
+                _run_vp("ver_manifest_match_ok", 0, lambda d: _promote_export(d, ship_ver))
+                _run_vp("ver_manifest_mismatch", 1, lambda d: _promote_export(d, "v2.0.0"), "RELEASE_MANIFEST.json version 'v2.0.0'")
+
+                def _exp_shadow_stale(dst):
+                    _promote_export(dst, ship_ver)
+                    rr = os.path.join(dst, "README.md")
+                    good = open(rr, encoding="utf-8").read()
+                    open(os.path.join(dst, "README_PUBLIC.md"), "w", encoding="utf-8").write(good)
+                    mut = good.replace(f"# SWAN_GPU `{ship_ver}`", "# SWAN_GPU `v2.0.0`", 1)
+                    assert mut != good
+                    open(rr, "w", encoding="utf-8").write(mut)
+                _run_vp("ver_export_shadow_stale_readme", 1, _exp_shadow_stale, "README_PUBLIC.md must not exist")
+
+                def _exp_shadow_valid(dst):
+                    _promote_export(dst, ship_ver)
+                    good = open(os.path.join(dst, "README.md"), encoding="utf-8").read()
+                    open(os.path.join(dst, "README_PUBLIC.md"), "w", encoding="utf-8").write(good)
+                _run_vp("ver_export_shadow_valid_readme", 1, _exp_shadow_valid, "README_PUBLIC.md must not exist")
+
+                _run_vp("ver_stale_getting_started", 1, _rep("docs/site/getting-started.md", f"In `{ship_ver}`, release binaries",
+                                                             "In `v2.0.0`, release binaries"), "v2.0.0")
+                _run_vp("ver_stale_user_manual", 1, _rep("docs/site/user-manual.md", f'in `{ship_ver}`)', 'in `v2.0.0`)'), "v2.0.0")
+                _run_vp("ver_stale_benchmarks", 1, _rep("docs/site/benchmarks.md", f"No silent relaxed-precision mode in `{ship_ver}`",
+                                                        "No silent relaxed-precision mode in `v2.0.0`"), "v2.0.0")
+                _run_vp("ver_stale_architecture", 1, _rep("docs/site/architecture.md", f"(and in `{ship_ver}`)", "(and in `v2.0.0`)"), "v2.0.0")
+
+                def _exp_stale_readme(dst):
+                    _promote_export(dst, ship_ver)
+                    rr = os.path.join(dst, "README.md")
+                    t = open(rr, encoding="utf-8").read()
+                    nt = t.replace(f"# SWAN_GPU `{ship_ver}`", "# SWAN_GPU `v2.0.0`", 1)
+                    assert nt != t
+                    open(rr, "w", encoding="utf-8").write(nt)
+                _run_vp("ver_export_readme_line1_stale", 1, _exp_stale_readme, "README.md:1")
+
+                def _bump_v2_2_0(dst):
+                    changed = 0
+                    for rel in ver_files:
+                        p = os.path.join(dst, rel)
+                        if os.path.isfile(p):
+                            t = open(p, encoding="utf-8").read()
+                            nt = t.replace(ship_ver, "v2.2.0").replace(f"version = {{{ship_bare}}}", "version = {2.2.0}")
+                            if nt != t:
+                                changed += 1
+                                open(p, "w", encoding="utf-8").write(nt)
+                    assert changed == len(ver_files), f"_bump_v2_2_0 changed {changed}/{len(ver_files)} files"
+                _run_vp("ver_dynamic_bump_v2_2_0_ok", 0, _bump_v2_2_0)
+    cases = cases + ref_cases + um_cases + gh_cases + arch_cases + real_arch + f2_probes + ver_probes
     print(f"[check_docs --selftest] {'PASS' if not bad else 'FAIL'} ({len(cases) - len(bad)}/{len(cases)} probes)"
           + ("" if not bad else f" failed: {bad}"))
     return 0 if not bad else 1
@@ -1907,9 +2508,10 @@ def main(argv=None):
             return 2
         _bind_root(root_dir)
     errs = []
+    ver, _ = check_release_version(errs)
     check_benchmarks(errs)
     check_charts(errs, ci_svg_only=ci_svg_only)
-    check_hero_and_v2(errs)
+    check_hero_and_v2(errs, ver=ver)
     nav_files = check_mkdocs_nav(errs)
     check_links(errs)
     check_llms_and_license(nav_files, errs)
@@ -1925,8 +2527,8 @@ def main(argv=None):
         print(f"[check_docs] FAIL ({len(errs)} error(s))", file=sys.stderr)
         return 1
     mode_tag = "SVGs scratch-exact + PNG integrity (ci-svg-only)" if ci_svg_only else "SVGs+PNGs match fresh scratch renders"
-    print(f"[check_docs] PASS (benchmarks + hero_vram valid, {len(EXPECTED_CHARTS)}+{len(V2_CHARTS)} {mode_tag}, "
-          f"v2.0.0 accounting, {len(nav_files)} nav pages, 0 broken links, GPL-3.0-or-later + TU Delft NOTICE verified, 0 leaks)")
+    print(f"[check_docs] PASS (version={ver}, benchmarks + hero_vram valid, {len(EXPECTED_CHARTS)}+{len(V2_CHARTS)} {mode_tag}, "
+          f"{ver} accounting, {len(nav_files)} nav pages, 0 broken links, GPL-3.0-or-later + TU Delft NOTICE verified, 0 leaks)")
     return 0
 
 
