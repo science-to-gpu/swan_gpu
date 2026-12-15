@@ -516,7 +516,13 @@ bool S2Session::solve(const void* owner, int64_t dispatch, S2Outcome* out) {
       std::snprintf(b, sizeof b, "%.2f", static_cast<double>(out->log[i].accur));
       j += (i ? "," : "") + std::string(b);
     }
-    j += "],\"wall_ms\":" + num_str(stats_.last_solve_ms) + ",\"counters\":{";
+    j += "],\"wall_ms\":" + num_str(stats_.last_solve_ms);
+    if (p.iquad == 51 || p.iquad == 52 || p.iquad == 53) {
+      j += ",\"xnl_hoist_passes\":" + std::to_string(st.stats.xnl_hoist_passes) +
+           ",\"xnl_crown_events\":" + std::to_string(st.stats.xnl_crown_events) +
+           ",\"xnl_plan_device_bytes\":" + std::to_string(st.stats.xnl_plan_device_bytes);
+    }
+    j += ",\"counters\":{";
     for (int32_t i = 0; i < s2::kS2NumCounters; ++i) {
       j += std::string(i ? ",\"" : "\"") + s2_counter_name(i) + "\":" + std::to_string(cnt[i]);
     }

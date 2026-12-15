@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1140" height="640" viewBox="0 0 1140 640" role="img" aria-label="SWAN_GPU Exact Nonlinear 4-Wave Physics (S_nl4 / WRT / XNL) Benchmark">
+  <title>SWAN_GPU Exact Nonlinear 4-Wave Physics (S_nl4 / WRT / XNL) Benchmark</title>
+  <desc>Log-scale per-point latency and speedup vs pristine serial SWAN 41.51 gfortran, real 2D 100x100 E2E iteration speedup, and 0 B/pt memory elimination.</desc>
+  <defs>
+    <linearGradient id="gradSm61" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0369A1"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="gradSm120" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="gradIndigo" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4338CA"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="gradHsig" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0C1E3E"/>
+      <stop offset="22%" stop-color="#075985"/>
+      <stop offset="46%" stop-color="#0EA5E9"/>
+      <stop offset="70%" stop-color="#2DD4BF"/>
+      <stop offset="88%" stop-color="#FACC15"/>
+      <stop offset="100%" stop-color="#F97316"/>
+    </linearGradient>
+    <linearGradient id="gradDepth" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F5E6C4"/>
+      <stop offset="18%" stop-color="#99D5CA"/>
+      <stop offset="42%" stop-color="#38A3C7"/>
+      <stop offset="72%" stop-color="#13609E"/>
+      <stop offset="100%" stop-color="#0A2452"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="1139" height="639" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="1.0" y="1.0" width="1138.0" height="74.0" fill="#F8FAFC" rx="11"/>
+  <line x1="1.0" y1="75.0" x2="1139.0" y2="75.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="28.0" y="33.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="18.5" font-weight="700" fill="#0F172A" text-anchor="start">Exact Nonlinear 4-Wave Physics (S_nl4 / WRT / XNL): GPU Breakthrough [M]</text>
+  <text x="28.0" y="56.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#475569" text-anchor="start">Exact WRT / XNL (IQUAD=51/52/53 · MSC=31 × MDC=36) · Bit-exact Mode 1 Strict (0 IEEE-754 bit diffs vs SWAN 41.51) · Paired ABBA [M]</text>
+  <rect x="24.0" y="92.0" width="540.0" height="488.0" fill="#F8FAFC" rx="10" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="42.0" y="118.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">A. Per-Point WRT / XNL Latency (Log Scale, Lower Is Faster)</text>
+  <text x="42.0" y="136.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#475569" text-anchor="start">Standalone N=10,000 points · IQUAD=51 (31×36 grid) · Paired ABBA (10 trials)</text>
+  <line x1="50.0" y1="152.0" x2="50.0" y2="494.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="50.0" y="509.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="middle">1 µs</text>
+  <line x1="143.8" y1="152.0" x2="143.8" y2="494.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="143.8" y="509.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="middle">10 µs</text>
+  <line x1="237.7" y1="152.0" x2="237.7" y2="494.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="237.7" y="509.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="middle">100 µs</text>
+  <line x1="331.5" y1="152.0" x2="331.5" y2="494.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="331.5" y="509.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="middle">1 ms</text>
+  <line x1="425.4" y1="152.0" x2="425.4" y2="494.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="425.4" y="509.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="middle">10 ms</text>
+  <line x1="519.2" y1="152.0" x2="519.2" y2="494.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="519.2" y="509.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="middle">100 ms</text>
+  <line x1="50.0" y1="494.0" x2="538.0" y2="494.0" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="50.0" y="173.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.3" font-weight="600" fill="#0F172A" text-anchor="start">Pristine Serial SWAN 41.51 (gfortran -O, sm_61 host)</text>
+  <rect x="50.0" y="179.0" width="444.1" height="25.0" fill="#64748B" rx="5"/>
+  <text x="484.1" y="195.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.4" font-weight="700" fill="#FFFFFF" text-anchor="end">53.99 ms/pt · 1.0× (18.5 pts/s) [M]</text>
+  <text x="50.0" y="255.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.3" font-weight="600" fill="#0F172A" text-anchor="start">Legacy CUDA WRT (893.0 KiB/pt scratch, sm_61)</text>
+  <rect x="50.0" y="261.0" width="270.7" height="25.0" fill="#4F46E5" rx="5"/>
+  <text x="328.7" y="277.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">766.8 µs/pt · 70× vs serial [M]</text>
+  <text x="50.0" y="337.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.3" font-weight="700" fill="#0F172A" text-anchor="start">SWAN_GPU 2-Ring SMEM — GTX 1080 Ti (sm_61)</text>
+  <rect x="50.0" y="343.0" width="146.5" height="25.0" fill="url(#gradSm61)" rx="5"/>
+  <text x="204.5" y="359.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#0369A1" text-anchor="start">36.41 µs/pt · 27,465 pts/s [M]</text>
+  <rect x="50.0" y="373.0" width="488.0" height="20.0" fill="#F0F9FF" rx="5" stroke="#BAE6FD" stroke-width="1"/>
+  <text x="60.0" y="386.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#0369A1" text-anchor="start">1,483× vs serial (21.1× vs legacy CUDA)</text>
+  <text x="50.0" y="419.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.3" font-weight="700" fill="#0F172A" text-anchor="start">SWAN_GPU 2-Ring SMEM — RTX 5090 (sm_120)</text>
+  <rect x="50.0" y="425.0" width="51.5" height="25.0" fill="url(#gradSm120)" rx="5"/>
+  <text x="109.5" y="441.5" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="start">3.537 µs/pt · 282,730 pts/s [M]</text>
+  <rect x="50.0" y="455.0" width="488.0" height="20.0" fill="#ECFDF5" rx="5" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="60.0" y="468.5" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#047857" text-anchor="start">7,823× vs own-host serial (33.1× leg.) · 100k: 4.832 µs/pt (5,726×)</text>
+  <rect x="40.0" y="520.0" width="508.0" height="48.0" fill="#FFFFFF" rx="7" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="50.0" y="537.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.0" font-weight="700" fill="#0F172A" text-anchor="start">Own-Host Serial SWAN 41.51 References (IQ51 / IQ52 / IQ53, 12 trials [M]):</text>
+  <text x="50.0" y="556.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="9.2" font-weight="400" fill="#475569" text-anchor="start">sm_61 host: 53.99/53.15/55.18 ms · sm_120 host: 27.67/26.26/29.79 ms</text>
+  <rect x="582.0" y="92.0" width="534.0" height="266.0" fill="#F8FAFC" rx="10" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="600.0" y="118.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">B. Real 2D 100×100 End-to-End Iteration Speedup [M]</text>
+  <text x="600.0" y="136.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="400" fill="#475569" text-anchor="start">10,000 wet pts · IQUAD=51 (pure_iter) · 0 / 11,161,116 CUDA-arm diffs · 0 allocs</text>
+  <text x="600.0" y="171.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.8" font-weight="600" fill="#0F172A" text-anchor="start">Legacy In-Level S2 (sm_61)</text>
+  <rect x="798.0" y="157.0" width="14.0" height="24.0" fill="#64748B" rx="5"/>
+  <text x="820.0" y="173.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">15.44 s/iter (1.0×)</text>
+  <text x="600.0" y="213.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.8" font-weight="600" fill="#0F172A" text-anchor="start">Whole-Grid Hoist S2 (sm_61)</text>
+  <rect x="798.0" y="199.0" width="21.5" height="24.0" fill="#4F46E5" rx="5"/>
+  <text x="827.5" y="215.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="600" fill="#0F172A" text-anchor="start">2.07 s/iter (7.48×)</text>
+  <text x="600.0" y="255.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.8" font-weight="700" fill="#0F172A" text-anchor="start">Fused M1-POS + 2-Ring (sm_61)</text>
+  <rect x="798.0" y="241.0" width="112.0" height="24.0" fill="url(#gradSm61)" rx="5"/>
+  <text x="918.0" y="257.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#0369A1" text-anchor="start">0.396 s/iter (38.96×)</text>
+  <text x="600.0" y="297.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.8" font-weight="700" fill="#0F172A" text-anchor="start">Fused M1-POS + 2-Ring (sm_120)</text>
+  <rect x="798.0" y="283.0" width="143.0" height="24.0" fill="url(#gradSm120)" rx="5"/>
+  <text x="949.0" y="299.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="10.3" font-weight="700" fill="#047857" text-anchor="start">65.9 ms/iter (49.75×)</text>
+  <rect x="600.0" y="326.0" width="498.0" height="22.0" fill="#ECFDF5" rx="5" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="608.0" y="341.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.7" font-weight="700" fill="#047857" text-anchor="start">RTX 5090 E2E: 3.28 s → 459 ms (7.14×) → 65.9 ms (49.75×) [M]</text>
+  <rect x="582.0" y="372.0" width="534.0" height="208.0" fill="#F8FAFC" rx="10" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="600.0" y="396.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13.0" font-weight="700" fill="#0F172A" text-anchor="start">C. 2-Ring SMEM Architecture: Memory &amp; Kernel Footprint [M]</text>
+  <rect x="600.0" y="410.0" width="243.0" height="74.0" fill="#ECFDF5" rx="8" stroke="#A7F3D0" stroke-width="1"/>
+  <text x="612.0" y="430.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#475569" text-anchor="start">Global Pair Scratch</text>
+  <text x="612.0" y="453.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="12.4" font-weight="700" fill="#047857" text-anchor="start">893.0 KiB/pt → 0 B/pt</text>
+  <text x="612.0" y="472.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#475569" text-anchor="start">100% eliminated (8.52 GiB / 10k pts)</text>
+  <rect x="855.0" y="410.0" width="243.0" height="74.0" fill="#F0F9FF" rx="8" stroke="#BAE6FD" stroke-width="1"/>
+  <text x="867.0" y="430.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#475569" text-anchor="start">Shared Mem &amp; Occupancy</text>
+  <text x="867.0" y="453.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="12.4" font-weight="700" fill="#0369A1" text-anchor="start">13.5 KiB · 7/6 CTAs/SM</text>
+  <text x="867.0" y="472.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#475569" text-anchor="start">sm_61/sm_120 · 86 KiB opt-in SMEM OK</text>
+  <rect x="600.0" y="494.0" width="243.0" height="74.0" fill="#EEF2FF" rx="8" stroke="#C7D2FE" stroke-width="1"/>
+  <text x="612.0" y="514.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#475569" text-anchor="start">Registers &amp; Spills</text>
+  <text x="612.0" y="537.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="12.4" font-weight="700" fill="#4F46E5" text-anchor="start">64 regs (sm_61 &amp; sm_120)</text>
+  <text x="612.0" y="556.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#475569" text-anchor="start">0 spills · 0 B lmem · 0 PTX (4/4 DSOs)</text>
+  <rect x="855.0" y="494.0" width="243.0" height="74.0" fill="#FFFBEB" rx="8" stroke="#FDE68A" stroke-width="1"/>
+  <text x="867.0" y="514.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#475569" text-anchor="start">Non-XNL DIA Impact</text>
+  <text x="867.0" y="537.0" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="12.4" font-weight="700" fill="#D97706" text-anchor="start">+0.07% / +0.40%</text>
+  <text x="867.0" y="556.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#475569" text-anchor="start">sm_61 / sm_120 · 72/72 Haringvliet 0 diffs</text>
+  <line x1="24.0" y1="597.0" x2="1116.0" y2="597.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="28.0" y="611.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">Oracle: pristine serial SWAN 41.51 (commit bbd80445, GNU Fortran (gcc 14.3.0) -O) · Spectral grid: MSC=31, MDC=36, 0.04–1.0 Hz.</text>
+  <text x="28.0" y="626.0" font-family="DejaVu Sans, Liberation Sans, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">Mode 1 Strict produces 0 IEEE-754 bit diffs vs serial Fortran across IQUAD=51/52/53 · [M] = measured on idle locked GPU (own-host serial gfortran ref per card).</text>
+</svg>

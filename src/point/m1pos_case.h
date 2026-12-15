@@ -4,10 +4,13 @@
 // and implements all 5 PRECOR iter-1 overrides & iter-2 restores.
 #pragma once
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "abi/gate.h"
+#include "phys/xnl/xnl_plan_build.h"
+#include "phys/xnl/xnl_tables.h"
 #include "point/m1pos_model.h"
 #include "point/tcase.h"
 
@@ -57,6 +60,14 @@ struct M1PosInput {
   // lane m3-nstat-fullphys (SP-B): optional WAVAGE anti-GSE wave age (default 0. when not exported by host)
   bool have_wavage = false;
   float wavage = 0.f;
+  // ADR-0008 exact XNL/WRT (IQUAD=51/52/53) authoritative L0314 guards & optional mode overrides
+  bool have_xnl_iq_search = false;
+  int32_t xnl_iq_search = 0;
+  bool have_xnl_cfg_present = false;
+  int32_t xnl_cfg_present = 0;
+  const char* xnl_mode_override = nullptr;  // nullptr -> read SWG_XNL_MODE (defaults to strict)
+  const char* xnl_lag_override = nullptr;   // nullptr -> read SWG_XNL_LAG (defaults to 1)
+  bool xnl_allow_fast_opt_in = false;       // explicit opt-in required for SWG_XNL_MODE=fast
 };
 
 struct M1PosBuildOptions {
@@ -69,6 +80,12 @@ struct M1PosBuildOptions {
   // Disable SMEM DISSURF-only (dsxs_fast) routing and build generic kM1ModeAdddis tables (used for forced-serial
   // ADDDIS reference checks and generic-v3 benchmarks).
   bool force_generic_adddis = false;
+  // Optional extra depths (e.g. G=B multi-case IQUAD=53 depth palette) registered into xnl_ring_plan at table build.
+  // For heterogeneous IQUAD=53 G=B batches where cases may share a 0.1 m bq_key with distinct seeding raw depths,
+  // prefer xnl_extra_depth_groups (one full serial grid depth vector per extra case); flat xnl_extra_depths whose
+  // length is a multiple of (npoint - 1) is also split into per-case depth groups automatically.
+  std::vector<real> xnl_extra_depths;
+  std::vector<std::vector<real>> xnl_extra_depth_groups;
 };
 
 // Forcing-epoch frozen tables (can be shared G_f=1 or per-case G_f=B for heterogeneous P2 batches).
@@ -104,6 +121,12 @@ struct M1PosTables {
   bool precor = false;           // IWIND >= 3 && NSTATC == 0 && ICOND != 4
   bool has_dyndep_itfre = false; // (DYNDEP || ICUR) && ITFRE != 0 && INT(PNUMS(8)) == 1 -> STRSSI + SWSIP
   bool has_sl = false;           // PROPSC == 3 (S&L third-order nonstationary scheme)
+  // ADR-0008 hoisted XNL/WRT (IQUAD=51/52/53) 2-Ring host plan & slab VRAM estimate (empty when IQUAD not in 51..53)
+  bool has_xnl = false;
+  phys::xnl::XnlConfig xnl_cfg{};
+  std::shared_ptr<const phys::xnl::XnlRingPlanHost> xnl_ring_plan;
+  std::vector<real> xnl_spcdir;  // [mdc] spectral angles in radians (preserved for mutant plan rebuilds)
+  uint64_t xnl_plan_bytes = 0;
   M1PosMode mode = kM1ModeFast;
   int32_t nextra = 0;            // distinct extra device columns beyond kNumCols
   int32_t extra_j[kM1MaxExtraCols] = {};
@@ -258,6 +281,6 @@ constexpr uint64_t kM1Qtl2StoredSoftCapBytes = 256ull * 1024ull * 1024ull;
 uint64_t m1pos_budget_bytes(int32_t ncase, int32_t nforcing, int32_t npoint, int32_t mdc, int32_t msc, int32_t ncols_dev,
                             int32_t ws_reals, int32_t max_width, bool has_sbot, bool has_sph, bool has_wind, bool has_wcap,
                             int32_t itriad, int32_t msc4d, int32_t af11_len, bool has_ac1 = false, bool has_dyndep_itfre = false,
-                            bool has_sl = false, int32_t ndepth = 1);
+                            bool has_sl = false, int32_t ndepth = 1, int32_t iquad = 0, uint64_t xnl_plan_bytes = 0);
 
 }  // namespace swg

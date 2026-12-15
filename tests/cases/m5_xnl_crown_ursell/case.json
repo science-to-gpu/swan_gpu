@@ -1,0 +1,48 @@
+{
+  "bit_preserving_outputs": [
+    "m5_xnl_crown_ursell.mat",
+    "m5_xnl_crown_ursell.spc",
+    "m5_xnl_crown_ursell.tab",
+    "swg_final.hot"
+  ],
+  "branches_targeted": [
+    "ITRIAD=1",
+    "IQUAD=52",
+    "URSELL < PTRIAD(3) pass>0 and skip>0"
+  ],
+  "case": "m5_xnl_crown_ursell",
+  "deck": "INPUT.swn",
+  "deck_sha256": "e4e3d4f7c7d645981e0333a8559ed3dade4b6f05d1389e3fbb4b17562df8343f",
+  "inputs": [
+    {
+      "name": "bot.dat",
+      "sha256": "92eaa23acdf5ed67c5c1bd0d2decea85936d6a0f315d5595aaa7f3b3a7b9dd3a",
+      "src": "tests/cases/m5_xnl_crown_ursell/bot.dat"
+    }
+  ],
+  "iquad": 52,
+  "kind": "structured",
+  "reference": {
+    "branch_proof": {
+      "iterations": 2,
+      "max_hs": 1.83932,
+      "max_redquad": 3.5e-06,
+      "ptriad3_ursell_lim": 1.5,
+      "tab_rows": 5,
+      "ursell_max": 2.145911,
+      "ursell_min": 0.24886,
+      "ursell_pass_pts": 3,
+      "ursell_skip_pts": 2
+    },
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "outputs": {
+      "m5_xnl_crown_ursell.mat": "0f1bce96a65c918ca89012f10dff9bd730d010e271f06a3211066ddfd666d803",
+      "m5_xnl_crown_ursell.spc": "7de83d65961cd06f73665b29d102cc4563c3eddcea1fa643acd0ffaf958e0eb1",
+      "m5_xnl_crown_ursell.tab": "629b6c60737affffd67c474a02ade6ee8b38feb347ef79e5e86791493b7c8c21",
+      "swg_final.hot": "44d5b2b75436070c12afbfc98796f5906957c2f9cbf5952f862176ca797ba85f"
+    }
+  },
+  "source": "lane xnl-oracle-gate ADR-0008 crown suite (tests/xnl_v2/mk_crown_fixtures.py)",
+  "timeout_s": 120,
+  "title": "ITRIAD=1 + IQUAD=52 with active URSELL < PTRIAD(3) flip (>0 pass & >0 skip)"
+}

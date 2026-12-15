@@ -18,6 +18,7 @@
 #include "phys/m1pos_point.h"
 #include "phys/transport_point.h"
 #include "point/m1pos_exec.h"
+#include "point/m1pos_xnl_bridge.h"
 
 #ifndef SWG_M1POS_MUTANTS
 #define SWG_M1POS_MUTANTS 0
@@ -39,16 +40,70 @@ class CpuM1PosExec final : public M1PosExec {
  public:
   using L = DirFast;
   using PointFn = M1PosPointFn<L, ActiveFpProfile, math::DefaultProfile, kMutants, kMode, M1FastVariant::kGeneric>;
+  using XnlPointFn = std::conditional_t<
+      kMode == kM1ModeFast,
+      M1PosPointFn<L, ActiveFpProfile, math::DefaultProfile, kMutants, kMode, M1FastVariant::kSmemMemnl4>, PointFn>;
 
   ~CpuM1PosExec() override { destroy(); }
   const char* name() const override { return "cpu"; }
   int32_t ncols_dev() const override { return ncols_; }
-  int32_t slot_reals() const override { return tab_ ? tab_->ws_reals : 0; }
+  int32_t slot_reals() const override { return xnl_active_ ? eff_slot_reals_ : (tab_ ? tab_->ws_reals : 0); }
   M1PosMode mode() const override { return kMode; }
   int32_t ndepth() const override { return ndepth_; }
   bool stored_qtl2_active() const override { return stored_qtl2_; }
   bool no_dia_active() const override { return false; }
-  bool smem_tile_active() const override { return false; }
+  bool smem_tile_active() const override { return xnl_active_; }
+  bool xnl_memnl4_active() const override { return xnl_active_; }
+  uint64_t xnl_generation() const override { return xnl_state_ ? xnl_state_->generation : 0ull; }
+  uint32_t xnl_crown_events() const override {
+    return xnl_state_ ? xnl_state_->default_ctx.crown_events_or : 0u;
+  }
+  uint64_t xnl_plan_device_bytes() const override {
+    return (xnl_state_ && xnl_state_->active_plan) ? static_cast<uint64_t>(xnl_state_->active_plan->device_bytes()) : 0ull;
+  }
+  bool set_xnl_crown_mutant(int32_t mut, std::string* err) override {
+    if (!kMutants && mut != phys::xnl::kXnlCrownMutNone) {
+      return fail(err, "XNL crown mutants are compiled out of release build");
+    }
+    if (!xnl_active_ || !xnl_state_) return fail(err, "XNL hoisted mode not active");
+    xnl_state_->crown_mutant = mut;
+    xnl_state_->mut_plan.reset();
+    xnl_state_->active_plan_owner = tab_->xnl_ring_plan;
+    xnl_state_->active_plan = xnl_state_->active_plan_owner.get();
+    if constexpr (kMutants) {
+      if (phys::xnl::xnl_mutant_affects_plan_build(mut)) {
+        auto mp = std::make_unique<phys::xnl::XnlRingPlanHost>();
+        const phys::xnl::XnlPlanStatus pst = mp->build<true>(
+            tab_->xnl_cfg, xnl_state_->spcsig_copy.data(), tab_->xnl_spcdir.data(), msc_, mdc_,
+            (np_ > 1) ? (tab_->dep2.data() + 1) : nullptr, (np_ > 1) ? (np_ - 1) : 0, mut);
+        if (pst != phys::xnl::XnlPlanStatus::kOk) {
+          return fail(err, "mutant XnlRingPlanHost::build failed");
+        }
+        xnl_state_->active_plan = mp.get();
+        xnl_state_->mut_plan = std::move(mp);
+      }
+    }
+    if (xnl_state_->default_ctx.init(xnl_state_->active_plan, false, err) != phys::xnl::XnlPlanStatus::kOk) {
+      return false;
+    }
+    for (int32_t d = 0; d < ndepth_; ++d) {
+      if (m1pos_build_xnl_depth_plan<kMutants>(*tab_, *xnl_state_->active_plan, tab_->xnl_cfg, mut,
+                                               &xnl_state_->depth_plans[static_cast<size_t>(d)], err) !=
+          phys::xnl::XnlPlanStatus::kOk) {
+        return false;
+      }
+    }
+    return true;
+  }
+  void set_xnl_force_stale_gen(bool enable) override {
+    if (xnl_state_) xnl_state_->force_stale_gen = enable;
+  }
+  void set_xnl_eval_hook(M1PosXnlEvalFn fn, void* ctx) override {
+    if (xnl_state_) {
+      xnl_state_->custom_eval_fn = fn;
+      xnl_state_->custom_eval_ctx = ctx;
+    }
+  }
 
   bool create_m1pos(const TExecSpec& spec, const M1PosTables& tab, const M1PosExecOptions& opt, std::string* err) override {
     const double t0 = now();
@@ -96,12 +151,56 @@ class CpuM1PosExec final : public M1PosExec {
     ucfg.max_slots = spec.max_slots;
     ucfg.seed = spec.seed;
     ucfg.allow_zero_capacity = true;
-    if (!exec_.init(cap_, t.exec_sched, ucfg, tab.ws_reals, kTSlotGuard, 0, spec.allow_unproven_dag, &arena_, err)) return false;
+    xnl_active_ = false;
+    xnl_exec_.reset();
+    xnl_state_.reset();
+    eff_slot_reals_ = tab.ws_reals;
+    if (tab.has_xnl) {
+      if constexpr (kMode != kM1ModeFast) {
+        return fail(err, "IQUAD=51/52/53 hoisted XNL requires kM1ModeFast");
+      }
+      if (t.cloc.empty() || t.cgo_div_cloc.empty()) {
+        return fail(err, "IQUAD=51/52/53 hoisted XNL requires CLOC/CGO_DIV_CLOC tables");
+      }
+      xnl_active_ = true;
+      const bool has_dspher = (tab.base.dspher != 0);
+      smem_ndir_ = t.max_sector_dirs > 0 ? t.max_sector_dirs : 1;
+      smem_planes_ = 3;
+      smem_hdr_reals_ = phys::m1f_hdr_reals(msc_, mdc_, has_dspher);
+      smem_ovl_reals_ = phys::m1f_ovl_reals(msc_, mdc_, smem_ndir_, smem_planes_);
+      cttmp_hdr_off_ = has_dspher ? (phys::kFS_Count + 2 * msc_) : -1;
+      int64_t compact_reals = 0;
+      lta_buf_off_ = -1;
+      if (tab.base.itriad == 1) {
+        lta_buf_off_ = 0;
+        compact_reals += 2 * static_cast<int64_t>(mdc_) * static_cast<int64_t>(tab.base.triad.lta_rows);
+      }
+      int64_t nl_need = 0;
+      if (tab.base.itriad == 1 && msc_ > nl_need) nl_need = msc_;
+      if (tab.base.itriad == 5) {
+        const int64_t otf = dcta_otf_tmp_reals(msc_, tab.base.triad.msc4d);
+        if (otf > nl_need) nl_need = otf;
+      }
+      nl_tmp_off_ = static_cast<int32_t>(compact_reals);
+      compact_reals += nl_need;
+      eff_slot_reals_ = static_cast<int32_t>(compact_reals);
+      const int32_t eff_guard = eff_slot_reals_ > 0 ? kTSlotGuard : 0;
+      const int32_t want_smem = smem_hdr_reals_ + smem_ovl_reals_;
+      xnl_exec_ = std::make_unique<CpuExecutor<XnlPointFn, L, ActiveFpProfile>>();
+      if (!xnl_exec_->init(cap_, t.exec_sched, ucfg, eff_slot_reals_, eff_guard, want_smem, spec.allow_unproven_dag,
+                           &arena_, err)) {
+        return false;
+      }
+    } else {
+      if (!exec_.init(cap_, t.exec_sched, ucfg, tab.ws_reals, kTSlotGuard, 0, spec.allow_unproven_dag, &arena_, err))
+        return false;
+    }
 
     const int64_t rsz = static_cast<int64_t>(sizeof(real));
     const int64_t cap_alloc = cap_ > 0 ? cap_ : 1;
     const int64_t gd = static_cast<int64_t>(ndepth_);
-    uint64_t ac2_b = 0, ac1_b = 0, cols_b = 0, cs_b = 0, dep_b = 0, tbl_b = 0, spec_b = 0, sbot_b = 0, sph_b = 0;
+    uint64_t ac2_b = 0, ac1_b = 0, memnl4_b = 0, cols_b = 0, cs_b = 0, dep_b = 0, tbl_b = 0, sp_tbl_b = 0, spec_b = 0,
+             sbot_b = 0, sph_b = 0;
     uint64_t wpt_b = 0, dd_b = 0, fz_b = 0, af_b = 0, q1_b = 0, pair_b = 0, lta_b = 0, chist_b = 0, frc_b = 0;
     uint64_t cas_b = 0, cgo1_b = 0;
     // SBOT IBOT 2/3 with VARFR (lane m3-varcf-b1, swancom2.ftn:342-357): the FRCOEF plane COMPDA(:,JFRC2) must be bound
@@ -111,10 +210,12 @@ class CpuM1PosExec final : public M1PosExec {
     }
     if (!region_bytes(static_cast<int64_t>(cap_) * np_, static_cast<int64_t>(nb_) * rsz, "AC2", &ac2_b, err) ||
         !region_bytes(spec.ac1 ? static_cast<int64_t>(cap_) * np_ : 0, static_cast<int64_t>(nb_) * rsz, "AC1", &ac1_b, err) ||
+        !region_bytes(xnl_active_ ? static_cast<int64_t>(cap_) * np_ : 0, static_cast<int64_t>(nb_) * rsz, "MEMNL4", &memnl4_b, err) ||
         !region_bytes(static_cast<int64_t>(cap_) * ncols_, static_cast<int64_t>(np_) * rsz, "columns", &cols_b, err) ||
         !region_bytes(cap_alloc, static_cast<int64_t>(sizeof(M1PosCaseState)), "M1PosCaseState", &cs_b, err) ||
         !region_bytes(gd * np_, rsz, "DEP2", &dep_b, err) ||
         !region_bytes(gd * np_, static_cast<int64_t>(msc_) * rsz, "wave tables", &tbl_b, err) ||
+        !region_bytes(xnl_active_ ? gd * np_ : 0, static_cast<int64_t>(msc_) * rsz, "SPROSD tables", &sp_tbl_b, err) ||
         !region_bytes(static_cast<int64_t>(7 * msc_ + 2 * mdc_), rsz, "spectral tables", &spec_b, err) ||
         !region_bytes(gd * static_cast<int64_t>(tab.sbot.size()), static_cast<int64_t>(sizeof(SbotEntry)), "SBOT", &sbot_b, err) ||
         !region_bytes(static_cast<int64_t>(tab.coslat.size()), rsz, "COSLAT", &sph_b, err) ||
@@ -133,6 +234,7 @@ class CpuM1PosExec final : public M1PosExec {
 
     r_ac2_ = arena_.reserve("AC2 [B][k][is][id]", ac2_b);
     r_ac1_ = spec.ac1 ? arena_.reserve("AC1 [B][k][is][id]", ac1_b) : -1;
+    r_memnl4_ = xnl_active_ ? arena_.reserve("MEMNL4 [B][k][is][id]", memnl4_b) : -1;
     r_cols_ = arena_.reserve("columns [B][ncols][k]", cols_b);
     r_cases_ = arena_.reserve("M1PosCaseState [B]", cs_b);
     r_convhist_ = arena_.reserve("conv history [B][10][k]", chist_b);
@@ -141,6 +243,8 @@ class CpuM1PosExec final : public M1PosExec {
     r_kwave_ = arena_.reserve("KWAVE [Gd][k][is]", tbl_b);
     r_cgo_ = arena_.reserve("CGO [Gd][k][is]", tbl_b);
     r_sinh2_ = arena_.reserve("SINH2 [Gd][k][is]", tbl_b);
+    r_cloc_ = xnl_active_ ? arena_.reserve("CLOC [Gd][k][is]", sp_tbl_b) : -1;
+    r_ca_ = xnl_active_ ? arena_.reserve("CGO/CLOC [Gd][k][is]", sp_tbl_b) : -1;
     r_spec_ = arena_.reserve("spectral tables", spec_b);
     r_sbot_ = arena_.reserve("SBOT [Gd][k][is]", sbot_b);
     r_frcoef_ = arena_.reserve("FRCOEF [Gd][k]", frc_b);
@@ -181,9 +285,16 @@ class CpuM1PosExec final : public M1PosExec {
       }
     }
 
+    if (xnl_active_ && spec.budget_bytes > 0 && arena_.planned_bytes() + tab.xnl_plan_bytes > spec.budget_bytes) {
+      return fail(err, "arena + XNL plan bytes exceed spec.budget_bytes");
+    }
     if (!arena_.admit(spec.budget_bytes, err)) return false;
     if (!arena_.commit(host_alloc, host_free, nullptr, err)) return false;
-    exec_.post_commit(&arena_, kTCanaryBits);
+    if (xnl_active_) {
+      xnl_exec_->post_commit(&arena_, kTCanaryBits);
+    } else {
+      exec_.post_commit(&arena_, kTCanaryBits);
+    }
     const double t1 = now();
     rep_.seconds_arena = t1 - t0;
 
@@ -200,6 +311,12 @@ class CpuM1PosExec final : public M1PosExec {
                   t.cgo.data(), tbl_slot_b);
       std::memcpy(static_cast<real*>(arena_.ptr(r_sinh2_)) + static_cast<size_t>(d) * static_cast<size_t>(np_) * static_cast<size_t>(msc_),
                   t.sinh2.data(), tbl_slot_b);
+      if (r_cloc_ >= 0 && r_ca_ >= 0) {
+        std::memcpy(static_cast<real*>(arena_.ptr(r_cloc_)) + static_cast<size_t>(d) * static_cast<size_t>(np_) * static_cast<size_t>(msc_),
+                    t.cloc.data(), tbl_slot_b);
+        std::memcpy(static_cast<real*>(arena_.ptr(r_ca_)) + static_cast<size_t>(d) * static_cast<size_t>(np_) * static_cast<size_t>(msc_),
+                    t.cgo_div_cloc.data(), tbl_slot_b);
+      }
       if (np_ > 0) {
         uint8_t* cm = static_cast<uint8_t*>(arena_.ptr(r_convmask_)) + static_cast<size_t>(d) * static_cast<size_t>(np_);
         if (static_cast<int32_t>(t.conv_mask.size()) == np_) std::memcpy(cm, t.conv_mask.data(), static_cast<size_t>(np_));
@@ -249,7 +366,15 @@ class CpuM1PosExec final : public M1PosExec {
     }
     if (ac2_b > 0) std::memset(arena_.ptr(r_ac2_), 0, ac2_b);
     if (ac1_b > 0) std::memset(arena_.ptr(r_ac1_), 0, ac1_b);
+    if (memnl4_b > 0) std::memset(arena_.ptr(r_memnl4_), 0, memnl4_b);
     if (cols_b > 0) std::memset(arena_.ptr(r_cols_), 0, cols_b);
+    if (xnl_active_) {
+      xnl_state_ = std::make_unique<M1PosXnlCpuState>();
+      if (!xnl_state_->init(tab, ndepth_, cap_, kMutants, static_cast<const real*>(arena_.ptr(r_spec_)), err)) {
+        destroy();
+        return false;
+      }
+    }
     M1PosCaseState* cs = static_cast<M1PosCaseState*>(arena_.ptr(r_cases_));
     for (int32_t c = 0; c < cap_alloc; ++c) {
       cs[c] = M1PosCaseState{};
@@ -294,10 +419,24 @@ class CpuM1PosExec final : public M1PosExec {
         return fail(err, "upload_depth_slot task count mismatch");
     }
     const size_t sc = static_cast<size_t>(icase);
+    // Pre-validate XNL depth plan BEFORE mutating any arena buffer (atomic fail-closed on missing bq_key/first_raw_depth_bits!)
+    M1PosXnlDepthPlan new_dp{};
+    if (xnl_active_ && xnl_state_) {
+      if (m1pos_build_xnl_depth_plan<kMutants>(tab, *xnl_state_->active_plan, tab_->xnl_cfg, xnl_state_->crown_mutant,
+                                               &new_dp, err) != phys::xnl::XnlPlanStatus::kOk) {
+        return false;
+      }
+    }
     std::memcpy(static_cast<real*>(arena_.ptr(r_dep_)) + sc * unp, tab.dep2.data(), unp * sizeof(real));
     std::memcpy(static_cast<real*>(arena_.ptr(r_kwave_)) + sc * unp * umsc, t.kwave.data(), unp * umsc * sizeof(real));
     std::memcpy(static_cast<real*>(arena_.ptr(r_cgo_)) + sc * unp * umsc, t.cgo.data(), unp * umsc * sizeof(real));
     std::memcpy(static_cast<real*>(arena_.ptr(r_sinh2_)) + sc * unp * umsc, t.sinh2.data(), unp * umsc * sizeof(real));
+    if (r_cloc_ >= 0 && r_ca_ >= 0) {
+      if (t.cloc.size() != unp * umsc || t.cgo_div_cloc.size() != unp * umsc)
+        return fail(err, "upload_depth_slot SPROSD table size mismatch");
+      std::memcpy(static_cast<real*>(arena_.ptr(r_cloc_)) + sc * unp * umsc, t.cloc.data(), unp * umsc * sizeof(real));
+      std::memcpy(static_cast<real*>(arena_.ptr(r_ca_)) + sc * unp * umsc, t.cgo_div_cloc.data(), unp * umsc * sizeof(real));
+    }
     if (np_ > 0) std::memcpy(static_cast<uint8_t*>(arena_.ptr(r_convmask_)) + sc * unp, t.conv_mask.data(), unp);
     if (!tab.sbot.empty())
       std::memcpy(static_cast<SbotEntry*>(arena_.ptr(r_sbot_)) + sc * tab.sbot.size(), tab.sbot.data(),
@@ -314,6 +453,9 @@ class CpuM1PosExec final : public M1PosExec {
       std::memcpy(static_cast<TTaskState*>(arena_.ptr(r_tstate_[s])) + sc * nt, t.level_state[s].data(), nt * sizeof(TTaskState));
     }
     if (stored_qtl2_ && np_ > 0) precompute_dcta_qtl2_slot(icase);
+    if (xnl_active_ && xnl_state_) {
+      xnl_state_->depth_plans[sc] = std::move(new_dp);
+    }
     return true;
   }
 
@@ -383,11 +525,15 @@ class CpuM1PosExec final : public M1PosExec {
   }
   bool set_active(const int32_t* slots, int32_t n, std::string* err, const int32_t* logical_ids = nullptr) override {
     if (!created_) return fail(err, "not created");
-    if (!exec_.set_active(slots, n, err, logical_ids)) return false;
+    if (xnl_active_) {
+      if (!xnl_exec_->set_active(slots, n, err, logical_ids)) return false;
+    } else {
+      if (!exec_.set_active(slots, n, err, logical_ids)) return false;
+    }
     synced_ = false;
     return true;
   }
-  int32_t active_count() const override { return created_ ? exec_.nactive() : 0; }
+  int32_t active_count() const override { return created_ ? active_n() : 0; }
   bool reset_counters(std::string* err) override {
     if (!created_) return fail(err, "not created");
     M1PosCaseState* cs = static_cast<M1PosCaseState*>(arena_.ptr(r_cases_));
@@ -395,14 +541,18 @@ class CpuM1PosExec final : public M1PosExec {
       cs[c].first_diag_packed = kNoDiagPacked;
       std::memset(cs[c].counters, 0, sizeof(cs[c].counters));
     }
+    if (xnl_state_) {
+      xnl_state_->default_ctx.crown_events_or = phys::xnl::kXnlCrownNone;
+      std::fill(xnl_state_->pt_gen.begin(), xnl_state_->pt_gen.end(), 0ull);
+    }
     return true;
   }
   bool zero_cols(uint32_t colmask, std::string* err) override {
     if (!created_) return fail(err, "not created");
-    const int32_t nact = exec_.nactive();
+    const int32_t nact = active_n();
     const uint32_t mask = (colmask & ((1u << kNumCols) - 1u)) | (tab_->extra_zero << kNumCols);
     if (nact == 0 || mask == 0) return true;
-    const int32_t* act = exec_.active_cases();
+    const int32_t* act = active_ptr();
     for (int32_t i = 0; i < nact; ++i) {
       real* base = cols_case(act[i]);
       for (int32_t c = 0; c < ncols_; ++c)
@@ -416,10 +566,10 @@ class CpuM1PosExec final : public M1PosExec {
     if (!kMutants && (tp.mutant != 0 || mp.mutant != kM1MutNone)) return fail(err, "gate mutants are compiled out of this build");
     if (mp.dsxs_fast != 0 && mp.adddis_path == kM1AdddisPathForceSerial)
       return fail(err, "kM1AdddisPathForceSerial requires generic kM1ModeAdddis tables (build with force_generic_adddis=true)");
-    const int32_t nact = exec_.nactive();
+    const int32_t nact = active_n();
     if (nact == 0) return true;
     M1PosCaseState* cs = static_cast<M1PosCaseState*>(arena_.ptr(r_cases_));
-    const int32_t* act = exec_.active_cases();
+    const int32_t* act = active_ptr();
     for (int32_t i = 0; i < nact; ++i) {
       M1PosCaseState& c = cs[act[i]];
       c.iter = iter;
@@ -446,8 +596,43 @@ class CpuM1PosExec final : public M1PosExec {
   }
   bool sweep_batch(int s, const int32_t* order, std::string* err) override {
     if (!created_) return fail(err, "not created");
+    if (fatal_) return fail(err, fatal_err_.c_str());
     if (s < 0 || s >= 4) return fail(err, "sweep out of range");
-    if (exec_.nactive() == 0) return true;
+    if (active_n() == 0) return true;
+    if (xnl_active_ && xnl_state_) {
+      const bool run_xnl = (last_mp_.iquad == 51 || last_mp_.iquad == 52 || last_mp_.iquad == 53);
+      if (run_xnl) {
+        const real* const sp = static_cast<const real*>(arena_.ptr(r_spec_));
+        if (!m1pos_xnl_hoist_cpu<kMutants>(*xnl_state_, *tab_, last_mp_, last_iter_, s, ndepth_, active_ptr(),
+                                           active_n(), static_cast<const real*>(arena_.ptr(r_ac2_)),
+                                           static_cast<const real*>(arena_.ptr(r_dep_)), sp + msc_,
+                                           static_cast<real*>(arena_.ptr(r_memnl4_)), err)) {
+          return false;
+        }
+        uint32_t ev_mask = xnl_state_->default_ctx.crown_events_or;
+        for (uint32_t evw : xnl_state_->work_ev) ev_mask |= evw;
+        if ((ev_mask & phys::xnl::kXnlCrownNonFiniteGuard) != 0u) {
+          fatal_ = true;
+          fatal_err_ = "m1pos cpu: kXnlCrownNonFiniteGuard triggered (fail-closed)";
+          return fail(err, fatal_err_.c_str());
+        }
+      }
+      M1PosFastViews v = views(s);
+      v.xnl_memnl4.memnl4 = static_cast<const real*>(arena_.ptr(r_memnl4_));
+      v.xnl_memnl4.case_stride = static_cast<int64_t>(np_) * nb_;
+      v.xnl_memnl4.generation = xnl_state_->generation;
+      v.xnl_memnl4.iquad = last_mp_.iquad;
+      v.xnl_memnl4.mode = phys::xnl::XnlMode::kStrict;
+      v.xnl_memnl4.active = run_xnl;
+      v.xnl_expected_gen = xnl_state_->force_stale_gen ? (xnl_state_->generation + 99ull) : xnl_state_->generation;
+      v.xnl_crown_mutant = xnl_state_->crown_mutant;
+      v.xnl_pt_gen = xnl_state_->pt_gen.empty() ? nullptr : xnl_state_->pt_gen.data();
+      SerialLane lane;
+      UnifiedSweepStats st;
+      if (!xnl_exec_->run_sweep(s, v, order, false, &st, lane, err)) return false;
+      rep_.launches += static_cast<uint64_t>(st.launches);
+      return true;
+    }
     const M1PosFastViews v = views(s);
     SerialLane lane;
     UnifiedSweepStats st;
@@ -505,13 +690,13 @@ class CpuM1PosExec final : public M1PosExec {
   bool conv_step(const ConvParams& cp, int32_t iter, bool force_active, ConvCaseSummary* out_all_cases, std::string* err) override {
     if (!created_) return fail(err, "not created");
     if (!kMutants && cp.mutant != kConvMutNone) return fail(err, "convergence mutants are not compiled into release builds");
-    const int32_t nact = exec_.nactive();
+    const int32_t nact = active_n();
     if (cap_ == 0 || nact == 0) return true;
     const real* ac2 = static_cast<const real*>(arena_.ptr(r_ac2_));
     const real* spcsig = static_cast<const real*>(arena_.ptr(r_spec_));
     const uint8_t* mask = static_cast<const uint8_t*>(arena_.ptr(r_convmask_));
     real* hist = static_cast<real*>(arena_.ptr(r_convhist_));
-    const int32_t* act = exec_.active_cases();
+    const int32_t* act = active_ptr();
     const int64_t np = np_;
     int64_t mask_stride = (ndepth_ > 1) ? np : 0;
     if constexpr (kMutants) {
@@ -573,7 +758,17 @@ class CpuM1PosExec final : public M1PosExec {
   }
   bool m1_counters(int32_t icase, unsigned long long out[kM1NumCounters], std::string* err) override {
     if (!created_) return fail(err, "not created");
+    if (fatal_) return fail(err, fatal_err_.c_str());
     if (icase >= cap_) return fail(err, "case index out of range");
+    if (xnl_active_ && xnl_state_) {
+      uint32_t ev_mask = xnl_state_->default_ctx.crown_events_or;
+      for (uint32_t evw : xnl_state_->work_ev) ev_mask |= evw;
+      if ((ev_mask & phys::xnl::kXnlCrownNonFiniteGuard) != 0u) {
+        fatal_ = true;
+        fatal_err_ = "m1pos cpu: kXnlCrownNonFiniteGuard triggered (fail-closed)";
+        return fail(err, fatal_err_.c_str());
+      }
+    }
     std::memset(out, 0, kM1NumCounters * sizeof(unsigned long long));
     const M1PosCaseState* cs = static_cast<const M1PosCaseState*>(arena_.ptr(r_cases_));
     for (int32_t c = 0; c < cap_; ++c) {
@@ -585,7 +780,7 @@ class CpuM1PosExec final : public M1PosExec {
   uint64_t launches() const override { return rep_.launches + rep_.aux_launches; }
   TExecReport report() const override {
     TExecReport r = rep_;
-    const UnifiedExecMetrics& m = exec_.metrics();
+    const UnifiedExecMetrics& m = xnl_active_ ? xnl_exec_->metrics() : exec_.metrics();
     r.executor = m.executor;
     r.mapping = m.mapping;
     r.layout = m.layout;
@@ -602,13 +797,20 @@ class CpuM1PosExec final : public M1PosExec {
     return r;
   }
   void destroy() override {
+    xnl_state_.reset();
+    xnl_exec_.reset();
+    xnl_active_ = false;
     arena_.release();
     created_ = false;
     synced_ = false;
+    fatal_ = false;
+    fatal_err_.clear();
     resident_sched_token_ = 0;
   }
 
  private:
+  int32_t active_n() const { return xnl_active_ ? xnl_exec_->nactive() : exec_.nactive(); }
+  const int32_t* active_ptr() const { return xnl_active_ ? xnl_exec_->active_cases() : exec_.active_cases(); }
   void precompute_dcta_qtl2_slot(int32_t d) {
     const int32_t m4 = tab_->base.triad.msc4d;
     const real p_exp = tab_->base.triad.ptriad[1];
@@ -690,7 +892,7 @@ class CpuM1PosExec final : public M1PosExec {
     v.cas = (r_cas_ >= 0) ? static_cast<const real*>(arena_.ptr(r_cas_)) : nullptr;
     v.cgo_dep1 = (r_cgo1_ >= 0) ? static_cast<const real*>(arena_.ptr(r_cgo1_)) : (tab_->has_sl ? v.cgo : nullptr);
     v.sl_task = (r_sl_[s] >= 0) ? static_cast<const M1PosSlTask*>(arena_.ptr(r_sl_[s])) : nullptr;
-    v.slots = exec_.slots_ptr();
+    v.slots = xnl_active_ ? xnl_exec_->slots_ptr() : exec_.slots_ptr();
     v.npoint = np_;
     v.mdc = mdc_;
     v.msc = msc_;
@@ -698,8 +900,19 @@ class CpuM1PosExec final : public M1PosExec {
     v.ntasks = (ndepth_ > 1) ? base_ntasks_[s] : static_cast<int32_t>(tab_->t.level_geom[s].size());
     v.sweep = s;
     v.ncols_dev = ncols_;
-    v.slot_stride = exec_.slot_stride();
-    v.slot_guard = kTSlotGuard;
+    v.slot_stride = xnl_active_ ? xnl_exec_->slot_stride() : exec_.slot_stride();
+    v.slot_guard = (xnl_active_ && eff_slot_reals_ == 0) ? 0 : kTSlotGuard;
+    if (xnl_active_) {
+      v.cloc = (r_cloc_ >= 0) ? static_cast<const real*>(arena_.ptr(r_cloc_)) : nullptr;
+      v.cgo_div_cloc = (r_ca_ >= 0) ? static_cast<const real*>(arena_.ptr(r_ca_)) : nullptr;
+      v.smem_ndir = smem_ndir_;
+      v.smem_hdr_reals = smem_hdr_reals_;
+      v.smem_ovl_reals = smem_ovl_reals_;
+      v.smem_planes = smem_planes_;
+      v.nl_tmp_off = nl_tmp_off_;
+      v.lta_buf_off = lta_buf_off_;
+      v.cttmp_hdr_off = cttmp_hdr_off_;
+    }
     return v;
   }
 
@@ -708,15 +921,20 @@ class CpuM1PosExec final : public M1PosExec {
   M1PosExecOptions opt_{};
   int32_t np_ = 0, mdc_ = 0, msc_ = 0, nb_ = 0, cap_ = 0, ncols_ = kNumCols, nforcing_ = 1, ndepth_ = 1;
   int32_t base_ntasks_[4] = {0, 0, 0, 0};
+  int32_t eff_slot_reals_ = 0, smem_ndir_ = 0, smem_hdr_reals_ = 0, smem_ovl_reals_ = 0, smem_planes_ = 0;
+  int32_t nl_tmp_off_ = 0, lta_buf_off_ = -1, cttmp_hdr_off_ = -1;
   uint64_t resident_sched_token_ = 0;
-  bool created_ = false, synced_ = false, stored_qtl2_ = false;
+  bool created_ = false, synced_ = false, stored_qtl2_ = false, xnl_active_ = false, fatal_ = false;
+  std::string fatal_err_;
   int32_t last_iter_ = 0;
   TParams last_tp_{};
   M1PosParams last_mp_{};
   Arena arena_;
   CpuExecutor<PointFn, L, ActiveFpProfile> exec_;
-  int r_ac2_ = -1, r_ac1_ = -1, r_cols_ = -1, r_cases_ = -1, r_convhist_ = -1, r_convmask_ = -1;
-  int r_dep_ = -1, r_kwave_ = -1, r_cgo_ = -1, r_sinh2_ = -1, r_spec_ = -1;
+  std::unique_ptr<CpuExecutor<XnlPointFn, L, ActiveFpProfile>> xnl_exec_;
+  std::unique_ptr<M1PosXnlCpuState> xnl_state_;
+  int r_ac2_ = -1, r_ac1_ = -1, r_memnl4_ = -1, r_cols_ = -1, r_cases_ = -1, r_convhist_ = -1, r_convmask_ = -1;
+  int r_dep_ = -1, r_kwave_ = -1, r_cgo_ = -1, r_sinh2_ = -1, r_cloc_ = -1, r_ca_ = -1, r_spec_ = -1;
   int r_sbot_ = -1, r_frcoef_ = -1, r_coslat_ = -1, r_tanlat_ = -1, r_cas_ = -1, r_cgo1_ = -1;
   int r_wpt_ = -1, r_dirdis_ = -1, r_fzh_ = -1, r_fzp_ = -1, r_fzf_ = -1;
   int r_af11_ = -1, r_qtl1_ = -1, r_pis1_ = -1, r_pis2_ = -1, r_lta_ = -1, r_dcta_qtl2_ = -1;

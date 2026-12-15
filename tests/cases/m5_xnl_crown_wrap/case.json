@@ -1,0 +1,49 @@
+{
+  "bit_preserving_outputs": [
+    "m5_xnl_crown_wrap.mat",
+    "m5_xnl_crown_wrap.spc",
+    "m5_xnl_crown_wrap.tab",
+    "swg_final.hot"
+  ],
+  "branches_targeted": [
+    "MSC=31",
+    "MDC=36",
+    "IQUAD=51",
+    "theta=0/360 wrap boundary"
+  ],
+  "case": "m5_xnl_crown_wrap",
+  "deck": "INPUT.swn",
+  "deck_sha256": "404159adafb574ae64ff35f3808a6fe8bdc2c34bb6669eea7d9ea1e7a9f0ee81",
+  "inputs": [
+    {
+      "name": "bot.dat",
+      "sha256": "422f7b4c4efa3450dc270a5873c9c8deb7472fe984f54c16463f49df62009811",
+      "src": "tests/cases/m5_xnl_crown_wrap/bot.dat"
+    }
+  ],
+  "iquad": 51,
+  "kind": "structured",
+  "reference": {
+    "branch_proof": {
+      "iterations": 2,
+      "max_hs": 1.65572,
+      "max_redquad": 1.07e-05,
+      "tab_rows": 3,
+      "wrap_dir_deg": [
+        0.022,
+        0.066,
+        0.125
+      ]
+    },
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "outputs": {
+      "m5_xnl_crown_wrap.mat": "54dacae4c7464c3595bab3869a47cca1f6def014665d803ef094b457efc415fa",
+      "m5_xnl_crown_wrap.spc": "cdd83bc33a44d6fed1baddbd7754b4c2999bfa59656e2893c510a0fdf8fb6c2e",
+      "m5_xnl_crown_wrap.tab": "bc9a8264471bed3843877fa3e513cd1ac4e8bfa6893c2caa896a142fa3a94b61",
+      "swg_final.hot": "326ed4bd54aa1a04b1479791679e983a96bfd1c97df5a2336ac03cf9ea981a04"
+    }
+  },
+  "source": "lane xnl-oracle-gate ADR-0008 crown suite (tests/xnl_v2/mk_crown_fixtures.py)",
+  "timeout_s": 120,
+  "title": "MSC=31 MDC=36 IQUAD=51 directional peak across theta=0/360 wrap boundary"
+}

@@ -1,6 +1,6 @@
 # Community Validation Suite
 
-Every figure and table on this page is a **live measured `[M]` verification** comparing **pristine serial SWAN 41.51** (`gfortran -O`, tarball SHA-256 `325c229f...`, serial oracle pin `bbd80445...`) against the **shipped release CUDA `host/swangpu` binary** (`SWG_BACKEND=cuda SWG_FALLBACK=none`, `SWG_ADMIT` unset — strictly limited to the `34` formally `gpu-validated` rows in `features.yaml`, verified via both `PRINT` and `swg_run.jsonl` on every solve dispatch).
+Every figure and table on this page is a **live measured `[M]` verification** comparing **pristine serial SWAN 41.51** (`gfortran -O`, tarball SHA-256 `325c229f...`, serial oracle pin `bbd80445...`) against the **shipped release CUDA `host/swangpu` binary** (`SWG_BACKEND=cuda SWG_FALLBACK=none`, `SWG_ADMIT` unset — strictly limited to the `37` formally `gpu-validated` rows in `features.yaml` as of `v2.2.0`; the 14-deck coastal testbank snapshot below was captured on the `34` rows of `v2.0.0`, while §2b verifies the `3` newly promoted `IQUAD=51/52/53` rows, verified via both `PRINT` and `swg_run.jsonl` on every solve dispatch).
 
 !!! info "Independent Validation Against Official TU Delft SWAN 41.51"
     All reference outputs are produced directly by **SWAN 41.51** (*Copyright © 1993–2024 Delft University of Technology*, licensed under `GPL-3.0-or-later`). SWAN_GPU is an independent community GPU port and is not affiliated with or endorsed by TU Delft or the official SWAN team.
@@ -48,6 +48,19 @@ Across **14 unmodified release-admitted SWAN 41.51 decks** (`15` authoritative r
 | **Total (14 Decks, 15 Dispatches)** | **All Categories** | **`111.321 s`** | **`16.220 s`** | **`52/52`** | **`142,460,890`** | **`1,956,750`** | **`1,366`** | **`0`** |
 
 <sub>Note: Single-process `swangpu` wall times above are fidelity-run observations that include full process startup, Fortran input/output, and CUDA context initialization (they are not paired idle-GPU timing benchmarks). For formally timed kernel, persistent `swg-serve`, and batched inverse benchmarks, see [Benchmarks & Fidelity](benchmarks.md).</sub>
+
+---
+
+## 2b. Exact 4-Wave Physics (`S_nl4` / WRT / XNL, `IQUAD=51/52/53`) Verification & Conservation {#exact-4wave-validation}
+
+In `v2.2.0`, exact Webb–Resio–Tracy four-wave physics (`IQUAD=51` deep, `IQUAD=52` depth-scaled `DSCALE`, `IQUAD=53` finite-depth exact) cleared the full strict validation ladder against pristine serial SWAN 41.51 (`bbd80445`, [`docs/site/data/xnl_crown.json`](data/xnl_crown.json)):
+
+![SWAN_GPU Exact 4-Wave Validation & Conservation Scorecard](assets/charts/xnl_4wave_validation.svg)
+
+- **Pristine Serial SWAN 41.51 Fortran Oracle Parity (`sm_61` & `sm_120` `[M]`):** **`0` IEEE-754 bit differences** against pristine serial SWAN 41.51 (`bbd80445` on `sm_61` and attested `013bcd2f` on `sm_120`, `56/56` cross-host byte-identical) across `14/14` hosted crown decks (`56/56` SHA-256 files on both cards), `10/10` S2 + `4/4` M1-POS decks (`16/16` batched `G=B` oracle slots, `B=8` `ICOND=4`, `505,656` AC2 bins), `3/3` promoted release-strict `IQUAD=51/52/53` decks, **`11,880` direct verbatim Fortran `XNL_MAIN` `.o` words** (`3 × (1,080 + 1,080 + 1,800)` for `IQUAD=51/52/53` across 3 GPU kernels on both cards), and `72/72` Haringvliet DIA control sweeps (`+0.07%` on `sm_61`, `+0.40%` on `sm_120`).
+- **CUDA-vs-CPU-2Ring & CUDA-Arm Internal Parity (`sm_61` & `sm_120` `[M]`):** **`0` bit differences** across **`66,240` standalone CUDA-vs-CPU-2Ring regression words** (`78,120` total standalone words = `11,880` Fortran `.o` + `66,240` CUDA-vs-CPU on both cards), `522,900` whole-grid hoist shadow bins (`791` hoisted pts), `189,216` 3-seed CPU permutation bins (`101, 202, 303`), **`11,161,116` real 2D `100×100` E2E CUDA-arm bins** (`hoist-m1pos` & `hoist-s2` vs `legacy-s2`, `0` loop allocs on both cards), and `88,016 B` (`86 KiB`, `msc=56, mdc=108`) native `sm_120` opt-in SMEM single+multi-thread launches (`0` diffs vs CPU reference).
+- **Independent FP64 Conservation, Mutants & Sanitizers (`[M]`):** Pre-tail deep action conservation residual `r_N = 5.61×10⁻⁸` (`< 10⁻⁶`), independent FP64 `Q_CHKCONS` cross-checks `3.15×10⁻⁶` (`IQUAD=51`), `5.52×10⁻⁶` (`IQUAD=52`), and `2.47×10⁻⁶` (`IQUAD=53`) against pristine Fortran (`< 10⁻⁴` gate), exact `|I_GPU − I_Fortran| = 0.0` bit identity across `(N, E, Px, Py)`, **`21/21` strict mutants killed**, and **`0/0/0`** `compute-sanitizer` (`memcheck`/`racecheck`/`synccheck`) errors on both `sm_61` and `sm_120`.
+- **Fail-Closed Release Refusals (`sm_61` & `sm_120` `[M]`):** Release `swangpu` admits Cartesian stationary `PRECOR` full-circle `LADDS=0` `GEN3 WESTH` `IQUAD=51/52/53` decks without `SWG_ADMIT` (`3/3` bit-exact verified natively on both `sm_61` and `sm_120`), while S2-only `IQUAD=51–53` combinations (`ICUR=1`, `ICOND=4`, `NSTATC=1`, `GEN3 KOMEN`, `1D`, `LADDS=1`, `LPREDT` cold-start, spherical `KSPHER=1`), `xnl4v5.cfg`, `SWG_XNL_MODE=fast` / `SWG_XNL_LAG`, and `prod` DSOs fail closed with exact diagnostic reasons (`4/4` native `sm_120` + `11/11` `sm_61` negative proofs).
 
 ---
 

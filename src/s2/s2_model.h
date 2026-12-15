@@ -9,6 +9,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -35,8 +36,11 @@
 #include "phys/wcap_ext2.h"
 #include "phys/xnl/xnl_eval.h"
 #include "phys/xnl/xnl_mdia_exp.h"
+#include "phys/xnl/xnl_plan_build.h"
+#include "phys/xnl/xnl_plan_contract.h"
 #include "phys/xnl/xnl_tables.h"
 #include "phys/xnl/xnl_types.h"
+#include "point/m1pos_xnl_contract.h"
 
 namespace swg {
 namespace s2 {
@@ -364,9 +368,12 @@ struct S2Params {
   int32_t veg_ilmax = 0;
   int32_t qtl2_len = 0;
 
-  // XNL / MDIA / Setup / Surfbeat parameters (Merges #53 + #54)
+  // XNL / MDIA / Setup / Surfbeat parameters (Merges #53 + #54 + ADR-0008)
   int32_t mdia = 6;
   phys::xnl::XnlConfig xnl_cfg{};
+  phys::xnl::XnlMode xnl_mode = phys::xnl::XnlMode::kStrict;
+  int32_t xnl_lag_stride = 1;
+  int32_t xnl_crown_mutant = phys::xnl::kXnlCrownMutNone;
   int32_t srfb_ntf = -1;       // < 0: Pass 1 (short wave); > 0: Pass 2 (IG wave)
   real srfb_dfiem = real(0.01f);
   real srfb_e_trsh = real(0.05f);
@@ -465,7 +472,8 @@ SWG_FN int64_t s2_align8(int64_t x) { return (x + 7) & ~int64_t{7}; }
 
 inline S2WsLayout s2_build_ws_layout(const S2Params& p, const phys::qcm::QcmConst* qcm_c = nullptr,
                                      const phys::xnl::Dia4Comp* dia4_comps = nullptr,
-                                     int32_t dia4_count = 0, int32_t max_xnl_pairs = 0) {
+                                     int32_t dia4_count = 0, int32_t max_xnl_pairs = 0,
+                                     bool alloc_inlevel_xnl = true) {
   S2WsLayout w{};
   const int64_t mdc = p.mdc;
   const int64_t msc = p.msc;
@@ -592,7 +600,7 @@ inline S2WsLayout s2_build_ws_layout(const S2Params& p, const phys::qcm::QcmCons
   w.adddis_base =
       (p.ladds != 0 || p.iqcm > 0 || p.igen == 4 || p.imud != 0 || p.iveg > 0 || p.iice >= 3) ? alloc_r(33 * nb) : -1;
 
-  if (p.iquad == 51 || p.iquad == 52 || p.iquad == 53) {
+  if ((p.iquad == 51 || p.iquad == 52 || p.iquad == 53) && alloc_inlevel_xnl) {
     w.xnl_aquad = alloc_r(nb);
     w.xnl_nspec = alloc_r(nb);
     w.xnl_out = alloc_r(nb);
@@ -669,7 +677,7 @@ inline S2WsLayout s2_build_ws_layout(const S2Params& p, const phys::qcm::QcmCons
   };
   w.u_anybin = alloc_u(nb);
   w.u_anyblk = alloc_u(nb);
-  if (p.iquad == 51 || p.iquad == 52 || p.iquad == 53) {
+  if ((p.iquad == 51 || p.iquad == 52 || p.iquad == 53) && alloc_inlevel_xnl) {
     const int64_t np = (max_xnl_pairs > 0) ? static_cast<int64_t>(max_xnl_pairs) : 1;
     w.u_xnl_pair_active = alloc_u(np);
   } else {
@@ -696,6 +704,11 @@ struct S2SweepArgs {
   int32_t level_count = 0;
   const int32_t* level_ix = nullptr;  // 1-based IX for tasks in current level
   const int32_t* level_iy = nullptr;  // 1-based IY for tasks in current level
+  // ADR-0008 pre-sweep XNL hoisting & shadow validation controls
+  bool xnl_hoisted = false;
+  bool xnl_shadow = false;
+  uint64_t xnl_expected_gen = 0;
+  int32_t xnl_crown_mutant = phys::xnl::kXnlCrownMutNone;
 };
 
 // Per-slot QCM call descriptor stored in global memory (avoids local stack frames on CUDA).
@@ -792,6 +805,12 @@ struct S2DeviceViews {
   // Counters & diagnostics
   uint64_t* counters = nullptr;
   int32_t* nocnv = nullptr;
+
+  // ADR-0008 pre-sweep XNL hoisting generation-tagged view & validation shadow state
+  XnlMemnl4View xnl_memnl4_view{};
+  const uint64_t* xnl_pt_gen = nullptr;       // [mcgrd] per-point iteration stamped by hoisted pass
+  real* xnl_shadow_ref = nullptr;             // [max_slots * nb] validation-only live SWINTFXNL scratch
+  XnlHoistShadowStats* xnl_shadow_stats = nullptr;
 };
 
 // Host-side level-scheduled DAG for one sweep direction.
@@ -854,10 +873,11 @@ struct S2Case {
   std::vector<int32_t> bgridp;
   int32_t nbgrpt = 0;
 
-  // XNL / MDIA / SWSNL8 host tables (Merge #53)
+  // XNL / MDIA / SWSNL8 host tables (Merge #53 + ADR-0008 2-Ring plan)
   std::vector<phys::xnl::Dia4Comp> dia4_comps;
   std::vector<real> dia4_af11_pool;
   phys::xnl::XnlDatabase xnl_db{};
+  std::shared_ptr<const phys::xnl::XnlRingPlanHost> xnl_ring_plan;
 
   // Surfbeat Pass-2 bound IG spectrum (Merge #54)
   std::vector<real> ebig;
@@ -884,7 +904,7 @@ struct S2Case {
         qcm_init_in(o.qcm_init_in), has_qcm_init_in(o.has_qcm_init_in),
         bgridp(o.bgridp), nbgrpt(o.nbgrpt),
         dia4_comps(o.dia4_comps), dia4_af11_pool(o.dia4_af11_pool),
-        xnl_db(o.xnl_db), ebig(o.ebig),
+        xnl_db(o.xnl_db), xnl_ring_plan(o.xnl_ring_plan), ebig(o.ebig),
         sched{o.sched[0], o.sched[1], o.sched[2], o.sched[3]} {
     rebind_views();
   }
@@ -915,7 +935,7 @@ struct S2Case {
         qcm_init_in(o.qcm_init_in), has_qcm_init_in(o.has_qcm_init_in),
         bgridp(std::move(o.bgridp)), nbgrpt(o.nbgrpt),
         dia4_comps(std::move(o.dia4_comps)), dia4_af11_pool(std::move(o.dia4_af11_pool)),
-        xnl_db(std::move(o.xnl_db)), ebig(std::move(o.ebig)),
+        xnl_db(std::move(o.xnl_db)), xnl_ring_plan(std::move(o.xnl_ring_plan)), ebig(std::move(o.ebig)),
         sched{std::move(o.sched[0]), std::move(o.sched[1]), std::move(o.sched[2]), std::move(o.sched[3])} {
     rebind_views();
   }
@@ -969,6 +989,7 @@ struct S2Case {
     dia4_comps = std::move(o.dia4_comps);
     dia4_af11_pool = std::move(o.dia4_af11_pool);
     xnl_db = std::move(o.xnl_db);
+    xnl_ring_plan = std::move(o.xnl_ring_plan);
     ebig = std::move(o.ebig);
     for (int32_t s = 0; s < 4; ++s) sched[s] = std::move(o.sched[s]);
     rebind_views();
@@ -1081,7 +1102,16 @@ struct S2SolveStats {
   int32_t setup_csetup = 1;
   int32_t setup_sor_iters = 0;
   double wall_ms = 0.0;
+  double iter_wall_ms = 0.0;           // pure iteration-loop wall time (excludes setup, alloc, H2D/D2H, teardown)
   uint64_t counters[kS2NumCounters] = {};
+  // ADR-0008 pre-sweep XNL hoisting stats & validation shadow comparator output
+  uint64_t xnl_hoist_passes = 0;
+  uint64_t xnl_hoist_points = 0;
+  uint64_t xnl_inlevel_points = 0;
+  uint64_t xnl_generation = 0;
+  uint32_t xnl_crown_events = 0;       // dedicated XnlCrownEvent bitmask (separate from legacy XnlEvent!)
+  uint64_t xnl_plan_device_bytes = 0;  // resident 2-Ring plan slab bytes on device
+  XnlHoistShadowStats xnl_shadow{};
 };
 
 struct S2State {

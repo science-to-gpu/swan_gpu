@@ -1,0 +1,44 @@
+{
+  "bit_preserving_outputs": [
+    "m5_xnl_crown_nstat.mat",
+    "m5_xnl_crown_nstat.spc",
+    "m5_xnl_crown_nstat.tab",
+    "swg_final.hot"
+  ],
+  "branches_targeted": [
+    "NSTATC=1",
+    "3 time steps",
+    "IQUAD=51"
+  ],
+  "case": "m5_xnl_crown_nstat",
+  "deck": "INPUT.swn",
+  "deck_sha256": "5799a77a2ec48f793b328ae0c35c8c02735a890b87aacc60dfe7c23950fe9773",
+  "inputs": [
+    {
+      "name": "bot.dat",
+      "sha256": "98637f86ff22f33fdcf4def587278d3643fc971a4bf62bbaff909fc267ec7b8e",
+      "src": "tests/cases/m5_xnl_crown_nstat/bot.dat"
+    }
+  ],
+  "iquad": 51,
+  "kind": "structured",
+  "reference": {
+    "branch_proof": {
+      "iterations": 5,
+      "max_hs": 1.52659,
+      "max_redquad": 9.2e-06,
+      "nstat_steps": 3,
+      "tab_rows": 9
+    },
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "outputs": {
+      "m5_xnl_crown_nstat.mat": "ffdec56246bc71921d786b19895134b4db65f216014c9d955afeff7b5d8d0732",
+      "m5_xnl_crown_nstat.spc": "3f6ddd4b1b7715d25bf1ca69913f15e0ac38e0a58ae621bd6640225c1ceb1a94",
+      "m5_xnl_crown_nstat.tab": "fc4877b622ef035aa444662bd0c70c98f34bfec146bca7c781f359dcc2f2d2b7",
+      "swg_final.hot": "b267f03470bc44dfb2f2b4a95c0c1c0cfa5ed6b236817968ddde46592b5da9f8"
+    }
+  },
+  "source": "lane xnl-oracle-gate ADR-0008 crown suite (tests/xnl_v2/mk_crown_fixtures.py)",
+  "timeout_s": 120,
+  "title": "NSTATC=1 nonstationary 3 steps IQUAD=51"
+}

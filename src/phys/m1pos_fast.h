@@ -43,6 +43,7 @@
 #include "phys/transport_solmat.h"
 #include "phys/triad.h"
 #include "point/m1pos_model.h"
+#include "point/m1pos_xnl_contract.h"
 
 #if defined(__CUDACC__)
 #define SWG_M1F_NOINLINE __host__ __device__ __noinline__
@@ -55,9 +56,10 @@ namespace phys {
 
 // Compile-time execution variant of M1PosPointFn (enum class : int32_t -> NEVER produces ELb1E in mangling!).
 enum class M1FastVariant : int32_t {
-  kGeneric = 0,    // Global-slot fallback (also used for kM1ModeAdddis / kM1ModeWcapProd)
-  kSmemDia = 1,    // SMEM-resident modular kM1ModeFast WITH SWSNL2 (IQUAD=2)
-  kSmemNoDia = 2,  // SMEM-resident modular kM1ModeFast WITHOUT SWSNL2 (IQUAD=0, 0 DIA code/regs)
+  kGeneric = 0,      // Global-slot fallback (also used for kM1ModeAdddis / kM1ModeWcapProd)
+  kSmemDia = 1,      // SMEM-resident modular kM1ModeFast WITH SWSNL2 (IQUAD=2)
+  kSmemNoDia = 2,    // SMEM-resident modular kM1ModeFast WITHOUT SWSNL2 (IQUAD=0, 0 DIA code/regs)
+  kSmemMemnl4 = 3,   // ADR-0008 SMEM-resident kM1ModeFast WITH hoisted FILNL3-only XNL (IQUAD=51/52/53)
 };
 
 // Extended views for M1PosPointFn (inherits M1PosViews so generic/ADDDIS/WcapProd paths stay untouched).
@@ -74,6 +76,11 @@ struct M1PosFastViews : M1PosViews {
   int32_t nl_tmp_off = 0;                    // offset of nl_tmp inside worker slot w
   int32_t lta_buf_off = -1;                  // offset of LTA SA/SA3 buffer inside worker slot w (<0 if itriad != 1)
   int32_t cttmp_hdr_off = -1;                // offset of s_cttmp[mdc] inside Region A (<0 if !dspher)
+  // ADR-0008 generation-tagged hoisted MEMNL4 consumer binding (read ONLY by kSmemMemnl4!)
+  XnlMemnl4View xnl_memnl4{};
+  uint64_t xnl_expected_gen = 0;
+  int32_t xnl_crown_mutant = 0;
+  const uint64_t* xnl_pt_gen = nullptr;  // [B * npoint] per-point iter stamped ONLY for eligible hoisted points
 };
 
 // Persistent SMEM scalar indices inside Region A s_scal[kFS_Count] (160 B, 16-byte aligned).
@@ -1406,6 +1413,179 @@ SWG_FN void run_source(const M1PosFastViews* __restrict__ v, int32_t slot, int32
             s_da = s_da - sfnl / gt_sel(x, real(1.e-18));
           }
         }
+      }
+    }
+
+    if (!m1f_finite(s_ra) || !m1f_finite(s_da)) ++src_cnt[0];
+    s_p0[idx] = s_ra;
+    s_p1[idx] = s_da;
+  });
+
+  static constexpr int32_t kSrcIds[2] = {kM1CntNonFinite, kM1CntSnl2Floor};
+  lane.flush_counts_and_diag(cs.counters, kSrcIds, src_cnt, &cs.first_diag_packed, kNoDiagPacked, kNoDiagPacked);
+}
+
+// ---- Helper 5a-XNL: Phase 3b-SOURCE for kSmemMemnl4 (ADR-0008 FILNL3-only, ZERO DIA code/regs!) ----
+// Reads generation-tagged XnlMemnl4View via swg::xnl_filnl3_bin_update (frozen m1pos_xnl_contract.h).
+// Leaves run_source (kSmemDia / kSmemNoDia) 100% untouched -> 0 register, SMEM, or numerical impact on IQUAD=0/2!
+template <class LayoutPolicy, class FpProfile, bool kMutants, class Lane>
+SWG_FN void run_source_memnl4(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask, const real* w,
+                              real* smem) {
+  Lane lane;
+  const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
+  const int64_t d_pt = static_cast<int64_t>(slot) * v->depth_pt_stride;
+  const TTaskGeom& g = v->geom[d_tk + itask];
+  const TTaskState& st = v->tstate[d_tk + itask];
+  M1PosCaseState& cs = v->cases[slot];
+  const M1PosParams& mp = cs.mp;
+  const int32_t mdc = v->mdc, msc = v->msc, nb = v->nbins;
+  const int64_t np = v->npoint;
+  const int64_t kown = ldg_ro(&g.k[0]) - 1;
+  const int64_t dkown = d_pt + kown;
+  const int32_t idcmin = ldg_ro(&st.idcmin), idcmax = ldg_ro(&st.idcmax);
+  const int32_t ndir = idcmax - idcmin + 1;
+  const int32_t id0 = t_wrap(idcmin, mdc) - 1;
+  const BinView<const real, LayoutPolicy> own_c{v->ac2 + (static_cast<int64_t>(slot) * np + kown) * nb, mdc, msc};
+
+  const real* const scal = smem;
+  const int32_t tile = v->smem_ndir * msc;
+  real* const s_p0 = smem + v->smem_hdr_reals;  // output: s_ra
+  real* const s_p1 = s_p0 + tile;               // input: s_san -> output: s_da
+  const real* const s_tri_san = s_p1;
+  const real* const s_tri_sap = s_p1 + tile;
+
+  const bool wcap_on = (scal[kFS_WcapOn] != real(0));
+  const int32_t triad_kind = static_cast<int32_t>(scal[kFS_TriadKind]);
+  const int32_t iwind = mp.iwind;
+  const bool want_xnl = (mp.iquad == 51 || mp.iquad == 52 || mp.iquad == 53);
+  const bool xnl_urs_ok = want_xnl && snl2_ursell_active(scal[kFS_Ursell], mp.triad.ptriad[2]);
+  const bool bypass_gen = kMutants && (v->xnl_crown_mutant == phys::xnl::kXnlCrownMutStaleGen);
+  const bool xnl_gen_ok = v->xnl_memnl4.active && (v->xnl_memnl4.memnl4 != nullptr) &&
+                          (v->xnl_memnl4.generation == v->xnl_expected_gen);
+  const bool must_be_hoisted =
+      xnl_urs_ok && phys::xnl::xnl_should_recompute(ldg_ro(&cs.iter), v->sweep + 1, ldg_ro(&g.ix), ldg_ro(&g.iy),
+                                                    mp.mxc, /*oned=*/false);
+  const bool pt_gen_ok = (!must_be_hoisted) || (v->xnl_pt_gen == nullptr) ||
+                         (ldg_ro(&v->xnl_pt_gen[static_cast<int64_t>(slot) * np + kown]) == v->xnl_expected_gen);
+  const bool xnl_stale_err = xnl_urs_ok && !bypass_gen && (!xnl_gen_ok || !pt_gen_ok);
+  const bool xnl_apply = xnl_urs_ok && !xnl_stale_err && (v->xnl_memnl4.memnl4 != nullptr);
+  const real* const mem_pt =
+      xnl_apply ? (v->xnl_memnl4.memnl4 + static_cast<int64_t>(slot) * v->xnl_memnl4.case_stride + kown * nb) : nullptr;
+
+  if (lane.leader() && want_xnl) {
+    if (!xnl_urs_ok) {
+      lane.count_add_u64(cs.counters, kM1CntSnl2Skipped, 1ull);
+    } else if (xnl_stale_err || !mem_pt) {
+      lane.count_add_u64(cs.counters, kM1CntNlUncovered, 1ull);
+    } else {
+      lane.count_add_u64(cs.counters, kM1CntSnl2Tasks, 1ull);
+    }
+  }
+
+  uint32_t src_cnt[2] = {0u, 0u};  // [0]=nonfinite, [1]=snl2_floor
+  const int32_t sec_bins = ndir * msc;
+
+  lane.for_bins(sec_bins, [&](int32_t sb) {
+    const int32_t dk = sb / msc;
+    const int32_t is = sb - dk * msc;
+    int32_t id = id0 + dk;
+    if (id >= mdc) id -= mdc;
+    const int32_t idx = dk * msc + is;
+
+    const real ac2cen = own_c(id, is);
+    const real sig_is = ldg_ro(&v->spcsig[is]);
+    real s_ra = real(0), s_da = real(0);
+
+    // 1. SBOT (IBOT=1..3)
+    if (mp.ibot >= 1 && v->sbot) {
+      const SbotEntry e = v->sbot[dkown * msc + is];
+      if (e.on) {
+        real f = mp.ibot >= 2 ? math::detail::mul_f(scal[kFS_Cfbot], e.facb) : e.facb;
+        if constexpr (kMutants) {
+          if (mp.mutant == kM1MutSbotCoef) f = f * real(1.00000095367431640625);
+        }
+        s_da = s_da + f;
+      }
+    }
+
+    // 2. SSURF (ISURF=1)
+    if (mp.isurf >= 1) {
+      const double t1 = m1f_load_f64(scal + kFS_SurfT1Lo);
+      const double t2 = m1f_load_f64(scal + kFS_SurfT2Lo);
+      s_da = s_da + static_cast<real>(t2);
+      if constexpr (FpProfile::is_prod) {
+        s_ra = s_ra + static_cast<real>(t1) * ac2cen;
+      } else {
+        if (t1 != 0.0) s_ra = s_ra + static_cast<real>(t1 * static_cast<double>(ac2cen));
+      }
+    }
+
+    // 3. WIND (IWIND=5 SWIND5 or IWIND=2 WNDPAR)
+    if (iwind == 5 && v->wpt) {
+      const int64_t f_pt_off = static_cast<int64_t>(slot) * v->forcing_pt_stride;
+      const M1PosWPoint* const wpt = v->wpt + f_pt_off + kown;
+      if (w_in_range(id, ldg_ro(&wpt->idwmin), ldg_ro(&wpt->idwmax), mdc)) {
+        const real cosdif = ldg_ro(&v->ecos[id]) * ldg_ro(&wpt->ctw) + ldg_ro(&v->esin[id]) * ldg_ro(&wpt->stw);
+        const real t3 = swind5_temp3(scal[kFS_Ufric], ldg_ro(&v->kwave[dkown * msc + is]), sig_is, mp.iwcap);
+        const real swineb = swind5_swineb(t3, cosdif, sig_is, mp.iwcap);
+        s_ra = s_ra + swineb * ac2cen;
+      }
+    } else if (iwind == 2 && v->wpt) {
+      const int64_t f_pt_off = static_cast<int64_t>(slot) * v->forcing_pt_stride;
+      const M1PosWPoint* const wpt = v->wpt + f_pt_off + kown;
+      const real cosdif = ldg_ro(&v->ecos[id]) * ldg_ro(&wpt->ctw) + ldg_ro(&v->esin[id]) * ldg_ro(&wpt->stw);
+      real alimw = real(0);
+      bool groww = false;
+      if (w_in_range(id, ldg_ro(&wpt->idwmin), ldg_ro(&wpt->idwmax), mdc)) {
+        const real* const dirdis = v->dirdis ? (v->dirdis + (f_pt_off + kown) * mdc) : nullptr;
+        const real dd = (mp.dirdis_pow != 0 && dirdis) ? ldg_ro(&dirdis[id]) : (real(2) / mp.pi) * (cosdif * cosdif);
+        alimw = smem[kFS_Count + msc + is] * dd;
+        groww = ac2cen <= alimw;
+      }
+      const real twopi = real(2) * mp.pi;
+      const real facta = mp.pwind1 * mp.pi * (mp.pwind9 * mp.pwind9) * (mp.pwind11 * mp.pwind11) / (mp.grav * mp.grav);
+      const WndparBin r = wndpar_bin(groww, ac2cen, alimw, cosdif, sig_is, ldg_ro(&wpt->sigpkd), ldg_ro(&wpt->wind10[mp.wvar]),
+                                     ldg_ro(&v->kwave[dkown * msc + is]), facta, twopi, mp.pwind2, mp.pwind3, mp.pwind4, mp.pwind9, mp.grav);
+      s_ra = s_ra + r.exp_;
+      s_da = s_da + r.imp_;
+    }
+
+    // 4. SWCAP (IWCAP=7)
+    if (wcap_on) s_da = s_da + smem[kFS_Count + is];
+
+    // 5. TRIADS (DCTA in SMEM s_tri_san/s_tri_sap; or LTA in worker slot)
+    if (triad_kind == 2) {
+      const real bcg = scal[kFS_DctaBeta] * ldg_ro(&v->cgo[dkown * msc + is]);
+      const real san_v = s_tri_san[idx];
+      const real sap_v = s_tri_sap[idx];
+      s_ra = s_ra + bcg * sap_v;
+      if constexpr (FpProfile::is_prod) {
+        s_da = s_da + m1f_prod_div(bcg * san_v, gt_sel(real(1.e-18), ac2cen));
+      } else {
+        s_da = s_da + bcg * san_v / gt_sel(real(1.e-18), ac2cen);
+      }
+    } else if (triad_kind == 1) {
+      LtaPrepared lp;
+      lp.sa = w + v->lta_buf_off;
+      lp.sa3 = lp.sa + static_cast<int64_t>(mdc) * mp.triad.lta_rows;
+      lp.active = true;
+      real r0t = real(0), r1t = real(0);
+      lta_bin(mp.triad, lp, mdc, id, is, sig_is, ldg_ro(&v->cgo[dkown * msc + is]), ac2cen, s_ra, s_da, r0t, r1t);
+    }
+
+    // 6. ADR-0008 Hoisted XNL FILNL3 (SWAN 41.51 swancom4.ftn:2774-2780; frozen m1pos_xnl_contract.h)
+    if (mem_pt) {
+      const real mv = ldg_ro(&mem_pt[is * mdc + id]);
+      if (mv <= real(0) && ac2cen < real(1.e-18)) ++src_cnt[1];
+      if constexpr (kMutants) {
+        if (v->xnl_crown_mutant == phys::xnl::kXnlMutFilnl3DropDiag) {
+          real da_drop = s_da;
+          swg::xnl_filnl3_bin_update(mv, ac2cen, &s_ra, &da_drop, nullptr, nullptr);
+        } else {
+          swg::xnl_filnl3_bin_update(mv, ac2cen, &s_ra, &s_da, nullptr, nullptr);
+        }
+      } else {
+        swg::xnl_filnl3_bin_update(mv, ac2cen, &s_ra, &s_da, nullptr, nullptr);
       }
     }
 

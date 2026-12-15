@@ -1,4 +1,4 @@
-# SWAN_GPU `v2.1.1` — Bit-Exact GPU Port of SWAN 41.51
+# SWAN_GPU `v2.2.0` — Bit-Exact GPU Port & Exact 4-Wave Physics (S_nl4 / WRT / XNL) for SWAN 41.51
 
 !!! info "Upstream Attribution & Non-Affiliation Notice"
     **SWAN (Simulating WAves Nearshore) 41.51** was developed at **Delft University of Technology (TU Delft)** (*Copyright © 1993–2024 Delft University of Technology*, licensed under **GNU GPL-3.0-or-later** — see [`LICENSE`](https://github.com/science-to-gpu/swan_gpu/blob/main/LICENSE) and [`NOTICE`](https://github.com/science-to-gpu/swan_gpu/blob/main/NOTICE)).
@@ -34,16 +34,19 @@
   operational end-to-end speedups are reported separately below — **the main GPU gains come from larger grids and from
   filling the card with batched work** (see the [Scaling & Batch Planning Guide](benchmarks.md#scaling-batch-planning)).
 
-!!! note "`v2.1.1` status"
-    **`v2.1.1` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
-    - **`47` gpu-validated** (`34` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61` and `sm_120`).
-    - **`74` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
+!!! note "`v2.2.0` status"
+    **`v2.2.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `50` gpu-validated + `71` gpu-implemented + `7` host-io = `128`.
+    - **`50` gpu-validated** (`37` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61` and `sm_120`).
+    - **`71` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
     - **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
     - `gpu-implemented` is **not** `gpu-validated`: never quote `128` as "GPU-validated".
 
-!!! tip "New in `v2.1.0` / `v2.1.1` (Serving, `DISSURF` & GPU `SPECOUT`)"
+!!! tip "New in `v2.1.0` / `v2.2.0` (Exact 4-Wave WRT/XNL Physics, Serving, `DISSURF` & GPU `SPECOUT`)"
+    - **Bit-exact Exact Nonlinear 4-Wave Physics (`S_nl4` / WRT / XNL, `IQUAD=51/52/53`) promoted to `gpu-validated` (`v2.2.0`):** Zero-global-scratch 2-Ring SMEM kernel (`914,472 B/pt` = `893.0 KiB/pt → 0 B/pt`, `13.5 KiB` SMEM, `64` regs, `0` spills / `0` PTX across `4/4` DSOs on both `sm_61` & `sm_120`, `88,016 B` opt-in SMEM verified on `sm_120`) + pre-sweep whole-grid hoisting fused into `M1-POS` (`kSmemMemnl4`). Measured natively on **RTX 5090 (`sm_120` `[M]`):** **`3.537 µs/pt` (`7,823×` vs own-host serial `27.67 ms/pt`, `33.1×` vs legacy CUDA; `100k`: `4.832 µs/pt` = `5,726×`)** and **`49.75×`** real 2D `100×100` E2E iteration speedup (**`65.86 ms/iter`** vs `3.28 s/iter`, `+0.40%` Haringvliet DIA control); and on **GTX 1080 Ti (`sm_61` `[M]`):** **`36.41 µs/pt` (`1,483×` vs own-host serial `53.99 ms/pt`, `21.1×` vs legacy CUDA)** and **`38.96×`** 2D E2E (`0.396 s/iter`, `+0.07%` Haringvliet DIA control) — **`0` bit differences** vs pristine serial Fortran across `14/14` crown decks (`56/56` files on both cards), `11,880` direct Fortran `XNL_MAIN` `.o` words (plus `66,240` CUDA-vs-CPU-2Ring words), and `72/72` Haringvliet sweeps, plus `0 / 11,161,116` CUDA-arm E2E parity diffs, `21/21` mutants killed, and `0/0/0` `compute-sanitizer` on both cards. See [Benchmarks (Exact 4-Wave Physics)](benchmarks.md#exact-4wave-xnl) and [Validation (Exact 4-Wave Scorecard)](validation.md#exact-4wave-validation).
     - **SMEM-resident `DISSURF` fast path (`dsxs_fast`):** Eligible `LADDS=1` `DISSURF` decks run inside `M1PosFast` (`95/94` regs `NoDia`, `96/96` `DIA`, `0` spills) — `8.94 s` vs `52.00 s` (`streams=4`, **`5.82×`**) and `101.48 s` (`streams=1`, **`11.35×`**) on a timed 16-h multi-depth `with_dissurf` GPU regression on GTX 1080 Ti (`sm_61` `[M]`, `0` MAT CRC mismatches vs generic GPU `B=1`; independent `v4` oracle gate: `63` raw C1 + `21` MAT checks, `0` bit diffs vs serial `bbd804459840…`; RTX 5090 `v2.1` timings `[U]`). See [Architecture](architecture.md#3-zero-spill-shared-memory-phase-engine-km1modefast) and [Benchmarks](benchmarks.md#v21-serving-improvements).
     - **`swg-serve` v4 heterogeneous multi-depth/multi-mask (`G=B`) batching & GPU `SPECOUT`:** Auto-tiled (`max_tile: "auto"`), zero-graph-rebuild multi-hour serving (`heterogeneous_wlev: true`, `0` solve-loop device allocations, pipelined `prep_threads`) plus arbitrary-point `POINTS` + `SPECOUT SPEC2D ABS|REL` GPU stream extraction (`VaDens`, `INRHOG=0`, `OFAC=1`; `0 / 3,670,830` SPECOUT byte diffs and `0 / 3,404,700` MAT bit diffs on 12-h `ABS` parent validation plus `0` byte diffs on separate 2-h `REL` validation vs serial `[M]`). See [Inverse & Nesting (`swg-serve` v4)](inverse-and-nesting.md#swg-serve-v4-heterogeneous-batching) and [`CHANGELOG.md`](https://github.com/science-to-gpu/swan_gpu/blob/main/CHANGELOG.md).
+
+![SWAN_GPU Exact Nonlinear 4-Wave Physics Benchmark](assets/charts/xnl_4wave_speedup.svg)
 
 ![Real 2D Coastal Wavefields: Serial SWAN 41.51 vs Release CUDA SWAN_GPU](assets/charts/community_2d_wavefields.svg)
 
@@ -89,7 +92,7 @@
 
     ---
 
-    Exact `v2.1.1` accounting of all `128` option values (`47` gpu-validated + `74` gpu-implemented + `7` host-io) and the path from `gpu-implemented` to `gpu-validated`.
+    Exact `v2.2.0` accounting of all `128` option values (`50` gpu-validated + `71` gpu-implemented + `7` host-io) and the path from `gpu-implemented` to `gpu-validated`.
 
     [Feature Matrix →](feature-matrix.md)
 

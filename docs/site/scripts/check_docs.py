@@ -29,13 +29,14 @@ from tests.lib.swg_evidence import EvidenceError, is_exact_bool, is_exact_int, i
 
 def _bind_root(root):
     """R7: every checked path derives from ONE root (default: this script's repo; `--root DIR` rebinds all of them)"""
-    global REPO_ROOT, SITE_DIR, DATA_PATH, COMM_DATA_PATH, CHARTS_DIR, MKDOCS_YML, README_DOC, README_REL
+    global REPO_ROOT, SITE_DIR, DATA_PATH, COMM_DATA_PATH, XNL_DATA_PATH, CHARTS_DIR, MKDOCS_YML, README_DOC, README_REL
     global CHANGELOG_DOC, LICENSE_PATH, NOTICE_PATH, LLMS_TXT, LLMS_FULL, FEATURES_YAML, FULL_MATRIX
     global CMAKELISTS, SCALING_GUIDE_FILES, VERSION_PATH, RELEASE_MANIFEST_PATH
     REPO_ROOT = os.path.abspath(root)
     SITE_DIR = os.path.join(REPO_ROOT, "docs", "site")
     DATA_PATH = os.path.join(SITE_DIR, "data", "benchmarks.json")
     COMM_DATA_PATH = os.path.join(SITE_DIR, "data", "community_validation.json")
+    XNL_DATA_PATH = os.path.join(SITE_DIR, "data", "xnl_crown.json")
     CHARTS_DIR = os.path.join(SITE_DIR, "assets", "charts")
     MKDOCS_YML = os.path.join(REPO_ROOT, "mkdocs.yml")
     CHANGELOG_DOC = os.path.join(REPO_ROOT, "CHANGELOG.md")
@@ -79,8 +80,12 @@ V2_CHARTS = (
     "gpu_generation_scaling",
     "inverse_bathymetry_throughput",
 )
+XNL_CHARTS = (
+    "xnl_4wave_speedup",
+    "xnl_4wave_validation",
+)
 MAX_CHART_ASSETS_BYTES = 2 * 1024 * 1024
-MAX_ALL_CHART_ASSETS_BYTES = 6 * 1024 * 1024
+MAX_ALL_CHART_ASSETS_BYTES = 8 * 1024 * 1024
 
 LINK_RE = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
@@ -289,8 +294,8 @@ def check_benchmarks(errs, data=None, validated_archs=None):
 
 
 HERO_STEM = "hero_vram_batch_scaling"
-# v2.0.0 option accounting (docs/FULL_RELEASE_MATRIX.json): never conflate gpu-implemented with gpu-validated
-ACCOUNTING_RE = re.compile(r"47[^0-9]{1,40}gpu-validated.{0,80}74[^0-9]{1,40}gpu-implemented.{0,80}7[^0-9]{1,40}host-io", re.S)
+# v2.2.0 option accounting (docs/FULL_RELEASE_MATRIX.json): never conflate gpu-implemented with gpu-validated
+ACCOUNTING_RE = re.compile(r"50[^0-9]{1,40}gpu-validated.{0,80}71[^0-9]{1,40}gpu-implemented.{0,80}7[^0-9]{1,40}host-io", re.S)
 
 
 def card_crc_paragraphs(txt, arch):
@@ -407,14 +412,14 @@ def check_hero_and_v2(errs, ver=None):
     if f"docs/site/assets/charts/{HERO_STEM}.svg" not in readme.split("## ", 2)[0] + readme.split("## ", 2)[1]:
         errs.append("README: the hero chart must appear in the first section (title chart)")
     mc = load_strict(FULL_MATRIX)["counts"]
-    if (mc.get("gpu-validated"), mc.get("gpu-implemented"), mc.get("host-io")) != (47, 74, 7):
+    if (mc.get("gpu-validated"), mc.get("gpu-implemented"), mc.get("host-io")) != (50, 71, 7):
         errs.append(f"docs/FULL_RELEASE_MATRIX.json counts {mc} changed: update ACCOUNTING_RE and every public doc")
     ver_lbl = ver or "current"
     for rel in (README_REL, "docs/site/index.md", "docs/site/feature-matrix.md", "docs/site/ai-agent-guide.md",
                 "docs/site/llms.txt", "docs/site/llms-full.txt"):
         p = os.path.join(REPO_ROOT, rel)
         if os.path.isfile(p) and not ACCOUNTING_RE.search(open(p, encoding="utf-8").read()):
-            errs.append(f"{rel}: missing exact {ver_lbl} accounting '47 gpu-validated + 74 gpu-implemented + 7 host-io'")
+            errs.append(f"{rel}: missing exact {ver_lbl} accounting '50 gpu-validated + 71 gpu-implemented + 7 host-io'")
     for rel in SCALING_GUIDE_FILES:
         p = os.path.join(REPO_ROOT, rel)
         if os.path.isfile(p) and not SCALING_RE.search(open(p, encoding="utf-8").read()):
@@ -544,7 +549,9 @@ def stale_scan_files():
         if fn.endswith((".md", ".txt")):
             files.append(os.path.join(SITE_DIR, fn))
     files.append(DATA_PATH)
-    for fn in ("generate_charts.py", "render_v2_charts.py"):
+    if os.path.isfile(XNL_DATA_PATH):
+        files.append(XNL_DATA_PATH)
+    for fn in ("generate_charts.py", "render_v2_charts.py", "render_xnl_charts.py"):
         files.append(os.path.join(SITE_DIR, "scripts", fn))
     if os.path.isdir(CHARTS_DIR):
         files += [os.path.join(CHARTS_DIR, fn) for fn in sorted(os.listdir(CHARTS_DIR)) if fn.endswith(".svg")]
@@ -552,7 +559,7 @@ def stale_scan_files():
 
 
 SCALING_RE = re.compile(r"(?i)scaling (?:&|and) batch planning")
-BULLET_47_RE = re.compile(r"\*\*`?47`? gpu-validated\*\*")   # backticked or not (R3 A4)
+BULLET_50_RE = re.compile(r"\*\*`?50`? gpu-validated\*\*")   # backticked or not (R3 A4)
 VALIDATED_ROW_RE = re.compile(r"^\| \*\*Validated GPU paths\*\* \|")
 SUMMARY_ARCH_FILES = ("docs/site/index.md", "docs/site/ai-agent-guide.md", "docs/site/llms-full.txt",
                       "docs/site/feature-matrix.md")
@@ -564,7 +571,7 @@ def validated_archs_from_cmake():
 
 
 def check_summary_archs(errs, files=None, validated_archs=None):
-    """Critique #6: every '**`47` gpu-validated**' summary bullet must cite ALL SWG_VALIDATED_CUDA_ARCHS (sm_61 AND sm_120)"""
+    """Critique #6: every '**`50` gpu-validated**' summary bullet must cite ALL SWG_VALIDATED_CUDA_ARCHS (sm_61 AND sm_120)"""
     if files is None:
         files = [os.path.join(REPO_ROOT, rel) for rel in (README_REL,) + SUMMARY_ARCH_FILES]
     if validated_archs is None:
@@ -581,7 +588,7 @@ def check_summary_archs(errs, files=None, validated_archs=None):
         bullet_hits = row_hits = 0
         with open(p, encoding="utf-8") as f:
             for lineno, line in enumerate(f, 1):
-                is_bullet, is_row = bool(BULLET_47_RE.search(line)), bool(VALIDATED_ROW_RE.search(line))
+                is_bullet, is_row = bool(BULLET_50_RE.search(line)), bool(VALIDATED_ROW_RE.search(line))
                 if not (is_bullet or is_row):
                     continue
                 bullet_hits += is_bullet
@@ -589,11 +596,11 @@ def check_summary_archs(errs, files=None, validated_archs=None):
                 want_set = {f"sm_{a}" for a in validated_archs}
                 found_set = set(re.findall(r"\bsm_\d+\b", line))
                 if found_set != want_set:
-                    errs.append(f"summary-archs {rel}:{lineno}: '47 gpu-validated' summary arch set {sorted(found_set)} "
+                    errs.append(f"summary-archs {rel}:{lineno}: '50 gpu-validated' summary arch set {sorted(found_set)} "
                                 f"!= exact SWG_VALIDATED_CUDA_ARCHS {sorted(want_set)}")
         # separate counters: the README table row can never stand in for a deleted/rephrased bullet (R3 A4)
         if bullet_hits == 0:
-            errs.append(f"summary-archs {rel}: no '**47 gpu-validated**' summary bullet found")
+            errs.append(f"summary-archs {rel}: no '**50 gpu-validated**' summary bullet found")
         if is_readme and row_hits == 0:
             errs.append(f"summary-archs {rel}: no '| **Validated GPU paths** |' table row found")
 
@@ -1098,8 +1105,48 @@ def _compare_chart_pair(stem, committed_dir, fresh_dir, verify_png_fn, errs, ci_
     return asset_bytes
 
 
+def check_xnl_crown(errs, ver=None):
+    """Validate docs/site/data/xnl_crown.json strictly via render_xnl_charts.validate_xnl_crown_json.
+
+    In v2.2.0+, enforces fail-closed that BOTH sm_61 and sm_120 cards are measured [M],
+    all native sm_120 proof counts/diffs/controls/audit/oracle_attestation pass, and
+    release_version matches VERSION.
+    """
+    if not os.path.isfile(XNL_DATA_PATH):
+        errs.append("missing docs/site/data/xnl_crown.json")
+        return
+    sys.path.insert(0, SCRIPT_DIR)
+    import render_xnl_charts as RX  # noqa: E402
+    try:
+        xdoc = load_strict(XNL_DATA_PATH)
+        RX.validate_xnl_crown_json(xdoc, repo_root=REPO_ROOT)
+    except (ValueError, KeyError, TypeError, OSError, EvidenceError) as ex:
+        errs.append(f"xnl_crown.json: {ex}")
+        return
+    if ver is not None and xdoc.get("release_version") != ver:
+        errs.append(f"xnl_crown.json: release_version={xdoc.get('release_version')!r} != VERSION={ver!r}")
+    c61 = (xdoc.get("cards") or {}).get("sm_61") or {}
+    if not RX._is_nonzero_hex(c61.get("git_commit"), 40):
+        errs.append(f"xnl_crown.json: cards.sm_61 invalid or null 40-hex git_commit: {c61.get('git_commit')!r}")
+    c120 = (xdoc.get("cards") or {}).get("sm_120") or {}
+    if c120.get("status") != "measured" or c120.get("label") != "M":
+        errs.append(
+            f"xnl_crown.json: cards.sm_120 must be measured [M] for release (got status={c120.get('status')!r}, label={c120.get('label')!r})"
+        )
+        return
+    if not RX._is_nonzero_hex(c120.get("git_commit"), 40):
+        errs.append(f"xnl_crown.json: cards.sm_120 invalid or null 40-hex git_commit: {c120.get('git_commit')!r}")
+    # Defense-in-depth verification of native sm_120 promotion proofs (A4 + A5)
+    try:
+        RX._validate_sm120_native_proofs(c120, repo_root=REPO_ROOT)
+    except (ValueError, KeyError, TypeError, OSError) as ex:
+        errs.append(f"xnl_crown.json: {ex}")
+    if not isinstance(c120.get("e2e_100x100"), dict) or not isinstance(c120.get("non_regression_control"), dict):
+        errs.append("xnl_crown.json: cards.sm_120 must include measured e2e_100x100 and non_regression_control blocks")
+
+
 def check_charts(errs, ci_svg_only=False):
-    """Critique #8 §2: render ALL 9 charts into scratch (never mutating repo/export) and fail closed on any SVG/PNG drift."""
+    """Critique #8 §2: render ALL 11 charts into scratch (never mutating repo/export) and fail closed on any SVG/PNG drift."""
     if not ci_svg_only and not shutil.which("magick"):
         errs.append("charts: ImageMagick 'magick' not found in PATH (fail-closed: PNG parity requires magick)")
         return
@@ -1108,12 +1155,15 @@ def check_charts(errs, ci_svg_only=False):
 
     gen_script = os.path.join(SITE_DIR, "scripts", "generate_charts.py")
     v2_script = os.path.join(SITE_DIR, "scripts", "render_v2_charts.py")
+    xnl_script = os.path.join(SITE_DIR, "scripts", "render_xnl_charts.py")
     svg_flag = ["--svg-only"] if ci_svg_only else []
     with tempfile.TemporaryDirectory(prefix="swg_check_charts_") as td:
         td_leg = os.path.join(td, "legacy")
         td_v2 = os.path.join(td, "v2")
+        td_xnl = os.path.join(td, "xnl")
         os.makedirs(td_leg, exist_ok=True)
         os.makedirs(td_v2, exist_ok=True)
+        os.makedirs(td_xnl, exist_ok=True)
         res_leg = subprocess.run(
             [sys.executable, "-I", "-B", gen_script, "--data", DATA_PATH, "--out-dir", td_leg] + svg_flag,
             capture_output=True, text=True, check=False, timeout=180,
@@ -1128,16 +1178,26 @@ def check_charts(errs, ci_svg_only=False):
         if res_v2.returncode != 0:
             errs.append(f"render_v2_charts.py failed (rc={res_v2.returncode}): {(res_v2.stderr or res_v2.stdout).strip()}")
             return
+        res_xnl = subprocess.run(
+            [sys.executable, "-I", "-B", xnl_script, "--data", XNL_DATA_PATH, "--out-dir", td_xnl] + svg_flag,
+            capture_output=True, text=True, check=False, timeout=180,
+        )
+        if res_xnl.returncode != 0:
+            errs.append(f"render_xnl_charts.py failed (rc={res_xnl.returncode}): {(res_xnl.stderr or res_xnl.stdout).strip()}")
+            return
         legacy_bytes = 0
         for stem in EXPECTED_CHARTS:
             legacy_bytes += _compare_chart_pair(stem, CHARTS_DIR, td_leg, R.verify_png_integrity, errs, ci_svg_only=ci_svg_only)
         v2_bytes = 0
         for stem in V2_CHARTS:
             v2_bytes += _compare_chart_pair(stem, CHARTS_DIR, td_v2, R.verify_png_integrity, errs, ci_svg_only=ci_svg_only)
+        xnl_bytes = 0
+        for stem in XNL_CHARTS:
+            xnl_bytes += _compare_chart_pair(stem, CHARTS_DIR, td_xnl, R.verify_png_integrity, errs, ci_svg_only=ci_svg_only)
         if legacy_bytes > MAX_CHART_ASSETS_BYTES:
             errs.append(f"legacy chart assets total {legacy_bytes} B > limit {MAX_CHART_ASSETS_BYTES} B")
-        if legacy_bytes + v2_bytes > MAX_ALL_CHART_ASSETS_BYTES:
-            errs.append(f"all chart assets total {legacy_bytes + v2_bytes} B > limit {MAX_ALL_CHART_ASSETS_BYTES} B")
+        if legacy_bytes + v2_bytes + xnl_bytes > MAX_ALL_CHART_ASSETS_BYTES:
+            errs.append(f"all chart assets total {legacy_bytes + v2_bytes + xnl_bytes} B > limit {MAX_ALL_CHART_ASSETS_BYTES} B")
 
 
 def check_mkdocs_nav(errs):
@@ -1641,7 +1701,7 @@ def selftest():
     rows = {("friction.ibot", "2"): "gpu-validated", ("friction.ibot", "4"): "gpu-implemented",
             ("propagation.scheme", "PROPSC=1"): "gpu-validated", ("grid.type", "curvilinear"): "gpu-implemented"}
     mc = {"gpu-implemented": 2}
-    stems = ["c%d" % i for i in range(9)]
+    stems = ["c%d" % i for i in range(11)]
     good_fm = ("`4` rows = `2` gpu-validated + `2` gpu-implemented\n"
                "| `FRICTION COLLINS` (`IBOT=2`) | `2` | **`gpu-validated`** | Collins |\n"
                "| **Curv** | `OPTG=3`, `IBOT=4` | ok | **`gpu-implemented`** |\n")
@@ -1651,7 +1711,7 @@ def selftest():
     Q61 = '"6' + '1"'
     D61 = "(default `" + Q61 + "` in `v2.0.0`)"
     cases = [
-        ("good", 0, {"feature-matrix.md": good_fm, "llms-full.txt": good_llms, "x.md": "All 9 charts on this site; the 5 render_v2_charts.py charts"}),
+        ("good", 0, {"feature-matrix.md": good_fm, "llms-full.txt": good_llms, "x.md": "All 11 charts on this site; the 5 render_v2_charts.py charts"}),
         ("ibot2_implemented", 1, {"feature-matrix.md": good_fm.replace("(`IBOT=2`) | `2` | **`gpu-validated`**", "(`IBOT=2`) | `2` | **`gpu-implemented`**")}),
         ("group_row_wrong", 1, {"feature-matrix.md": good_fm.replace("`OPTG=3`, `IBOT=4`", "`OPTG=3`, `IBOT=2`")}),
         ("row_accounting", 1, {"feature-matrix.md": good_fm.replace("`2` gpu-validated", "`3` gpu-validated")}),
@@ -2038,7 +2098,7 @@ def selftest():
     for name, want, body in um_cases[:len(um_cases) - um_real_extra]:
         if (1 if check_manual_crc_disclosure(body, mc2) else 0) != want:
             bad.append((name, check_manual_crc_disclosure(body, mc2)))
-    # Critique #6: GitHub README slugs + 47-gpu-validated arch summaries (synthetic fixtures)
+    # Critique #6: GitHub README slugs + 50-gpu-validated arch summaries (synthetic fixtures)
     gh_cases = [
         ("gh_amp_single_dash", 1, "see [g](#scaling-batch-planning-guide)\n\n## Scaling & Batch Planning Guide\n"),
         ("gh_amp_double_dash_ok", 0, "see [g](#scaling--batch-planning-guide)\n\n## Scaling & Batch Planning Guide\n"),
@@ -2056,8 +2116,8 @@ def selftest():
             broken = [t for t in re.findall(r"\]\(#([^)]+)\)", body) if t not in anchors]
             if (1 if broken else 0) != want:
                 bad.append((name, broken, sorted(anchors)))
-    stale = "- **`47` gpu-validated** (x): `0` bit differences (`strict` FP, `sm_61`).\n"
-    fresh = "- **`47` gpu-validated** (x): `0` bit differences (`strict` FP, `sm_61` and `sm_120`).\n"
+    stale = "- **`50` gpu-validated** (x): `0` bit differences (`strict` FP, `sm_61`).\n"
+    fresh = "- **`50` gpu-validated** (x): `0` bit differences (`strict` FP, `sm_61` and `sm_120`).\n"
     row_stale = "| **Validated GPU paths** | **`strict`, `sm_61`** | x |\n"
     row_fresh = "| **Validated GPU paths** | **`strict`, `sm_61` + `sm_120`** | x |\n"
     afiles = ("README.md", "index.md", "ai-agent-guide.md", "llms-full.txt")
@@ -2092,13 +2152,13 @@ def selftest():
         if not os.path.isfile(p):
             continue
         txt = open(p, encoding="utf-8").read()
-        mut = re.sub(r"(\*\*`47` gpu-validated\*\*.*?)`sm_61` (?:and|\+) `sm_120`", r"\1`sm_61`", txt)
+        mut = re.sub(r"(\*\*`50` gpu-validated\*\*.*?)`sm_61` (?:and|\+) `sm_120`", r"\1`sm_61`", txt)
         mut_row = re.sub(r"(?m)^(\| \*\*Validated GPU paths\*\* \|.*?)`sm_61` (?:and|\+) `sm_120`", r"\1`sm_61`", txt)
         with tempfile.TemporaryDirectory(prefix="swg_check_docs_rarch_") as td:
             variants = [("ok", txt, 0), ("stale", mut, 1)] + ([("stale_row", mut_row, 1)] if rel == README_REL else [])
             if rel == README_REL:   # R3 A4: deleted bullet (row kept) and unbackticked sm_61-only bullet both FAIL
-                no_bullet = "".join(l for l in txt.splitlines(True) if not BULLET_47_RE.search(l))
-                plain = re.sub(r"\*\*`47` gpu-validated\*\*(.*?)`sm_61` (?:and|\+) `sm_120`", r"**47 gpu-validated**\1`sm_61`", txt)
+                no_bullet = "".join(l for l in txt.splitlines(True) if not BULLET_50_RE.search(l))
+                plain = re.sub(r"\*\*`50` gpu-validated\*\*(.*?)`sm_61` (?:and|\+) `sm_120`", r"**50 gpu-validated**\1`sm_61`", txt)
                 variants += [("no_bullet", no_bullet, 1), ("plain_stale", plain, 1)]
             for nm, body, want in variants:
                 pth = os.path.join(td, nm, os.path.basename(rel)) if rel == README_REL else os.path.join(td, nm + ".md")
@@ -2374,12 +2434,25 @@ def selftest():
                                                            "## Current Validation & Release Status (`v2.0.0`)"), "v2.0.0")
                 _run_vp("ver_stale_readme_highlights_hdr", 1, _rep(README_REL, f"### Release Highlights (`{ship_ver}`",
                                                                    "### Release Highlights (`v9.9.9`"), "v9.9.9")
-                _run_vp("ver_stale_readme_highlights_bul1", 1, _rep(README_REL, f"sync (`{ship_ver}`):**", "sync (`v9.9.9`):**"), "v9.9.9")
-                _run_vp("ver_stale_readme_highlights_bul2", 1, _rep(README_REL, f"[`VERSION`](VERSION) (`{ship_ver}`)",
-                                                                    "[`VERSION`](VERSION) (`v9.9.9`)"), "v9.9.9")
+
+                def _mut_readme_hl_bul(dst):
+                    p = os.path.join(dst, README_REL)
+                    t = open(p, encoding="utf-8").read()
+                    hdr = f"### Release Highlights (`{ship_ver}`"
+                    idx = t.index(hdr)
+                    nt = t[:idx] + t[idx:].replace(f"(`{ship_ver}`)", "(`v9.9.9`)", 2)
+                    # only mutate the lead bullet (2nd occurrence after hdr, 1st is hdr itself)
+                    h_end = t.index("\n", idx)
+                    nt = t[:h_end] + t[h_end:].replace(f"(`{ship_ver}`)", "(`v9.9.9`)", 1)
+                    assert nt != t
+                    open(p, "w", encoding="utf-8").write(nt)
+
+                _run_vp("ver_stale_readme_highlights_bul1", 1, _mut_readme_hl_bul, "v9.9.9")
+                _run_vp("ver_stale_changelog_version_ref", 1, _rep("CHANGELOG.md", f"[`VERSION`](VERSION) (`{ship_ver}`)",
+                                                                   "[`VERSION`](VERSION) (`v9.9.9`)"), "v9.9.9")
                 _run_vp("ver_stale_index_line1", 1, _rep("docs/site/index.md", f"# SWAN_GPU `{ship_ver}`", "# SWAN_GPU `v2.0.0`"), "v2.0.0")
                 _run_vp("ver_stale_index_note", 1, _rep("docs/site/index.md", f'!!! note "`{ship_ver}` status"', '!!! note "`v2.0.0` status"'), "v2.0.0")
-                _run_vp("ver_stale_index_tip", 1, _rep("docs/site/index.md", f"/ `{ship_ver}` (Serving", "/ `v9.9.9` (Serving"), "v9.9.9")
+                _run_vp("ver_stale_index_tip", 1, _rep("docs/site/index.md", f"/ `{ship_ver}` (", "/ `v9.9.9` ("), "v9.9.9")
                 _run_vp("ver_stale_llms_txt", 1, _rep("docs/site/llms.txt", f"> SWAN_GPU {ship_ver}:", "> SWAN_GPU v2.0.0:"), "v2.0.0")
                 _run_vp("ver_stale_llms_full", 1, _rep("docs/site/llms-full.txt", f"## 1b. {ship_ver} Release Facts",
                                                        "## 1b. v2.0.0 Release Facts"), "v2.0.0")
@@ -2463,19 +2536,109 @@ def selftest():
                     open(rr, "w", encoding="utf-8").write(nt)
                 _run_vp("ver_export_readme_line1_stale", 1, _exp_stale_readme, "README.md:1")
 
-                def _bump_v2_2_0(dst):
+                def _bump_future_ver(dst):
+                    next_ver = "v2.9.0" if ship_ver != "v2.9.0" else "v2.8.0"
+                    next_bare = next_ver[1:]
                     changed = 0
                     for rel in ver_files:
                         p = os.path.join(dst, rel)
                         if os.path.isfile(p):
                             t = open(p, encoding="utf-8").read()
-                            nt = t.replace(ship_ver, "v2.2.0").replace(f"version = {{{ship_bare}}}", "version = {2.2.0}")
+                            nt = t.replace(ship_ver, next_ver).replace(f"version = {{{ship_bare}}}", f"version = {{{next_bare}}}")
                             if nt != t:
                                 changed += 1
                                 open(p, "w", encoding="utf-8").write(nt)
-                    assert changed == len(ver_files), f"_bump_v2_2_0 changed {changed}/{len(ver_files)} files"
-                _run_vp("ver_dynamic_bump_v2_2_0_ok", 0, _bump_v2_2_0)
-    cases = cases + ref_cases + um_cases + gh_cases + arch_cases + real_arch + f2_probes + ver_probes
+                    assert changed == len(ver_files), f"_bump_future_ver changed {changed}/{len(ver_files)} files"
+                _run_vp("ver_dynamic_bump_future_ok", 0, _bump_future_ver)
+
+                # XNL crown dual-card measured fail-closed probes
+                xnl_probes = []
+                def _run_xnl_p(name, mutator, want_sub=None):
+                    import json as _json
+                    global XNL_DATA_PATH
+                    saved_xp = XNL_DATA_PATH
+                    try:
+                        with tempfile.TemporaryDirectory(prefix="swg_xnl_probe_") as xtd:
+                            xp = os.path.join(xtd, "xnl_crown.json")
+                            xd = load_strict(saved_xp)
+                            mutator(xd)
+                            with open(xp, "w", encoding="utf-8") as xf:
+                                _json.dump(xd, xf, indent=2)
+                            XNL_DATA_PATH = xp
+                            xe = []
+                            check_xnl_crown(xe, ver=ship_ver)
+                            ok_p = (len(xe) == 0) if want_sub is None else any(want_sub in e for e in xe)
+                            xnl_probes.append(name)
+                            if not ok_p:
+                                bad.append((name, xe))
+                    finally:
+                        XNL_DATA_PATH = saved_xp
+
+                _run_xnl_p("xnl_dual_card_measured_ok", lambda d: None, want_sub=None)
+                def _mut_xnl_unmeas(d):
+                    d["cards"]["sm_120"]["status"] = "unmeasured"
+                    d["cards"]["sm_120"]["label"] = "U"
+                _run_xnl_p("xnl_sm120_unmeasured_rejected", _mut_xnl_unmeas, want_sub="cards.sm_120 must be measured")
+                def _mut_xnl_ver(d):
+                    d["release_version"] = "v2.0.0"
+                _run_xnl_p("xnl_version_mismatch_rejected", _mut_xnl_ver, want_sub="release_version=")
+                # A5: Astra's 4 exact native sm_120 tamper probes + extra proof probes
+                _run_xnl_p(
+                    "xnl_sm120_total_bit_diffs_123",
+                    lambda d: d["cards"]["sm_120"]["native_verification"].__setitem__("total_bit_diffs", 123),
+                    want_sub="native_verification.total_bit_diffs",
+                )
+                _run_xnl_p(
+                    "xnl_sm120_rel_strict_0_3",
+                    lambda d: d["cards"]["sm_120"]["native_verification"].__setitem__("rel_strict_m1pos_exact", "0/3"),
+                    want_sub="native_verification.rel_strict_m1pos_exact",
+                )
+                _run_xnl_p(
+                    "xnl_sm120_rel_refusals_0_4",
+                    lambda d: d["cards"]["sm_120"]["native_verification"].__setitem__("rel_refusals_verified", "0/4"),
+                    want_sub="native_verification.rel_refusals_verified",
+                )
+                _run_xnl_p(
+                    "xnl_sm120_hv_bit_diffs_123",
+                    lambda d: d["cards"]["sm_120"]["non_regression_control"].__setitem__("haringvliet_bit_diffs", 123),
+                    want_sub="haringvliet_bit_diffs",
+                )
+                _run_xnl_p(
+                    "xnl_sm120_direct_oracle_diffs_1",
+                    lambda d: d["cards"]["sm_120"]["native_verification"].__setitem__("direct_oracle_bit_diffs", 1),
+                    want_sub="native_verification.direct_oracle_bit_diffs",
+                )
+                _run_xnl_p(
+                    "xnl_sm120_sanitizers_1_0_0",
+                    lambda d: d["cards"]["sm_120"]["native_verification"].__setitem__("sanitizers", "1/0/0"),
+                    want_sub="native_verification.sanitizers",
+                )
+                _run_xnl_p(
+                    "xnl_sm120_audit_spill_1",
+                    lambda d: d["cards"]["sm_120"]["audit_release"].__setitem__("spill_kernels", 1),
+                    want_sub="audit_release.spill_kernels",
+                )
+                _run_xnl_p(
+                    "xnl_sm120_tarball_mismatch",
+                    lambda d: d["cards"]["sm_120"]["oracle_attestation"].__setitem__("tarball_sha256", "b" * 64),
+                    want_sub="oracle_attestation.tarball_sha256",
+                )
+                _run_xnl_p(
+                    "xnl_sm120_null_git_commit",
+                    lambda d: d["cards"]["sm_120"].__setitem__("git_commit", "0" * 40),
+                    want_sub="cards.sm_120 invalid or null 40-hex git_commit",
+                )
+                _run_xnl_p(
+                    "xnl_sm61_null_git_commit",
+                    lambda d: d["cards"]["sm_61"].__setitem__("git_commit", "0" * 40),
+                    want_sub="cards.sm_61 invalid or null 40-hex git_commit",
+                )
+                _run_xnl_p(
+                    "xnl_sm120_audit_target_substituted",
+                    lambda d: d["cards"]["sm_120"]["audit_release"].__setitem__("audited_targets", ["other", "rel_strict", "val_prod", "val_strict"]),
+                    want_sub="audit_release.audited_targets",
+                )
+    cases = cases + ref_cases + um_cases + gh_cases + arch_cases + real_arch + f2_probes + ver_probes + xnl_probes
     print(f"[check_docs --selftest] {'PASS' if not bad else 'FAIL'} ({len(cases) - len(bad)}/{len(cases)} probes)"
           + ("" if not bad else f" failed: {bad}"))
     return 0 if not bad else 1
@@ -2510,6 +2673,7 @@ def main(argv=None):
     errs = []
     ver, _ = check_release_version(errs)
     check_benchmarks(errs)
+    check_xnl_crown(errs, ver=ver)
     check_charts(errs, ci_svg_only=ci_svg_only)
     check_hero_and_v2(errs, ver=ver)
     nav_files = check_mkdocs_nav(errs)
@@ -2527,7 +2691,8 @@ def main(argv=None):
         print(f"[check_docs] FAIL ({len(errs)} error(s))", file=sys.stderr)
         return 1
     mode_tag = "SVGs scratch-exact + PNG integrity (ci-svg-only)" if ci_svg_only else "SVGs+PNGs match fresh scratch renders"
-    print(f"[check_docs] PASS (version={ver}, benchmarks + hero_vram valid, {len(EXPECTED_CHARTS)}+{len(V2_CHARTS)} {mode_tag}, "
+    print(f"[check_docs] PASS (version={ver}, benchmarks + hero_vram + xnl_crown valid, "
+          f"{len(EXPECTED_CHARTS)}+{len(V2_CHARTS)}+{len(XNL_CHARTS)} {mode_tag}, "
           f"{ver} accounting, {len(nav_files)} nav pages, 0 broken links, GPL-3.0-or-later + TU Delft NOTICE verified, 0 leaks)")
     return 0
 

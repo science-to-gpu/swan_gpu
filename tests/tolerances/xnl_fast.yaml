@@ -1,0 +1,57 @@
+# Pre-registered Mode-2 (XnlMode::kFast) Validation Tolerances — ADR-0008 Gate G2 & G3
+# Authority: docs/adr/ADR-0008-exact-xnl-wrt-gpu.md & docs/consortium/XNL_WRT_RESOLUTION.md
+# Reference: Mode-1 Strict (bit-exact to pinned serial SWAN 41.51 bbd80445)
+# Policy: Explicit opt-in ONLY (SWG_XNL_MODE=fast or API); merges behind gpu-implemented.
+#         NEVER loosen tolerances — drop or tighten Mode-2 knobs if any arm misses.
+version: 1
+gate: ADR-0008-G2-G3-Mode2
+reference_commit: bbd80445
+mode_status: gpu-implemented
+
+pointwise_snl:
+  deep_iquad51_52:
+    l2_rel_max: 0.010           # <= 1.0% relative L2 vs Mode 1
+    linf_over_max_s_max: 0.020  # <= 2.0% normalized L_inf / max|S_nl| vs Mode 1
+  f1_deep_collapse_isolated:
+    linf_over_max_s_max: 0.001  # <= 1e-3 isolated deep lambda^7.5 collapse check
+  finite_depth_iquad53_ge_3m:
+    l2_rel_max: 0.020           # <= 2.0% relative L2 vs Mode 1 (depth >= 3 m)
+    linf_over_max_s_max: 0.040  # <= 4.0% normalized L_inf / max|S_nl| vs Mode 1
+
+conservation_no_gt_projection:
+  policy: structural_pairwise_action_only
+  gt_projection_forbidden: true
+  deep_pretail_action_rel_max: 1.0e-6       # structural pairwise Action <= 1e-6 deep
+  finite_pretail_action_ratio_m1_max: 1.05  # <= 1.05x Mode 1 finite depth
+  raw_pretail_energy_ratio_m1_max: 1.05     # <= 1.05x Mode 1 (floor 1e-4 for zero-crossing)
+  raw_pretail_momentum_ratio_m1_max: 1.05   # <= 1.05x Mode 1 (floor 1e-4 for symmetry-zero axis)
+  required_reports:
+    - pretail_physical_sig_theta
+    - swan_q_chkcons_verbatim
+    - posttail_physical_sig_theta
+
+multi_iter_2d_and_lag:
+  hs_rel_max: 0.003             # <= 0.3% significant wave height
+  tm01_rel_max: 0.003           # <= 0.3% mean wave period Tm01
+  mean_dir_deg_max: 0.5         # <= 0.5 deg mean wave direction
+  dspr_deg_max: 0.5             # <= 0.5 deg directional spreading
+  lag_m2_iter_ratio_max: 1.30   # <= 1.3x iterations vs Mode 1 (m=1)
+  lag_m2_min_fresh_confirm_iters: 2  # >= 2 fresh confirming iters before STOPC
+
+bathymetry_updates:
+  perturbed_depths_tested_min: 10
+  table_rebuilds_allowed: 0     # ZERO table rebuilds across inverse bathymetry perturbations
+
+speed_and_hygiene_sm61:
+  speedup_vs_mode1_committed: 3.0   # >= 3x committed over Mode-1 2-Ring SMEM
+  speedup_vs_mode1_stretch: 8.0     # >= 8x stretch
+  global_pair_scratch_bytes_per_pt: 0
+  max_registers_per_thread: 64
+  spills_sm61: 0
+  spills_sm120: 0
+  lmem_bytes_sm61: 0
+  lmem_bytes_sm120: 0
+  memcheck_errors: 0
+  racecheck_hazards: 0
+  synccheck_errors: 0
+  silent_fast_mutant_id: 105        # kXnlCrownMutSilentFast MUST be killed

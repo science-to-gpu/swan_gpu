@@ -11,6 +11,7 @@
 
 #include "abi/hooks.h"
 #include "abi/swg.h"
+#include "abi/swg_xnl_mode.h"
 #include "math/frozen_tables.h"
 #include "math/strict.h"
 #include "phys/conv_reduce.h"
@@ -171,6 +172,11 @@ bool load_m1pos_input(const EntrySource& src, M1PosInput* out, std::string* err)
   in.have_jfrc2 = r.geti("JFRC2", &in.jfrc2, false);
   in.have_jfrc3 = r.geti("JFRC3", &in.jfrc3, false);
   in.have_wavage = r.getf("WAVAGE", &in.wavage, false);
+  in.have_xnl_iq_search = r.geti("XNL.IQ_SEARCH", &in.xnl_iq_search, false);
+  in.have_xnl_cfg_present = r.geti("XNL.CFG_EXISTS", &in.xnl_cfg_present, false);
+  if (!in.have_xnl_cfg_present) {
+    in.have_xnl_cfg_present = r.geti("XNL.CFG_FOUND", &in.xnl_cfg_present, false);
+  }
   if (!r.ok) return false;
   for (int32_t i = 0; i < kM1NumTargets; ++i)
     if (in.jtgt[i] < 1 || in.jtgt[i] > in.t.mcmvar) return r.fail(std::string(kM1TargetNames[i]) + " outside 1..MCMVAR");
@@ -241,7 +247,8 @@ bool m1pos_supported(const M1PosInput& in, std::string* why) {
   // Supported M1b option domains
   if (t.ibot < 0 || t.ibot > 3) return no("IBOT not in {0, 1, 2, 3}");
   if (t.isurf != 0 && t.isurf != 1) return no("ISURF not in {0, 1}");
-  if (t.iquad != 0 && t.iquad != 2) return no("IQUAD not in {0, 2}");
+  if (t.iquad != 0 && t.iquad != 2 && t.iquad != 51 && t.iquad != 52 && t.iquad != 53)
+    return no("IQUAD not in {0, 2, 51, 52, 53}");
   if (t.itriad != 0 && t.itriad != 1 && t.itriad != 5) return no("ITRIAD not in {0, 1, 5}");
   if (t.iwind != 0 && t.iwind != 5) return no("IWIND not in {0, 5}");
   if (t.iwcap != 0 && t.iwcap != 7) return no("IWCAP not in {0, 7}");
@@ -326,10 +333,47 @@ bool m1pos_supported(const M1PosInput& in, std::string* why) {
     if (t.irefr == 0) return no("spherical grid with IREFR=0");
   }
 
-  // Nonlinear (DIA + Triads) rules
+  // Nonlinear (DIA + Exact XNL/WRT + Triads) rules
+  if (in.have_xnl_iq_search && in.xnl_iq_search != 0) return no("XNL.IQ_SEARCH != 0 refused fail-closed (L0314)");
+  if (in.have_xnl_cfg_present && in.xnl_cfg_present != 0)
+    return no("XNL.CFG_EXISTS != 0 external xnl4v5.cfg refused fail-closed (L0314)");
   if (t.iquad == 2) {
     if (t.msc < 4 || t.mdc < 2) return no("spectral grid too small for FAC4WW");
     if (!(in.ptriad[2] > 0.f)) return no("PTRIAD(3) <= 0 with IQUAD=2");
+  }
+  if (t.iquad == 51 || t.iquad == 52 || t.iquad == 53) {
+    if (t.msc < 4 || t.mdc < 2) return no("spectral grid too small for XNL/WRT");
+    if (t.msc > 255 || t.mdc > 255) return no("spectral grid exceeds 255 for 2-Ring XNL/WRT");
+    if (!(in.ptriad[2] > 0.f)) return no("PTRIAD(3) <= 0 with IQUAD=51/52/53");
+    if (t.fulcir == 0) return no("IQUAD=51/52/53 hoisted M1-POS requires full circle (FULCIR /= 0)");
+    if (t.kreptx != 0) return no("IQUAD=51/52/53 hoisted M1-POS refuses KREPTX /= 0");
+    if (t.ladds != 0) return no("IQUAD=51/52/53 hoisted M1-POS refuses LADDS /= 0 (use S2)");
+    if (t.dyndep != 0 || t.propsc == 3)
+      return no("IQUAD=51/52/53 hoisted M1-POS refuses DYNDEP=1 / PROPSC=3 (use S2)");
+    if (!in.have_xnl_iq_search || in.xnl_iq_search != 0)
+      return no("IQUAD=51/52/53 requires authoritative XNL.IQ_SEARCH == 0 (L0314)");
+    if (!in.have_xnl_cfg_present || in.xnl_cfg_present != 0)
+      return no("IQUAD=51/52/53 requires authoritative XNL.CFG_EXISTS == 0 (L0314)");
+    const bool precor_xnl = (t.iwind >= 3 && t.nstatc == 0 && t.icond != 4);
+    const bool lpredt_iter1_xnl = (t.nstatc == 0 && t.icond != 4 && !precor_xnl);
+    if (lpredt_iter1_xnl)
+      return no("IQUAD=51/52/53 stationary cold-start without PRECOR hits LPREDT iter 1 (use S2)");
+    const char* mode_s = in.xnl_mode_override ? in.xnl_mode_override : std::getenv("SWG_XNL_MODE");
+    const char* lag_s = in.xnl_lag_override ? in.xnl_lag_override : std::getenv("SWG_XNL_LAG");
+    abi::XnlModeConfig xmc{};
+    std::string xerr;
+    if (abi::parse_xnl_env_options<false>(mode_s, lag_s, t.nstatc == 0, in.xnl_allow_fast_opt_in, 0, &xmc, &xerr) !=
+        phys::xnl::XnlPlanStatus::kOk) {
+      return no(xerr);
+    }
+    if (xmc.mode == phys::xnl::XnlMode::kFast) {
+      if (t.iquad == 53) {
+        return no("SWG_XNL_MODE=fast refused fail-closed for IQUAD=53: F4 Froude ladder fails G2 against M1(h_exact) "
+                  "due to SWAN 0.01 m q_symmetry cliffs (research-only in tests/xnl_fast)");
+      }
+      return no("SWG_XNL_MODE=fast refused fail-closed in M1-POS solver: Deep F1+F2 achieves ~1.68x single-eval vs "
+                "real 38 us/pt Mode-1 2-Ring (< 3.0x G3 threshold; standalone research in tests/xnl_fast)");
+    }
   }
   if (t.itriad > 0) {
     if (t.ibiph != 1) return no("IBIPH /= 1 with triads");
@@ -463,9 +507,11 @@ bool m1pos_admissible_for_status(const M1PosInput& in, FeatureStatus admit_from,
   //    and the exact (terms, kspher, PROPSC, IBOT, VARFR) LADDS=1 fixture allowlist below.
   // 1. PNUMS(30) under-relaxation (swancom1.ftn:6182-6192): no oracle fixture; transport refuses it too.
   if (t.pnums[29] != 0.f) return no("PNUMS(30) /= 0 under-relaxation has no oracle fixture (unfixtured arm, review §3.4)");
-  // 2. spherical x IQUAD=2: Canairy (spherical) runs IQUAD=0, Haringvliet (IQUAD=2) is Cartesian.
+  // 2. spherical x IQUAD=2/51/52/53: Canairy (spherical) runs IQUAD=0; Haringvliet (IQUAD=2) & XNL fixtures (IQUAD=51/52/53) are Cartesian.
   if (t.kspher > 0 && t.iquad == 2)
     return no("spherical grid (KSPHER>0) with IQUAD=2 DIA has no oracle fixture (unfixtured arm, review §3.4)");
+  if (t.kspher > 0 && (t.iquad == 51 || t.iquad == 52 || t.iquad == 53))
+    return no("spherical grid (KSPHER>0) with IQUAD=51/52/53 XNL has no oracle fixture (unfixtured arm, review §3.4)");
   // 3. spherical x SORDUP / S&L: the spherical fixtures (Canairy parent/nest) run BSBT.
   if (t.kspher > 0 && t.propsc == 2)
     return no("spherical grid (KSPHER>0) with SORDUP (PROPSC=2) has no oracle fixture (unfixtured arm, review §3.4)");
@@ -501,6 +547,10 @@ bool m1pos_admissible_for_status(const M1PosInput& in, FeatureStatus admit_from,
       (t.nstatc != 0 || t.icond == 4 || t.dyndep != 0 || t.propsc == 3)) {
     return no("nonstationary / ICOND=4 / DYNDEP=1 / PROPSC=3 combinations are gpu-implemented only (requires SWG_ADMIT=implemented)");
   }
+  // 8. ADR-0008 hoisted exact 2-Ring WRT/XNL (IQUAD=51/52/53) promoted to gpu-validated (strict sm_61 + sm_120, v2.2.0):
+  //    release admission is governed by the feature rows quadruplets.iquad = 51/52/53 (prod/unval-arch capped by
+  //    kValidatedCap in src/abi/gate.cpp), the strict Mode-1 / L0314 / PRECOR / FULCIR / LADDS=0 guards in
+  //    m1pos_supported(), the spherical refusal above, and clause 7 (NSTATC=1 / ICOND=4 / DYNDEP=1 / PROPSC=3).
   return true;
 }
 
@@ -1127,6 +1177,47 @@ bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1Po
         if (idhgh - idlow + 1 > cg.sa_w) return bad("SWSNL2 compact SA width exceeded");
       }
     }
+  } else if (t.iquad == 51 || t.iquad == 52 || t.iquad == 53) {
+    // ADR-0008 hoisted exact 2-Ring XNL/WRT (IQUAD=51/52/53; SWAN 41.51 mod_xnl4v5.ftn90)
+    // Fail closed at table build BEFORE touching outputs if any M1-POS XNL admission guard fails.
+    std::string sup_why;
+    if (!m1pos_supported(in, &sup_why)) {
+      return bad(sup_why);
+    }
+    const real rad2deg = real(180.0f) / t.pi;
+    const real dird1 = t.spcdir[0] * rad2deg;
+    const real dird_last = t.spcdir[static_cast<size_t>(mdc - 1)] * rad2deg;
+    tab.xnl_cfg = phys::xnl::xnl_make_config(t.iquad - 50, 3, t.grav, -t.pwtail[0], t.depmin, dird1, dird_last, t.pi);
+    tab.xnl_cfg.iq_search = in.xnl_iq_search;
+    if (!phys::xnl::xnl_crown_strict_admissible(tab.xnl_cfg)) {
+      return bad("XNL config inadmissible for hoisted M1-POS (L0314 / full-circle check)");
+    }
+    std::vector<std::pair<const real*, int32_t>> depth_groups;
+    if (np > 1) depth_groups.emplace_back(dep2 + 1, np - 1);
+    for (const auto& grp : opt.xnl_extra_depth_groups) {
+      if (!grp.empty()) depth_groups.emplace_back(grp.data(), static_cast<int32_t>(grp.size()));
+    }
+    if (!opt.xnl_extra_depths.empty()) {
+      const size_t stride = (np > 1) ? static_cast<size_t>(np - 1) : 0u;
+      if (stride > 0u && (opt.xnl_extra_depths.size() % stride) == 0u) {
+        const size_t n_extra = opt.xnl_extra_depths.size() / stride;
+        for (size_t g = 0; g < n_extra; ++g) {
+          depth_groups.emplace_back(opt.xnl_extra_depths.data() + g * stride, static_cast<int32_t>(stride));
+        }
+      } else {
+        depth_groups.emplace_back(opt.xnl_extra_depths.data(), static_cast<int32_t>(opt.xnl_extra_depths.size()));
+      }
+    }
+    auto rplan = std::make_shared<phys::xnl::XnlRingPlanHost>();
+    const phys::xnl::XnlPlanStatus pst =
+        rplan->build_groups<false>(tab.xnl_cfg, t.spcsig, t.spcdir, msc, mdc, depth_groups);
+    if (pst != phys::xnl::XnlPlanStatus::kOk) {
+      return bad("XnlRingPlanHost::build failed (status=" + std::to_string(static_cast<int32_t>(pst)) + ")");
+    }
+    tab.xnl_spcdir.assign(t.spcdir, t.spcdir + mdc);
+    tab.xnl_plan_bytes = static_cast<uint64_t>(rplan->device_bytes()) + sizeof(uint32_t);
+    tab.xnl_ring_plan = std::move(rplan);
+    tab.has_xnl = true;
   }
 
   if (t.itriad == 1) {
@@ -2020,7 +2111,7 @@ std::string m1pos_uncovered_events(const unsigned long long cnt[kM1NumCounters])
 uint64_t m1pos_budget_bytes(int32_t ncase, int32_t nforcing, int32_t npoint, int32_t mdc, int32_t msc, int32_t ncols_dev,
                             int32_t ws_reals, int32_t max_width, bool has_sbot, bool has_sph, bool has_wind, bool has_wcap,
                             int32_t itriad, int32_t msc4d, int32_t af11_len, bool has_ac1, bool has_dyndep_itfre, bool has_sl,
-                            int32_t ndepth) {
+                            int32_t ndepth, int32_t iquad, uint64_t xnl_plan_bytes) {
   const uint64_t b = static_cast<uint64_t>(ncase > 0 ? ncase : 1);
   const uint64_t bf = static_cast<uint64_t>(nforcing > 0 ? nforcing : 1);
   const uint64_t gd = static_cast<uint64_t>(ndepth > 1 ? ndepth : 1);
@@ -2077,6 +2168,12 @@ uint64_t m1pos_budget_bytes(int32_t ncase, int32_t nforcing, int32_t npoint, int
   bytes += 2 * al(b * np * sizeof(int32_t));
   bytes += 4 * (al((np + 1) * sizeof(int32_t)) + al((np + 1) * sizeof(int32_t)) + al((np + 1) * sizeof(int32_t)) +
                 al((csr_deg * np + 2) * sizeof(int32_t)));
+  // ADR-0008 hoisted 2-Ring XNL/WRT (IQUAD=51/52/53): MEMNL4 [B][np][nb] + resident 2-Ring slab + worklist/pt_gen (0 B/pt pair scratch!)
+  if (iquad == 51 || iquad == 52 || iquad == 53) {
+    bytes += al(b * np * nb * rs);
+    if (xnl_plan_bytes > 0) bytes += al(xnl_plan_bytes);
+    bytes += al(b * np * (12ull * sizeof(int32_t) + rs + sizeof(uint8_t) + sizeof(uint32_t) + sizeof(uint64_t)) + 4096ull);
+  }
   // worker scratch slots (capped at min(max_width * b, 2048) workers on device) + 64 MiB alignment/schedule slack
   const uint64_t slots = std::min<uint64_t>(static_cast<uint64_t>(max_width > 0 ? max_width : 1) * b, 2048ull);
   bytes += slots * static_cast<uint64_t>(ws_reals + 2 * kSlotGuard) * rs;

@@ -248,6 +248,39 @@ include(${CMAKE_SOURCE_DIR}/cmake/speed_targets.cmake)  # lane m1a-speed
 include(${CMAKE_SOURCE_DIR}/src/unstruct/unstruct.cmake)  # lane stage2-unstruct-exec
 include(${CMAKE_SOURCE_DIR}/src/s2/s2.cmake)  # lane stage2-s2-structured
 
+# ADR-0008 Unified 2-Ring XNL/WRT Adapter (lane xnl-crown-integrate):
+#   - Single-TU release CUDA instantiation (kMutants=false ONLY, --fmad=false, 0 spills) in swgcore / swgcore_val / swgcore_prod
+#   - Validation-only mutant hook (kMutants=true, weak xnl_2ring_cuda_launch_val_impl) in swg_xnl_val -> validation targets ONLY!
+if(SWG_CUDA)
+  set(SWG_XNL_2RING_CORE_SOURCE ${CMAKE_SOURCE_DIR}/src/phys/xnl/xnl_2ring_adapter_cuda.cu)
+  set_source_files_properties(${SWG_XNL_2RING_CORE_SOURCE} PROPERTIES COMPILE_OPTIONS
+    "--fmad=false;-Wno-deprecated-gpu-targets;$<$<NOT:$<CONFIG:Debug>>:-Xptxas=-warn-spills,-warn-lmem-usage,-Werror>;-Xcompiler=-fvisibility=hidden")
+  add_library(swg_xnl_val STATIC ${CMAKE_SOURCE_DIR}/src/phys/xnl/xnl_2ring_adapter_val_cuda.cu)
+  target_include_directories(swg_xnl_val PUBLIC ${CMAKE_SOURCE_DIR}/src)
+  target_compile_definitions(swg_xnl_val PUBLIC ${SWG_DEFS})
+  target_compile_options(swg_xnl_val PRIVATE
+    $<$<COMPILE_LANGUAGE:CUDA>:${SWG_CUDA_FLAGS} -Wno-deprecated-gpu-targets $<$<NOT:$<CONFIG:Debug>>:-Xptxas=-warn-spills,-warn-lmem-usage,-Werror> -Xcompiler=-fvisibility=hidden>)
+  target_link_libraries(swg_xnl_val PUBLIC CUDA::cudart)
+  set_target_properties(swg_xnl_val PROPERTIES LINKER_LANGUAGE CXX)
+  foreach(_xval_t swg_host_val swg_host_prod_val test_s2_exec_val m1pos_lockstep m1pos_lockstep_prod)
+    if(TARGET ${_xval_t})
+      target_link_libraries(${_xval_t} PRIVATE -Wl,--whole-archive swg_xnl_val -Wl,--no-whole-archive)
+    endif()
+  endforeach()
+else()
+  set(SWG_XNL_2RING_CORE_SOURCE ${CMAKE_SOURCE_DIR}/src/phys/xnl/xnl_2ring_adapter_nocuda.cpp)
+endif()
+target_sources(swgcore PRIVATE ${SWG_XNL_2RING_CORE_SOURCE})
+if(TARGET swgcore_val)
+  target_sources(swgcore_val PRIVATE ${SWG_XNL_2RING_CORE_SOURCE})
+endif()
+if(TARGET swgcore_prod)
+  target_sources(swgcore_prod PRIVATE ${SWG_XNL_2RING_CORE_SOURCE})
+endif()
+
+add_subdirectory(tests/xnl_hoist)  # ADR-0008 hoisted S2 + M1-POS kSmemMemnl4 integration tests
+add_subdirectory(tests/xnl_fast)   # ADR-0008 Mode-2 Fast XNL benchmarks & verification tests
+
 # lane stage2-host-abi-wire (M-S2W2): wire OPTG=5 UnstructSession + src/unstruct/ into swgcore/swgcore_val/swgcore_prod
 # (and thus libswg_host*.so). Host table builders keep -ffp-contract=off in both strict and prod profiles; release DSOs
 # compile with SWG_UNSTRUCT_MUTANTS=0 and 0 spills (-Xptxas=-warn-spills,-warn-lmem-usage,-Werror).

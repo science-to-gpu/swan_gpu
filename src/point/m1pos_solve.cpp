@@ -76,6 +76,15 @@ bool M1PosSolver::begin(std::string* err) {
     if (err) *err = fatal_err_;
     return false;
   }
+  if (in_.t.iquad == 51 || in_.t.iquad == 52 || in_.t.iquad == 53) {
+    std::string sup_why;
+    if (!m1pos_supported(in_, &sup_why)) {
+      fatal_ = true;
+      fatal_err_ = "m1pos solve: " + sup_why;
+      if (err) *err = fatal_err_;
+      return false;
+    }
+  }
   if (ex_ && ex_->ndepth() > 1 && !dev_conv_) {
     fatal_ = true;
     fatal_err_ = "m1pos solve: ndepth > 1 requires per-slot device convergence (host base-mask fallback refused)";
@@ -381,6 +390,10 @@ bool M1PosSolver::finish(std::string* err) {
 }
 
 bool M1PosSolver::run(std::string* err) {
+  if (fatal_) {
+    if (err) *err = fatal_err_;
+    return false;
+  }
   while (!all_finished()) {
     if (!begin_iteration(err)) return false;
     for (int s = 0; s < 4; ++s)

@@ -13,12 +13,14 @@
 #include <string>
 #include <vector>
 
+#include "abi/swg_xnl_mode.h"
 #include "core/lane.h"
 #include "phys/setup_solver/setup_cuda.cuh"
 #include "phys/setup_solver/surfbeat_cuda.cuh"
 #include "phys/xnl/xnl_cuda.cuh"
 #include "s2/s2_case.h"
 #include "s2/s2_point.h"
+#include "s2/s2_xnl_hoist.h"
 
 #ifndef SWG_S2_MUTANTS
 #define SWG_S2_MUTANTS 0
@@ -291,6 +293,7 @@ S2_DEF_PHASE_KERNEL(s2_k_triad, s2_phase_src_triad<kMutants>)
 S2_DEF_PHASE_KERNEL(s2_k_quad_dia, s2_phase_src_quad_dia<kMutants>)
 S2_DEF_PHASE_KERNEL(s2_k_quad_mdia8, s2_phase_src_quad_mdia8<kMutants>)
 S2_DEF_PHASE_KERNEL(s2_k_xnl_stage1, s2_phase_xnl_stage1<kMutants>)
+S2_DEF_PHASE_KERNEL(s2_k_xnl_filnl3, s2_phase_xnl_filnl3<kMutants>)
 S2_DEF_PHASE_KERNEL(s2_k_xnl_stage2_fin, s2_phase_xnl_stage2_fin<kMutants>)
 S2_DEF_PHASE_KERNEL(s2_k_brag_obs, s2_phase_src_brag_obs<kMutants>)
 S2_DEF_PHASE_KERNEL(s2_k_qcm, s2_phase_qcm<kMutants>)
@@ -305,6 +308,18 @@ __global__ void s2_k_xnl_prep(const S2DeviceViews* dv, S2SweepArgs sa) {
   if (task_idx >= sa.level_count) return;
   const BlockLane lane{};
   s2_phase_xnl_prep(dv, sa, sa.level_ix[task_idx], sa.level_iy[task_idx], local_idx, lane);
+}
+
+// 1-thread device update of XnlMemnl4View generation/active state (zero H2D transfer inside iter loop).
+__global__ void s2_k_set_xnl_view(S2DeviceViews* dv, uint64_t gen, int32_t iquad, phys::xnl::XnlMode mode,
+                                  bool active) {
+  if (threadIdx.x != 0 || blockIdx.x != 0) return;
+  dv->xnl_memnl4_view.memnl4 = dv->memnl4;
+  dv->xnl_memnl4_view.case_stride = static_cast<int64_t>(dv->p.mcgrd) * dv->p.nb;
+  dv->xnl_memnl4_view.generation = gen;
+  dv->xnl_memnl4_view.iquad = iquad;
+  dv->xnl_memnl4_view.mode = mode;
+  dv->xnl_memnl4_view.active = active;
 }
 
 // Convergence kernels: SWSTPC and SACCUR
@@ -435,8 +450,8 @@ namespace {
 
 // Shared body of the public (fully revalidating) and the prepared entries; the caller has admitted `c` and the
 // step state `in`. `state` / `log` are written only after the solve and every D2H copy completed cleanly.
-bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, S2IterLog* log, std::string* err,
-                        uint32_t perm_seed) {
+bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, const S2XnlRunOptions& xopt, S2State* state,
+                        S2IterLog* log, std::string* err, uint32_t perm_seed) {
   if (!s2_cuda_available()) {
     if (err) *err = "s2_solve_cuda: no CUDA device available";
     return false;
@@ -448,8 +463,66 @@ bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, 
   const size_t nac = static_cast<size_t>(mc) * static_cast<size_t>(p.nb);
   const bool has_qcm = (p.iqcm > 0 || p.igen == 4);
   const bool has_xnl = (p.iquad == 51 || p.iquad == 52 || p.iquad == 53);
+  constexpr bool kM = (SWG_S2_MUTANTS != 0);
 
-  // Upload XNL multi-depth tables via XnlDeviceTable
+  const int32_t eff_crown_mutant =
+      (xopt.crown_mutant != phys::xnl::kXnlCrownMutNone) ? xopt.crown_mutant : p.xnl_crown_mutant;
+  if (!kM && eff_crown_mutant != phys::xnl::kXnlCrownMutNone) {
+    if (err) *err = "s2_solve_cuda: crown mutants are compiled out of release build";
+    return false;
+  }
+
+  // ADR-0008 explicit fail-closed SWG_XNL_MODE & SWG_XNL_LAG validation BEFORE touching GPU memory.
+  abi::XnlModeConfig xnl_mode_cfg{};
+  if (has_xnl) {
+    const char* mode_s = xopt.mode_override ? xopt.mode_override : std::getenv("SWG_XNL_MODE");
+    const char* lag_s = xopt.lag_override ? xopt.lag_override : std::getenv("SWG_XNL_LAG");
+    const phys::xnl::XnlPlanStatus ms = abi::parse_xnl_env_options<kM>(
+        mode_s, lag_s, p.nstatc == 0, xopt.allow_fast_opt_in, eff_crown_mutant, &xnl_mode_cfg, err);
+    if (ms != phys::xnl::XnlPlanStatus::kOk) return false;
+    if (xnl_mode_cfg.mode == phys::xnl::XnlMode::kFast) {
+      if (err) {
+        *err = (p.iquad == 53)
+                   ? "SWG_XNL_MODE=fast refused fail-closed for IQUAD=53: F4 Froude ladder fails G2 against M1(h_exact) "
+                     "due to SWAN 0.01 m q_symmetry cliffs (research-only in tests/xnl_fast)"
+                   : "SWG_XNL_MODE=fast refused fail-closed in S2 CUDA solver: Deep F1+F2 achieves ~1.68x single-eval vs "
+                     "real 38 us/pt Mode-1 2-Ring (< 3.0x G3 threshold; standalone research in tests/xnl_fast)";
+      }
+      return false;
+    }
+  }
+
+  // Build exact first-visit hoisting plan F_1..F_4 (sorted by depth key for L2 locality) when admissible.
+  // Keep in-level fallback when SETUP mutates depth between iterations (p.lsetup != 0) or ring plan unavailable.
+  phys::xnl::XnlRingPlanHost mut_ring_plan{};
+  const phys::xnl::XnlRingPlanHost* active_ring_plan = c.xnl_ring_plan.get();
+  if constexpr (kM) {
+    if (has_xnl && active_ring_plan && phys::xnl::xnl_mutant_affects_plan_build(eff_crown_mutant)) {
+      const real* const dep2_in = in.compda + static_cast<size_t>(p.jdp2) * static_cast<size_t>(p.mcgrd);
+      const phys::xnl::XnlPlanStatus mst = mut_ring_plan.build<true>(
+          p.xnl_cfg, c.spcsig.data(), c.spcdir.data(), p.msc, p.mdc, dep2_in + 1, p.mcgrd - 1, eff_crown_mutant);
+      if (mst != phys::xnl::XnlPlanStatus::kOk) {
+        if (err) *err = "s2_solve_cuda: mutant XnlRingPlanHost::build failed";
+        return false;
+      }
+      active_ring_plan = &mut_ring_plan;
+    }
+  }
+  S2XnlHoistPlan hoist_plan{};
+  const bool hoist_candidate = has_xnl && xopt.enable_hoist && (p.kreptx == 0) && (p.lsetup == 0) &&
+                               (p.idiffr == 0) && (active_ring_plan != nullptr) &&
+                               phys::xnl::xnl_crown_strict_admissible(p.xnl_cfg);
+  if (hoist_candidate) {
+    const phys::xnl::XnlPlanStatus hp =
+        s2_build_xnl_hoist_plan<kM>(c, in.compda, eff_crown_mutant, &hoist_plan, err, active_ring_plan);
+    if (hp != phys::xnl::XnlPlanStatus::kOk) return false;
+  }
+  const bool precor_flag = (p.iwind >= 3 && p.nstatc == 0 && p.icond != 4);
+  const bool lpredt_hits_xnl = (p.icond != 4 && p.nstatc == 0 && !precor_flag);
+  const bool need_inlevel_xnl = has_xnl && (!hoist_plan.valid || xopt.enable_shadow || lpredt_hits_xnl);
+
+  // Upload legacy in-level XnlDeviceTable ONLY when genuinely needed (non-hoistable iter 1 LPREDT, KREPTX!=0,
+  // LSETUP!=0, or explicit shadow validation). Hoisted-only solves use ONLY the 1.04 MB 2-Ring slab!
   int32_t max_xnl_pairs = 0;
   std::vector<std::unique_ptr<phys::xnl::XnlDeviceTable>> d_xnl_holders;
   std::vector<phys::xnl::XnlSpectralView> h_xnl_specs;
@@ -458,7 +531,7 @@ bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, 
   DevBuf<phys::xnl::XnlSpectralView> d_xnl_specs;
   DevBuf<phys::xnl::XnlTableView> d_xnl_tables;
   DevBuf<phys::xnl::XnlPairScheduleView> d_xnl_scheds;
-  if (has_xnl) {
+  if (need_inlevel_xnl) {
     const size_t nt = c.xnl_db.tables.size();
     d_xnl_holders.reserve(nt);
     h_xnl_specs.resize(nt);
@@ -486,7 +559,7 @@ bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, 
   const S2WsLayout ws = s2_build_ws_layout(
       p, has_qcm ? &bound_qcm : nullptr,
       c.dia4_comps.empty() ? nullptr : c.dia4_comps.data(),
-      static_cast<int32_t>(c.dia4_comps.size()), max_xnl_pairs);
+      static_cast<int32_t>(c.dia4_comps.size()), max_xnl_pairs, need_inlevel_xnl);
 
   // Determine concurrent slot budget (bound workspace VRAM cleanly to <= 128 MiB)
   int32_t max_w = 1;
@@ -630,6 +703,63 @@ bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, 
   // Sweep schedule buffers
   DevBuf<int32_t> d_sched_ix[4], d_sched_iy[4];
 
+  // ADR-0008 pre-sweep XNL hoisting & shadow comparator device buffers (ALL pre-allocated once -> 0 loop cudaMalloc!)
+  // Default hoisted GPU backend: Lane A's 2-Ring SMEM engine via single-TU Xnl2RingCudaAdapter (0 B/pt scratch!).
+  DevBuf<int32_t> d_hoist_pt[4], d_hoist_case[4], d_hoist_tab[4];
+  DevBuf<real> d_hoist_scale;
+  DevBuf<uint8_t> d_hoist_elig;
+  DevBuf<uint32_t> d_hoist_ev;
+  DevBuf<uint64_t> d_xnl_pt_gen;
+  DevBuf<unsigned long long> d_hoist_cnt3;
+  DevBuf<real> d_xnl_shadow_ref;
+  DevBuf<XnlHoistShadowStats> d_xnl_shadow_stats;
+  phys::xnl::Xnl2RingCudaAdapter default_xnl_ctx{};
+  int32_t max_hoist_len = 0;
+
+  if (hoist_plan.valid) {
+    for (int32_t s = 0; s < 4; ++s) {
+      const auto& set = hoist_plan.sets[s];
+      const int32_t n = static_cast<int32_t>(set.size());
+      if (n > max_hoist_len) max_hoist_len = n;
+      if (n == 0) continue;
+      std::vector<int32_t> h_pt(static_cast<size_t>(n));
+      std::vector<int32_t> h_cs(static_cast<size_t>(n), 0);
+      std::vector<int32_t> h_tb(static_cast<size_t>(n));
+      for (int32_t i = 0; i < n; ++i) {
+        h_pt[static_cast<size_t>(i)] = set[static_cast<size_t>(i)].pt_idx;
+        h_tb[static_cast<size_t>(i)] = set[static_cast<size_t>(i)].tab_idx;
+      }
+      if (!d_hoist_pt[s].upload_vec(h_pt, err, "hoist_pt")) return false;
+      if (!d_hoist_case[s].upload_vec(h_cs, err, "hoist_case")) return false;
+      if (!d_hoist_tab[s].upload_vec(h_tb, err, "hoist_tab")) return false;
+    }
+    if (max_hoist_len > 0) {
+      if (!d_hoist_scale.alloc(static_cast<size_t>(max_hoist_len), err, "hoist_scale")) return false;
+      if (!d_hoist_elig.alloc(static_cast<size_t>(max_hoist_len), err, "hoist_elig")) return false;
+      if (!d_hoist_ev.alloc_zero(static_cast<size_t>(max_hoist_len), err, "hoist_ev")) return false;
+    }
+    if (!d_xnl_pt_gen.alloc_zero(static_cast<size_t>(mc), err, "xnl_pt_gen")) return false;
+    if (!d_hoist_cnt3.alloc_zero(3, err, "hoist_cnt3")) return false;
+    if (xopt.enable_shadow) {
+      if (!d_xnl_shadow_ref.alloc_zero(static_cast<size_t>(max_slots) * static_cast<size_t>(p.nb), err,
+                                       "xnl_shadow_ref")) {
+        return false;
+      }
+      if (!d_xnl_shadow_stats.alloc_zero(1, err, "xnl_shadow_stats")) return false;
+    }
+    if (!xopt.eval_fn && max_hoist_len > 0 && active_ring_plan) {
+      const phys::xnl::XnlPlanStatus ist =
+          default_xnl_ctx.init_from_host_plan(*active_ring_plan, kM, 0u, err);
+      if (ist != phys::xnl::XnlPlanStatus::kOk) return false;
+      if constexpr (kM) {
+        if (p.mutant == kS2MutNlQuad) default_xnl_ctx.set_cfg_mutant_override(phys::xnl::kXnlMutWrtDropSym2);
+      }
+      default_xnl_ctx.set_work_eligible(d_hoist_elig.ptr);
+    }
+  }
+  const XnlHoistEvalFn eval_fn = xopt.eval_fn ? xopt.eval_fn : &phys::xnl::Xnl2RingCudaAdapter::eval_hook;
+  void* const eval_ctx = xopt.eval_fn ? xopt.eval_ctx : static_cast<void*>(&default_xnl_ctx);
+
   if (!d_ac2.upload(in.ac2, in.nac2, err, "ac2")) return false;
   if (in.nac1 > 0 && !d_ac1.upload(in.ac1, in.nac1, err, "ac1")) return false;
   if (!d_compda.upload(in.compda, in.ncompda, err, "compda")) return false;
@@ -771,9 +901,13 @@ bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, 
   v.qcm_slots = d_qcm_slots.ptr;
   v.counters = d_counters.ptr;
   v.nocnv = d_nocnv.ptr;
+  v.xnl_pt_gen = d_xnl_pt_gen.ptr;
+  v.xnl_shadow_ref = d_xnl_shadow_ref.ptr;
+  v.xnl_shadow_stats = d_xnl_shadow_stats.ptr;
 
   DevBuf<S2DeviceViews> d_views;
   if (!d_views.upload(&v, 1, err, "device_views")) return false;
+  S2DeviceViews* const dv_mut = d_views.ptr;
   const S2DeviceViews* const dv = d_views.ptr;
 
   const int32_t kBlk = 128;
@@ -800,7 +934,12 @@ bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, 
   int32_t setup_csetup = 1;
   int32_t setup_sor_iters = 0;
   uint64_t h_counters[kS2NumCounters] = {};
+  uint64_t xnl_generation = 0ull;
+  uint64_t xnl_hoist_passes = 0ull;
+  uint64_t xnl_inlevel_points = 0ull;
   std::vector<int32_t> perm_ix, perm_iy;
+  if (!check_cuda(cudaDeviceSynchronize(), err, "pre_iter_sync")) return false;
+  const auto t_iter0 = std::chrono::steady_clock::now();
 
   for (int32_t iter = 1; iter <= p.itermx; ++iter) {
     S2SetupLine iter_setup;  // SETUP2D PRINT record of this iteration (host PRINT path only)
@@ -834,6 +973,7 @@ bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, 
     }
 
     // 4 level-scheduled Gauss-Seidel sweeps
+    const bool lpredt_iter = (p.icond != 4 && iter == 1 && p.nstatc == 0);
     for (int32_t s = 0; s < 4; ++s) {
       const S2SweepSched& sc = c.sched[s];
       if (perm_seed != 0u && !sc.level_ix.empty()) {
@@ -850,6 +990,59 @@ bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, 
         }
       }
       S2SweepArgs sa = s2_make_sweep_args(p, iter, sc.swpdir, sc.ksx, sc.ksy, modgam);
+      const XnlHoistRefusal hr =
+          xnl_check_hoist_admissible(sa.iquad_eff, iter, lpredt_iter, p.kreptx, p.xnl_cfg);
+      const bool do_hoist = has_xnl && hoist_plan.valid && (hr == XnlHoistRefusal::kAdmitted);
+      if (do_hoist) {
+        xnl_generation += 1ull;
+        const int32_t nw = static_cast<int32_t>(hoist_plan.sets[s].size());
+        if (nw > 0) {
+          const int32_t g_prep = (nw + kBlk - 1) / kBlk;
+          const real* const d_dep2 = d_compda.ptr + static_cast<size_t>(p.jdp2) * static_cast<size_t>(mc);
+          k_xnl_hoist_prep_points<kM><<<g_prep, kBlk>>>(
+              nw, d_hoist_pt[s].ptr, d_hoist_case[s].ptr, d_hoist_tab[s].ptr, nullptr, d_ac2.ptr,
+              static_cast<int64_t>(mc) * p.nb, d_dep2, mc, d_sigpow.ptr, d_sigpow.ptr + p.msc, p.mdc,
+              p.msc, p.frintf, p.ddir, p.grav, p.pwtail[5], p.pwtail[6], p.psurf[1],
+              p.triad.ptriad[2], p.acupda, p.isurf, p.iqcm, p.itriad, eff_crown_mutant,
+              xnl_generation, d_xnl_pt_gen.ptr, mc, d_hoist_scale.ptr, d_hoist_elig.ptr,
+              d_hoist_cnt3.ptr);
+
+          phys::xnl::XnlHoistLaunchArgs hargs{};
+          hargs.n_work = nw;
+          hargs.work_pt_idx = d_hoist_pt[s].ptr;
+          hargs.work_case_idx = d_hoist_case[s].ptr;
+          hargs.work_table_idx = d_hoist_tab[s].ptr;
+          hargs.ac2 = d_ac2.ptr;
+          hargs.memnl4 = d_memnl4.ptr;
+          hargs.ac2_case_stride = static_cast<int64_t>(mc) * p.nb;
+          hargs.memnl4_case_stride = static_cast<int64_t>(mc) * p.nb;
+          hargs.depth = d_dep2;
+          hargs.depth_case_stride = mc;
+          hargs.case_depth_group = nullptr;
+          hargs.work_emax_scale = d_hoist_scale.ptr;
+          hargs.work_events = d_hoist_ev.ptr;
+          hargs.mutant = kM ? eff_crown_mutant : phys::xnl::kXnlCrownMutNone;
+          hargs.elide_dead_tail = (p.xnl_cfg.iq_tail == 1);
+
+          const phys::xnl::XnlPlanStatus hs = eval_fn(hargs, eval_ctx, nullptr, err);
+          if (hs != phys::xnl::XnlPlanStatus::kOk) return false;
+          xnl_hoist_passes += 1ull;
+        }
+        s2_k_set_xnl_view<<<1, 1>>>(dv_mut, xnl_generation, sa.iquad_eff, xnl_mode_cfg.mode, true);
+        sa.xnl_hoisted = true;
+        sa.xnl_shadow = xopt.enable_shadow;
+        sa.xnl_expected_gen = xopt.force_stale_gen ? (xnl_generation + 99ull) : xnl_generation;
+        sa.xnl_crown_mutant = eff_crown_mutant;
+      } else {
+        if (hoist_plan.valid) {
+          s2_k_set_xnl_view<<<1, 1>>>(dv_mut, xnl_generation, sa.iquad_eff, xnl_mode_cfg.mode, false);
+        }
+        sa.xnl_hoisted = false;
+        sa.xnl_shadow = false;
+        if (has_xnl && (sa.iquad_eff == 51 || sa.iquad_eff == 52 || sa.iquad_eff == 53)) {
+          xnl_inlevel_points += static_cast<uint64_t>(sc.level_ix.size());
+        }
+      }
       const size_t nlev = (sc.level_ptr.size() > 1) ? (sc.level_ptr.size() - 1) : 0;
       for (size_t lv = 0; lv < nlev; ++lv) {
         const int32_t beg = sc.level_ptr[lv];
@@ -862,7 +1055,6 @@ bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, 
         for (int32_t off = 0; off < width; off += max_slots) {
           const int32_t chunk = std::min(max_slots, width - off);
           sa.slot_offset = off;
-          constexpr bool kM = (SWG_S2_MUTANTS != 0);
           s2_k_prep<kM><<<chunk, kBlk>>>(dv, sa);
           s2_k_wind_pred<kM><<<chunk, kBlk>>>(dv, sa);
           s2_k_sintgrl<kM><<<chunk, kBlk>>>(dv, sa);
@@ -879,9 +1071,13 @@ bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, 
             } else if (sa.iquad_eff == 4 || sa.iquad_eff == 8) {
               s2_k_quad_mdia8<kM><<<chunk, kBlk>>>(dv, sa);
             } else if (sa.iquad_eff == 51 || sa.iquad_eff == 52 || sa.iquad_eff == 53) {
-              s2_k_xnl_prep<<<chunk, kBlk>>>(dv, sa);
-              s2_k_xnl_stage1<kM><<<chunk, kBlk>>>(dv, sa);
-              s2_k_xnl_stage2_fin<kM><<<chunk, kBlk>>>(dv, sa);
+              if (sa.xnl_hoisted && !sa.xnl_shadow) {
+                s2_k_xnl_filnl3<kM><<<chunk, kBlk>>>(dv, sa);
+              } else {
+                s2_k_xnl_prep<<<chunk, kBlk>>>(dv, sa);
+                s2_k_xnl_stage1<kM><<<chunk, kBlk>>>(dv, sa);
+                s2_k_xnl_stage2_fin<kM><<<chunk, kBlk>>>(dv, sa);
+              }
             }
             if ((p.ibrag >= 1 && p.ibrag <= 3) || p.numobs > 0) {
               s2_k_brag_obs<kM><<<chunk, kBlk>>>(dv, sa);
@@ -992,6 +1188,9 @@ bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, 
       break;
     }
   }
+  if (!check_cuda(cudaDeviceSynchronize(), err, "post_iter_sync")) return false;
+  const auto t_iter1 = std::chrono::steady_clock::now();
+  const double iter_wall_ms = std::chrono::duration<double, std::milli>(t_iter1 - t_iter0).count();
 
   // Pull back counters & nocnv FIRST (before touching caller state!)
   uint64_t dev_counters[kS2NumCounters] = {};
@@ -1014,6 +1213,44 @@ bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, 
              std::to_string(dev_counters[kS2CntUncovered]) + ")";
     }
     return false;
+  }
+
+  // Pull back hoisted XNL counters, device-verified XnlCrownEvent bitmask, & shadow comparator stats
+  unsigned long long h_hoist_cnt3[3] = {0ull, 0ull, 0ull};
+  XnlHoistShadowStats h_shadow_stats{};
+  uint32_t xnl_crown_events = phys::xnl::kXnlCrownNone;
+  if (hoist_plan.valid) {
+    if (!check_cuda(cudaMemcpy(h_hoist_cnt3, d_hoist_cnt3.ptr, sizeof(h_hoist_cnt3),
+                               cudaMemcpyDeviceToHost),
+                    err, "d2h_hoist_cnt3")) {
+      return false;
+    }
+    if (!xopt.eval_fn && default_xnl_ctx.ready()) {
+      if (default_xnl_ctx.fetch_crown_events(&xnl_crown_events, nullptr, err) != phys::xnl::XnlPlanStatus::kOk) {
+        return false;
+      }
+    } else if (xopt.eval_fn && max_hoist_len > 0 && d_hoist_ev.ptr) {
+      std::vector<uint32_t> h_ev(static_cast<size_t>(max_hoist_len), 0u);
+      if (!check_cuda(cudaMemcpy(h_ev.data(), d_hoist_ev.ptr, h_ev.size() * sizeof(uint32_t), cudaMemcpyDeviceToHost),
+                      err, "d2h_hoist_ev")) {
+        return false;
+      }
+      for (uint32_t evw : h_ev) xnl_crown_events |= evw;
+    }
+    if ((xnl_crown_events & phys::xnl::kXnlCrownNonFiniteGuard) != 0u) {
+      if (err) *err = "s2_solve_cuda: kXnlCrownNonFiniteGuard triggered (fail-closed)";
+      return false;
+    }
+    if (xopt.enable_shadow) {
+      if (!check_cuda(cudaMemcpy(&h_shadow_stats, d_xnl_shadow_stats.ptr, sizeof(h_shadow_stats),
+                                 cudaMemcpyDeviceToHost),
+                      err, "d2h_xnl_shadow_stats")) {
+        return false;
+      }
+    }
+    h_shadow_stats.points_hoisted = static_cast<uint64_t>(h_hoist_cnt3[0]);
+    h_shadow_stats.points_skipped_ursell = static_cast<uint64_t>(h_hoist_cnt3[1]);
+    h_shadow_stats.points_emax_rescaled = static_cast<uint64_t>(h_hoist_cnt3[2]);
   }
 
   // Download AC2, COMPDA, and SETPDA into transactional local vectors
@@ -1108,6 +1345,14 @@ bool s2_solve_cuda_impl(const S2Case& c, const S2StepInput& in, S2State* state, 
   state->stats.setup_csetup = setup_csetup;
   state->stats.setup_sor_iters = setup_sor_iters;
   state->stats.wall_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+  state->stats.iter_wall_ms = iter_wall_ms;
+  state->stats.xnl_hoist_passes = xnl_hoist_passes;
+  state->stats.xnl_hoist_points = static_cast<uint64_t>(h_hoist_cnt3[0]);
+  state->stats.xnl_inlevel_points = xnl_inlevel_points;
+  state->stats.xnl_generation = xnl_generation;
+  state->stats.xnl_crown_events = xnl_crown_events;
+  state->stats.xnl_plan_device_bytes = static_cast<uint64_t>(default_xnl_ctx.device_allocated_bytes());
+  state->stats.xnl_shadow = h_shadow_stats;
   for (int32_t i = 0; i < kS2NumCounters; ++i) {
     state->stats.counters[i] = dev_counters[i] + h_counters[i];
   }
@@ -1124,7 +1369,17 @@ bool s2_solve_cuda(const S2Case& c, S2State* state, std::string* err, uint32_t p
   }
   // Strict fail-closed admission BEFORE touching any byte of caller state or GPU memory (every call).
   if (!s2_admissible(c, err)) return false;
-  return s2_solve_cuda_impl(c, s2_case_step_input(c), state, nullptr, err, perm_seed);
+  return s2_solve_cuda_impl(c, s2_case_step_input(c), S2XnlRunOptions{}, state, nullptr, err, perm_seed);
+}
+
+bool s2_solve_cuda_xnl(const S2Case& c, const S2XnlRunOptions& xopt, S2State* state, std::string* err,
+                       uint32_t perm_seed, S2IterLog* log) {
+  if (!state) {
+    if (err) *err = "s2_solve_cuda_xnl: null state pointer";
+    return false;
+  }
+  if (!s2_admissible(c, err)) return false;
+  return s2_solve_cuda_impl(c, s2_case_step_input(c), xopt, state, log, err, perm_seed);
 }
 
 bool s2_solve_prepared_cuda(const S2PreparedCase& pc, const S2StepInput& in, S2State* state, S2IterLog* log,
@@ -1138,7 +1393,7 @@ bool s2_solve_prepared_cuda(const S2PreparedCase& pc, const S2StepInput& in, S2S
     return false;
   }
   if (!s2_step_admissible(pc, in, err)) return false;
-  return s2_solve_cuda_impl(pc.c(), in, state, log, err, 0u);
+  return s2_solve_cuda_impl(pc.c(), in, S2XnlRunOptions{}, state, log, err, 0u);
 }
 
 }  // namespace s2

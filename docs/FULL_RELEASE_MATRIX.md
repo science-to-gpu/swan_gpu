@@ -9,8 +9,8 @@ Census unit = one discrete value of one SWAN 41.51 numerical option switch that 
 | class | values |
 |---|---|
 | `host-io` | 7 |
-| `gpu-validated` | 47 |
-| `gpu-implemented` | 74 |
+| `gpu-validated` | 50 |
+| `gpu-implemented` | 71 |
 | `release-1-gap` | 0 |
 | `release-2-full` | 0 |
 | **total** | **128** |
@@ -19,13 +19,13 @@ Census unit = one discrete value of one SWAN 41.51 numerical option switch that 
 
 | basis | values |
 |---|---|
-| `features.yaml` | 34 |
+| `features.yaml` | 37 |
 | `gate-off` | 11 |
 | `slice` | 0 |
 | `implied` | 2 |
-| **gpu-validated** | **47** |
+| **gpu-validated** | **50** |
 
-Basis of `gpu-validated`: `features.yaml` (34 promoted rows) or, for values without an explicit row, a machine-checked basis: `gate-off` (gate.cpp emits the row only when non-zero, so admitted solves have it off), `slice` (option token present in a slice admission predicate — combination coverage belongs to that predicate; debt **D-M5-ROWS**: give these options explicit features.yaml/gate.cpp rows), `implied` (value only re-sets switches whose rows are all gpu-validated). Release split (pending owner, Fable Review #3 Q4): `release-1-gap` = structured grids + `canAIry_waves` consumer needs (nonstationary full physics, variable friction); every other branch is `release-2-full`.
+Basis of `gpu-validated`: `features.yaml` (37 promoted rows) or, for values without an explicit row, a machine-checked basis: `gate-off` (gate.cpp emits the row only when non-zero, so admitted solves have it off), `slice` (option token present in a slice admission predicate — combination coverage belongs to that predicate; debt **D-M5-ROWS**: give these options explicit features.yaml/gate.cpp rows), `implied` (value only re-sets switches whose rows are all gpu-validated). Release split (pending owner, Fable Review #3 Q4): `release-1-gap` = structured grids + `canAIry_waves` consumer needs (nonstationary full physics, variable friction); every other branch is `release-2-full`.
 
 ## 2. Matrix
 
@@ -94,9 +94,9 @@ Basis of `gpu-validated`: `features.yaml` (34 promoted rows) or, for values with
 | `quadruplets.iquad` (IQUAD) | `3` | `gpu-implemented` | features.yaml | row | `mod_xnl4v5.ftn90:5708` | 0 | 2 | features.yaml row |
 | `quadruplets.iquad` (IQUAD) | `4` | `gpu-implemented` | features.yaml | row | `swancom1.ftn:7668` | 0 | 1 | features.yaml row |
 | `quadruplets.iquad` (IQUAD) | `8` | `gpu-implemented` | features.yaml | row | `swancom1.ftn:4045` | 0 | 3 | features.yaml row |
-| `quadruplets.iquad` (IQUAD) | `51` | `gpu-implemented` | features.yaml | row | `swancom1.ftn:7732` | 0 | 2 | features.yaml row |
-| `quadruplets.iquad` (IQUAD) | `52` | `gpu-implemented` | features.yaml | row | `swancom1.ftn:7732` | 0 | 2 | features.yaml row |
-| `quadruplets.iquad` (IQUAD) | `53` | `gpu-implemented` | features.yaml | row | `swancom1.ftn:1466` | 0 | 3 | features.yaml row |
+| `quadruplets.iquad` (IQUAD) | `51` | `gpu-validated` | features.yaml | row | `swancom1.ftn:7732` | 0 | 2 | features.yaml row |
+| `quadruplets.iquad` (IQUAD) | `52` | `gpu-validated` | features.yaml | row | `swancom1.ftn:7732` | 0 | 2 | features.yaml row |
+| `quadruplets.iquad` (IQUAD) | `53` | `gpu-validated` | features.yaml | row | `swancom1.ftn:1466` | 0 | 3 | features.yaml row |
 | `triads.itriad` (ITRIAD) | `0` | `gpu-validated` | features.yaml | row | `swanmain.ftn:1377` | 2 | 1 | features.yaml row |
 | `triads.itriad` (ITRIAD) | `1` | `gpu-validated` | features.yaml | row | `swanpre1.ftn:3353` | 1 | 13 | features.yaml row |
 | `triads.itriad` (ITRIAD) | `2` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:3378` | 1 | 15 | features.yaml row |

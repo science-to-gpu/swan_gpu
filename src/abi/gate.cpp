@@ -85,6 +85,10 @@ const StatusRow kRows[] = {
     {"breaking.ifrsrf", "0", FeatureStatus::GpuValidated},
     {"breaking.idisrf", "0", FeatureStatus::GpuValidated},
     {"friction.varfr", "0", FeatureStatus::GpuValidated},
+    // lane v22-xnl-release (ADR-0008 hoisted exact 2-Ring WRT/XNL; promoted strict sm_61 + sm_120 in v2.2.0; prod/unval-arch capped by kValidatedCap)
+    {"quadruplets.iquad", "51", FeatureStatus::GpuValidated},
+    {"quadruplets.iquad", "52", FeatureStatus::GpuValidated},
+    {"quadruplets.iquad", "53", FeatureStatus::GpuValidated},
     // lane m3-nstat-fullphys (SP-B: ICOND=4 hotstart, DYNDEP=1 + ITFRE=1 SWSIP, PROPSC=3 S&L; gpu-implemented only)
     {"init.icond", "4", FeatureStatus::GpuImplemented},
     {"depth.dyndep", "1", FeatureStatus::GpuImplemented},
@@ -94,7 +98,7 @@ const StatusRow kRows[] = {
     {"grid.type", "unstructured", FeatureStatus::GpuImplemented},
     {"wind.iwind", "3", FeatureStatus::GpuImplemented},
     {"whitecapping.iwcap", "1", FeatureStatus::GpuImplemented},
-    // lane stage2-s2-session-glue (M-S2G): the 67 Stage-2 structured values of the Merge #58 executor (src/s2/), hosted
+    // lane stage2-s2-session-glue (M-S2G): the 64 remaining Stage-2 structured values of the Merge #58 executor (src/s2/), hosted
     // through S2Session (4th slice; combinations: src/s2/s2_case.cpp s2_admissible + s2_prepare_hosted); gpu-implemented only
     {"grid.type", "curvilinear", FeatureStatus::GpuImplemented},
     {"grid.oned", "1", FeatureStatus::GpuImplemented},
@@ -125,9 +129,6 @@ const StatusRow kRows[] = {
     {"quadruplets.iquad", "3", FeatureStatus::GpuImplemented},
     {"quadruplets.iquad", "4", FeatureStatus::GpuImplemented},
     {"quadruplets.iquad", "8", FeatureStatus::GpuImplemented},
-    {"quadruplets.iquad", "51", FeatureStatus::GpuImplemented},
-    {"quadruplets.iquad", "52", FeatureStatus::GpuImplemented},
-    {"quadruplets.iquad", "53", FeatureStatus::GpuImplemented},
     {"triads.itriad", "2", FeatureStatus::GpuImplemented},
     {"triads.itriad", "3", FeatureStatus::GpuImplemented},
     {"triads.itriad", "11", FeatureStatus::GpuImplemented},

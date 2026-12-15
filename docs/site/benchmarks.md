@@ -156,6 +156,21 @@ Inside persistent `swg-serve` (`graph/hybrid`, `parent_tile=12`, `nest_tile=12`,
 | **24 MAT-5 atomic disk writes** | **`0.011 s`** | `0.3%` |
 | **Total timed wall (`<= 15.0 s` target)** | **`3.535 s`** (**`202.2×` `[I]`** vs `714.88 s`) | **`100%`** (`11.046 s` / `64.7×` `[I]` on `sm_61` release) |
 
+### Exact Nonlinear 4-Wave Physics (`S_nl4` / WRT / XNL, `v2.2.0`) {#exact-4wave-xnl}
+
+![SWAN_GPU Exact Nonlinear 4-Wave Physics Benchmark](assets/charts/xnl_4wave_speedup.svg)
+
+`v2.2.0` promotes SWAN 41.51's exact Webb–Resio–Tracy four-wave quadruplet modes (`IQUAD=51` deep, `IQUAD=52` `DSCALE`, `IQUAD=53` finite-depth exact) to `gpu-validated` (`strict` FP, `sm_61` + `sm_120`), combining a zero-global-scratch **2-Ring SMEM kernel** (`914,472 B/pt` = `893.0 KiB/pt → 0 B/pt`, `8.52 GiB` saved on `10k` pts, `13.5 KiB` SMEM, `64` registers, `0` spills) with **pre-sweep whole-grid hoisting** (`<= 4` passes/iteration) fused directly into `M1-POS` (`kSmemMemnl4`, `0` loop allocations):
+
+| Benchmark (`MSC=31 × MDC=36`, `IQUAD=51`, Paired ABBA) | Own-Host Serial SWAN 41.51 `[M]` | GTX 1080 Ti `sm_61` `[M]` | RTX 5090 `sm_120` `[M]` | Parity / Verification (by Comparator) |
+|---|---:|---:|---:|---|
+| **Standalone `XNL` (`N=10,000` pts)** | `53.99 ms` (`sm_61` host) / `27.67 ms` (`sm_120` host) | **`36.41 µs/pt` (`1,483×` vs serial · `21.1×` vs legacy CUDA)** | **`3.537 µs/pt` (`7,823×` vs own-host serial · `33.1×` vs legacy CUDA · `282.7k pts/s`)** | **`0 / 11,880` Fortran `.o` oracle** + **`0 / 66,240` CUDA-vs-CPU** (both cards) |
+| **Standalone `XNL` Steady-State (`N=100,000` pts)** | `27.67 ms/pt` (`sm_120` host) | — | **`4.832 µs/pt` (`5,726×` vs own-host serial · `34.0×` vs legacy CUDA · `206.9k pts/s`)** | **`0` diffs vs legacy CUDA** (`IQ51/52/53` `3.59 / 3.62 / 4.37 µs/pt`) |
+| **2D `100×100` E2E (`legacy-s2` → `hoist-s2` → `hoist-m1pos`)** | — | **`15.44 s → 2.065 s (7.48×) → 0.396 s/iter (38.96×)`** | **`3.28 s → 458.8 ms (7.14×) → 65.86 ms/iter (49.75×)`** | **`0 / 11,161,116` CUDA-arm bins** (`hoist-m1pos`/`hoist-s2` vs `legacy-s2`, `0` allocs, both cards) |
+| **Non-XNL DIA Control (`Haringvliet01`, `IQUAD=2`)** | — | **`+0.07%` (`0.9856 s` vs `0.9849 s` external baseline)** | **`+0.40%` (`0.4165 s` vs `0.4149 s` external baseline)** | **`72/72` sweeps vs Fortran, `0` diffs** (`sm_61` & `sm_120`) |
+
+<sub>Source data: [`docs/site/data/xnl_crown.json`](data/xnl_crown.json). Own-host pristine serial `gfortran -O` references (`12` trials `[M]`): `sm_61` host `IQUAD=51` `53.99 ms/pt`, `IQUAD=52` (`d=15 m`) `53.15 ms/pt`, `IQUAD=53` (`d=10 m`) `55.18 ms/pt`; `sm_120` host `IQUAD=51` `27.67 ms/pt`, `IQUAD=52` `26.26 ms/pt`, `IQUAD=53` `29.79 ms/pt` (attested oracle `013bcd2ff679…`, `56/56` cross-host byte-identical to `bbd804459840…`). Both `sm_61` and `sm_120` pass `4/4` DSO release audits (`64` XNL regs, `0` spills, `0 B` local memory, `0` PTX) and `0/0/0` `compute-sanitizer`; `sm_120` additionally verifies `88,016 B` (`86 KiB`, `msc=56, mdc=108`) opt-in shared memory (`0` bit diffs).</sub>
+
 ### `v2.1.0+` SMEM-Resident `DISSURF` & Batched `swg-serve` v4 Serving {#v21-serving-improvements}
 
 - **Timed 16-hour multi-depth `with_dissurf` GPU regression (`sm_61`, GTX 1080 Ti `[M]`):** Auto-tiled `swg-serve` v4 (`heterogeneous_wlev: true`, SMEM-resident `dsxs_fast`) completes in **`8.94 s` (`558.8 ms/hour`)** — **`5.82×` faster** than 4-stream generic `ADDDIS` (`52.00 s`) and **`11.35×` faster** than 1-stream generic `ADDDIS` (`101.48 s`) — with **`0` MAT CRC mismatches against the generic GPU `B=1` baseline**. *(RTX 5090 `sm_120` `v2.1` timings are not yet archived in public benchmarks `[U]`.)*
@@ -174,7 +189,7 @@ Why is SWAN_GPU able to match serial SWAN 41.51 down to the last bit on strict-F
 1. **Exact serial read versions:** Our wavefront / ready-queue scheduler guarantees every grid point reads the exact same neighbor values `(AC2, JHS)` that serial SWAN's 4-sweep Gauss–Seidel loop reads.
 2. **Exact operation order & no FMA contraction:** Strict builds compile CUDA kernels with `--fmad=false` and explicit rounding primitives, matching `gfortran -O` (which emits zero FMA instructions in the reference oracle).
 3. **Bit-exact elementary math (`src/math/strict.h`):** Device transcendental functions match the pinned reference `libm` across the full input domain (`0` diffs across billions of tested values; `0` ULP across `146/146` special-physics CUDA tests).
-4. **No silent relaxed-precision mode in `v2.1.1`:** Experimental `prod` FP optimizations achieved `< 1.15×` gain over our already-optimized `strict` kernels (`1.06×–1.14×` on `sm_61`/`sm_120`), because optimized strict kernels are latency/dependency-bound rather than transcendental-bound. Therefore, `prod` is explicitly parked behind the fail-closed admission cap (`kValidatedCap`), and `v2.1.1` ships **100% strict bit-exact FP**.
+4. **No silent relaxed-precision mode in `v2.2.0`:** Experimental `prod` FP optimizations achieved `< 1.15×` gain over our already-optimized `strict` kernels (`1.06×–1.14×` on `sm_61`/`sm_120`), because optimized strict kernels are latency/dependency-bound rather than transcendental-bound. Therefore, `prod` is explicitly parked behind the fail-closed admission cap (`kValidatedCap`), and `v2.2.0` ships **100% strict bit-exact FP**.
 
 For committed-evidence answers on FP32-vs-FP64 sensitivity (`haringvliet01` `serial32` vs `ref64`), convergence threshold vs iteration-cap stopping, and DCTA/LTA/SPB triad scope, see the [FP32 vs FP64, Convergence & Triads FAQ](validation.md#precision-convergence-triads-faq).
 
@@ -198,10 +213,11 @@ For committed-evidence answers on FP32-vs-FP64 sensitivity (`haringvliet01` `ser
 
 ## Reproducing the Charts
 
-All 9 charts on this site (SVG + PNG each: 4 from `generate_charts.py`, 5 — the hero chart plus 4 community validation charts — from `render_v2_charts.py`) are deterministically generated from [`docs/site/data/benchmarks.json`](data/benchmarks.json) and [`docs/site/data/community_validation.json`](data/community_validation.json) using standard-library Python only:
+All 11 charts on this site (SVG + PNG each: 4 from `generate_charts.py`, 5 — the hero chart plus 4 community validation charts — from `render_v2_charts.py`, and 2 Exact 4-Wave WRT/XNL charts from `render_xnl_charts.py`) are deterministically generated from [`docs/site/data/benchmarks.json`](data/benchmarks.json), [`docs/site/data/community_validation.json`](data/community_validation.json), and [`docs/site/data/xnl_crown.json`](data/xnl_crown.json) using standard-library Python only:
 
 ```bash
 python3 -I docs/site/scripts/generate_charts.py
 python3 -I docs/site/scripts/render_v2_charts.py
+python3 -I docs/site/scripts/render_xnl_charts.py
 python3 -I docs/site/scripts/check_docs.py
 ```

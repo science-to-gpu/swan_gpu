@@ -1,0 +1,46 @@
+{
+  "bit_preserving_outputs": [
+    "m5_xnl_crown_slope53.mat",
+    "m5_xnl_crown_slope53.spc",
+    "m5_xnl_crown_slope53.tab",
+    "swg_final.hot"
+  ],
+  "branches_targeted": [
+    "IQUAD=53",
+    ">=50 unique depth keys",
+    "repeated depth keys",
+    "first-raw-depth provenance"
+  ],
+  "case": "m5_xnl_crown_slope53",
+  "deck": "INPUT.swn",
+  "deck_sha256": "5088e11700af1f4b3f624af550781bf55c50ed14803370f5686558f4d7727523",
+  "inputs": [
+    {
+      "name": "bot.dat",
+      "sha256": "1c6e9158e096f433fdbec91e7c4b4f51d62ed088446298f8a9f1f8deab70f45e",
+      "src": "tests/cases/m5_xnl_crown_slope53/bot.dat"
+    }
+  ],
+  "iquad": 53,
+  "kind": "structured",
+  "reference": {
+    "branch_proof": {
+      "iterations": 1,
+      "max_hs": 1.45912,
+      "max_redquad": 7.7e-06,
+      "tab_rows": 3,
+      "unique_bqf_keys": 63
+    },
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "outputs": {
+      "m5_xnl_crown_slope53.mat": "d3759eb617577b5a96c54ad95d47b7ee0c3196a53f798ec17a8558bac3a96ece",
+      "m5_xnl_crown_slope53.spc": "d1d653828b18cedd4efe77d41ada67e1b6001c159a3d8d72b548bafc2888f454",
+      "m5_xnl_crown_slope53.tab": "08d800ac8ef1a6f68da3d02c635518ba983967e95b574d0bdedb2fe8e25b7bfe",
+      "swg_final.hot": "215ab36c28b47018bde72c64dea532a9884edac0e2a8e484c2ebff49cb7a006b"
+    }
+  },
+  "source": "lane xnl-oracle-gate ADR-0008 crown suite (tests/xnl_v2/mk_crown_fixtures.py)",
+  "timeout_s": 120,
+  "title": "IQUAD=53 sloping beach 0.7-29.5 m (56 unique depth keys + repeated keys)",
+  "unique_depth_keys_min": 50
+}

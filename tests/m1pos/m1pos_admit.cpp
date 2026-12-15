@@ -975,16 +975,18 @@ int main(int argc, char** argv) {
   }
   check(gate_probes == 50, "gate probe census");
 
-  // 7. §6e validated-arch cap: the gate's cap equals the cap this build must have; every one of the 34 promoted table rows
+  // 7. §6e validated-arch cap: the gate's cap equals the cap this build must have; every one of the 37 promoted table rows
   //    reaches exactly that status (gpu-validated for a strict build of a validated arch, gpu-implemented otherwise).
   {
     const swg::FeatureStatus want_cap = kCapped ? swg::FeatureStatus::GpuImplemented : swg::FeatureStatus::GpuValidated;
     check(swg::validated_cap() == want_cap, std::string("validated_cap() of this build must be ") + swg::feature_status_name(want_cap) +
                                                 " (" + cap_name() + "), got " + swg::feature_status_name(swg::validated_cap()));
-    // the 34 promoted (id, value) rows of features.yaml (22 M1 + 3 D-38-B1 + 9 D-M5-ROWS), each probed on refrac base
+    // the 37 promoted (id, value) rows of features.yaml (22 M1 + 3 D-38-B1 + 9 D-M5-ROWS + 3 ADR-0008 XNL IQUAD=51/52/53),
+    // each probed on refrac base
     const std::vector<std::pair<const char*, int64_t>> kRowProbes = {
         {"PROPSC", 1}, {"PROPSC", 2}, {"NSTATC", 0}, {"NSTATC", 1}, {"IWIND", 0}, {"IWIND", 5}, {"IWCAP", 0}, {"IWCAP", 7},
-        {"IQUAD", 0},  {"IQUAD", 2},  {"ITRIAD", 0}, {"ITRIAD", 1}, {"ITRIAD", 5}, {"ISURF", 0}, {"ISURF", 1}, {"IBOT", 0},
+        {"IQUAD", 0},  {"IQUAD", 2},  {"IQUAD", 51}, {"IQUAD", 52}, {"IQUAD", 53},
+        {"ITRIAD", 0}, {"ITRIAD", 1}, {"ITRIAD", 5}, {"ISURF", 0}, {"ISURF", 1}, {"IBOT", 0},
         {"IBOT", 1},   {"IBOT", 2},   {"IBOT", 3},   {"VARFR", 0},  {"VARFR", 1},  {"DYNDEP", 0}, {"IREFR", 1}, {"IGEN", 3},
         {"IFRSRF", 0}, {"IDISRF", 0}, {"BRESCL", 1}, {"KSPHER", 0}, {"KSPHER", 1}, {"OPTG", 1},  {"ONED", 0},  {"KREPTX", 0}};
     std::map<std::string, int> seen;
@@ -1001,7 +1003,7 @@ int main(int argc, char** argv) {
             std::string("arch cap probe ") + rp.first + "=" + std::to_string(rp.second) + " (" + cap_name() + "): release " +
                 gate_json(rel) + " validation " + gate_json(val));
     }
-    check(seen.size() == 34, "arch cap probes must reach all 34 promoted rows, reached " + std::to_string(seen.size()));
+    check(seen.size() == 37, "arch cap probes must reach all 37 promoted rows, reached " + std::to_string(seen.size()));
     std::printf("arch_scope: validated_cuda_archs_ok=%d fp_profile=%s cap=%s rows_reached=%zu\n", kArchOk ? 1 : 0,
                 swg::ActiveFpProfile::name(), swg::feature_status_name(swg::validated_cap()), seen.size());
   }

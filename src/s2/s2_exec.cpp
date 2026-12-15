@@ -10,11 +10,13 @@
 #include <cstring>
 #include <vector>
 
+#include "abi/swg_xnl_mode.h"
 #include "core/lane.h"
 #include "phys/setup_solver/setup2d.h"
 #include "phys/setup_solver/surfbeat.h"
 #include "s2/s2_case.h"
 #include "s2/s2_point.h"
+#include "s2/s2_xnl_hoist.h"
 #include "sched/sched.h"
 
 #ifndef SWG_S2_MUTANTS
@@ -29,12 +31,40 @@ namespace {
 // Shared body of the public (fully revalidating) and the prepared entries. The caller has admitted `c` and the
 // step state `in` (s2_admissible / s2_step_admissible); the step state is copied into transactional buffers and
 // `state` / `log` are written only when the solve completes cleanly.
-bool s2_solve_cpu_impl(const S2Case& c, const S2StepInput& in, S2State* state, S2IterLog* log, std::string* err,
-                       uint32_t perm_seed) {
+bool s2_solve_cpu_impl(const S2Case& c, const S2StepInput& in, const S2XnlRunOptions& xopt, S2State* state,
+                       S2IterLog* log, std::string* err, uint32_t perm_seed) {
   const auto t0 = std::chrono::steady_clock::now();
   const S2Params& p = c.p;
   const bool has_qcm = (p.iqcm > 0 || p.igen == 4);
   const bool has_xnl = (p.iquad == 51 || p.iquad == 52 || p.iquad == 53);
+  constexpr bool kM = (SWG_S2_MUTANTS != 0);
+
+  const int32_t eff_crown_mutant =
+      (xopt.crown_mutant != phys::xnl::kXnlCrownMutNone) ? xopt.crown_mutant : p.xnl_crown_mutant;
+  if (!kM && eff_crown_mutant != phys::xnl::kXnlCrownMutNone) {
+    if (err) *err = "s2_solve_cpu: crown mutants are compiled out of release build";
+    return false;
+  }
+
+  // ADR-0008 explicit fail-closed SWG_XNL_MODE & SWG_XNL_LAG validation BEFORE touching state.
+  abi::XnlModeConfig xnl_mode_cfg{};
+  if (has_xnl) {
+    const char* mode_s = xopt.mode_override ? xopt.mode_override : std::getenv("SWG_XNL_MODE");
+    const char* lag_s = xopt.lag_override ? xopt.lag_override : std::getenv("SWG_XNL_LAG");
+    const phys::xnl::XnlPlanStatus ms = abi::parse_xnl_env_options<kM>(
+        mode_s, lag_s, p.nstatc == 0, xopt.allow_fast_opt_in, eff_crown_mutant, &xnl_mode_cfg, err);
+    if (ms != phys::xnl::XnlPlanStatus::kOk) return false;
+    if (xnl_mode_cfg.mode == phys::xnl::XnlMode::kFast) {
+      if (err) {
+        *err = (p.iquad == 53)
+                   ? "SWG_XNL_MODE=fast refused fail-closed for IQUAD=53: F4 Froude ladder fails G2 against M1(h_exact) "
+                     "due to SWAN 0.01 m q_symmetry cliffs (research-only in tests/xnl_fast)"
+                   : "SWG_XNL_MODE=fast refused fail-closed in S2 solver: Deep F1+F2 achieves ~1.68x single-eval vs "
+                     "real 38 us/pt Mode-1 2-Ring (< 3.0x G3 threshold; standalone research in tests/xnl_fast)";
+      }
+      return false;
+    }
+  }
 
   // Build XNL host view arrays if active
   int32_t max_xnl_pairs = 0;
@@ -54,13 +84,42 @@ bool s2_solve_cpu_impl(const S2Case& c, const S2StepInput& in, S2State* state, S
     }
   }
 
+  // Build exact first-visit hoisting plan F_1..F_4 (sorted by depth key for L2 locality) when admissible.
+  // Keep in-level fallback when SETUP mutates depth between iterations (p.lsetup != 0) or ring plan unavailable.
+  phys::xnl::XnlRingPlanHost mut_ring_plan{};
+  const phys::xnl::XnlRingPlanHost* active_ring_plan = c.xnl_ring_plan.get();
+  if constexpr (kM) {
+    if (has_xnl && active_ring_plan && phys::xnl::xnl_mutant_affects_plan_build(eff_crown_mutant)) {
+      const real* const dep2_in = in.compda + static_cast<size_t>(p.jdp2) * static_cast<size_t>(p.mcgrd);
+      const phys::xnl::XnlPlanStatus mst = mut_ring_plan.build<true>(
+          p.xnl_cfg, c.spcsig.data(), c.spcdir.data(), p.msc, p.mdc, dep2_in + 1, p.mcgrd - 1, eff_crown_mutant);
+      if (mst != phys::xnl::XnlPlanStatus::kOk) {
+        if (err) *err = "s2_solve_cpu: mutant XnlRingPlanHost::build failed";
+        return false;
+      }
+      active_ring_plan = &mut_ring_plan;
+    }
+  }
+  S2XnlHoistPlan hoist_plan{};
+  const bool hoist_candidate = has_xnl && xopt.enable_hoist && (p.kreptx == 0) && (p.lsetup == 0) &&
+                               (p.idiffr == 0) && (active_ring_plan != nullptr) &&
+                               phys::xnl::xnl_crown_strict_admissible(p.xnl_cfg);
+  if (hoist_candidate) {
+    const phys::xnl::XnlPlanStatus hp =
+        s2_build_xnl_hoist_plan<kM>(c, in.compda, eff_crown_mutant, &hoist_plan, err, active_ring_plan);
+    if (hp != phys::xnl::XnlPlanStatus::kOk) return false;
+  }
+  const bool precor_flag = (p.iwind >= 3 && p.nstatc == 0 && p.icond != 4);
+  const bool lpredt_hits_xnl = (p.icond != 4 && p.nstatc == 0 && !precor_flag);
+  const bool need_inlevel_xnl = has_xnl && (!hoist_plan.valid || xopt.enable_shadow || lpredt_hits_xnl);
+
   const phys::qcm::QcmConst bound_qcm = s2_bound_qcm(c);
   const std::vector<phys::ObstacleDesc> bound_obsts = s2_bound_obsts(c);
 
   const S2WsLayout ws = s2_build_ws_layout(
       p, has_qcm ? &bound_qcm : nullptr,
       c.dia4_comps.empty() ? nullptr : c.dia4_comps.data(),
-      static_cast<int32_t>(c.dia4_comps.size()), max_xnl_pairs);
+      static_cast<int32_t>(c.dia4_comps.size()), max_xnl_pairs, need_inlevel_xnl);
 
   // Transactional local buffers (caller `state` untouched until solve succeeds cleanly)
   std::vector<real> ac2_buf(in.ac2, in.ac2 + in.nac2);
@@ -116,6 +175,28 @@ bool s2_solve_cpu_impl(const S2Case& c, const S2StepInput& in, S2State* state, S
 
   uint64_t counters[kS2NumCounters] = {};
   int32_t nocnv = 0;
+
+  // ADR-0008 hoisted XNL runtime state & shadow comparator buffers
+  S2XnlHoistCpuScratch hoist_scr{};
+  if (hoist_plan.valid) hoist_scr.pt_gen.assign(static_cast<size_t>(mc), 0ull);
+  std::vector<real> xnl_shadow_ref((hoist_plan.valid && xopt.enable_shadow) ? static_cast<size_t>(p.nb) : 0,
+                                   real(0.0f));
+  XnlHoistShadowStats shadow_stats{};
+  uint64_t xnl_generation = 0ull;
+  uint64_t xnl_hoist_passes = 0ull;
+  uint64_t xnl_hoist_points = 0ull;
+  uint64_t xnl_inlevel_points = 0ull;
+
+  // Default CPU hoisted backend: Lane A's exact 2-Ring engine (0 bit diffs vs bbd80445, 0 B/pt scratch!).
+  phys::xnl::Xnl2RingCpuAdapter default_xnl_ctx{};
+  if (hoist_plan.valid && active_ring_plan) {
+    if (default_xnl_ctx.init(active_ring_plan, false, err) != phys::xnl::XnlPlanStatus::kOk) return false;
+    if constexpr (kM) {
+      if (p.mutant == kS2MutNlQuad) default_xnl_ctx.cfg_mutant_override = phys::xnl::kXnlMutWrtDropSym2;
+    }
+  }
+  const XnlHoistEvalFn eval_fn = xopt.eval_fn ? xopt.eval_fn : &phys::xnl::Xnl2RingCpuAdapter::eval_hook<kM>;
+  void* const eval_ctx = xopt.eval_fn ? xopt.eval_ctx : static_cast<void*>(&default_xnl_ctx);
 
   S2DeviceViews v{};
   v.p = p;
@@ -193,6 +274,9 @@ bool s2_solve_cpu_impl(const S2Case& c, const S2StepInput& in, S2State* state, S
   v.qcm_slots = has_qcm ? &qcm_slot : nullptr;
   v.counters = counters;
   v.nocnv = &nocnv;
+  v.xnl_pt_gen = hoist_scr.pt_gen.empty() ? nullptr : hoist_scr.pt_gen.data();
+  v.xnl_shadow_ref = xnl_shadow_ref.empty() ? nullptr : xnl_shadow_ref.data();
+  v.xnl_shadow_stats = (hoist_plan.valid && xopt.enable_shadow) ? &shadow_stats : nullptr;
 
   const size_t mcu = static_cast<size_t>(mc);
   real* const dep2 = compda_buf.data() + static_cast<size_t>(p.jdp2) * mcu;
@@ -221,6 +305,7 @@ bool s2_solve_cpu_impl(const S2Case& c, const S2StepInput& in, S2State* state, S
 
   std::vector<int32_t> perm_ix, perm_iy;
   const SerialLane lane{};
+  const auto t_iter0 = std::chrono::steady_clock::now();
 
   for (int32_t iter = 1; iter <= p.itermx; ++iter) {
     S2SetupLine iter_setup;  // SETUP2D PRINT record of this iteration (host PRINT path only)
@@ -271,9 +356,43 @@ bool s2_solve_cpu_impl(const S2Case& c, const S2StepInput& in, S2State* state, S
     }
 
     // 4 level-scheduled Gauss-Seidel sweeps (SWAN 41.51 swancom1.ftn:1694-2150)
+    const bool lpredt_iter = (p.icond != 4 && iter == 1 && p.nstatc == 0);
     for (int32_t s = 0; s < 4; ++s) {
       const S2SweepSched& sc = c.sched[s];
       S2SweepArgs sa = s2_make_sweep_args(p, iter, sc.swpdir, sc.ksx, sc.ksy, modgam);
+      const XnlHoistRefusal hr =
+          xnl_check_hoist_admissible(sa.iquad_eff, iter, lpredt_iter, p.kreptx, p.xnl_cfg);
+      const bool do_hoist = has_xnl && hoist_plan.valid && (hr == XnlHoistRefusal::kAdmitted);
+      if (do_hoist) {
+        const phys::xnl::XnlPlanStatus hs = s2_xnl_hoist_pass_cpu<kM>(
+            p, hoist_plan, iter, s, v.ac2, v.compda, v.sigpow, v.memnl4, &xnl_generation,
+            eff_crown_mutant, eval_fn, eval_ctx, &hoist_scr, &shadow_stats, &xnl_hoist_passes,
+            &xnl_hoist_points, err);
+        if (hs != phys::xnl::XnlPlanStatus::kOk) return false;
+        uint32_t ev_pass = default_xnl_ctx.crown_events_or;
+        for (uint32_t evw : hoist_scr.work_ev) ev_pass |= evw;
+        if ((ev_pass & phys::xnl::kXnlCrownNonFiniteGuard) != 0u) {
+          if (err) *err = "s2_solve_cpu: kXnlCrownNonFiniteGuard triggered (fail-closed)";
+          return false;
+        }
+        v.xnl_memnl4_view.memnl4 = v.memnl4;
+        v.xnl_memnl4_view.case_stride = static_cast<int64_t>(mc) * p.nb;
+        v.xnl_memnl4_view.generation = xnl_generation;
+        v.xnl_memnl4_view.iquad = sa.iquad_eff;
+        v.xnl_memnl4_view.mode = xnl_mode_cfg.mode;
+        v.xnl_memnl4_view.active = true;
+        sa.xnl_hoisted = true;
+        sa.xnl_shadow = xopt.enable_shadow;
+        sa.xnl_expected_gen = xopt.force_stale_gen ? (xnl_generation + 99ull) : xnl_generation;
+        sa.xnl_crown_mutant = eff_crown_mutant;
+      } else {
+        v.xnl_memnl4_view.active = false;
+        sa.xnl_hoisted = false;
+        sa.xnl_shadow = false;
+        if (has_xnl && (sa.iquad_eff == 51 || sa.iquad_eff == 52 || sa.iquad_eff == 53)) {
+          xnl_inlevel_points += static_cast<uint64_t>(sc.level_ix.size());
+        }
+      }
       const int32_t* ix_arr = sc.level_ix.data();
       const int32_t* iy_arr = sc.level_iy.data();
       if (perm_seed != 0u) {
@@ -286,7 +405,7 @@ bool s2_solve_cpu_impl(const S2Case& c, const S2StepInput& in, S2State* state, S
         const int32_t beg = sc.level_ptr[lv];
         const int32_t end = sc.level_ptr[lv + 1];
         for (int32_t idx = beg; idx < end; ++idx) {
-          s2_solve_point<SWG_S2_MUTANTS != 0>(&v, sa, ix_arr[idx], iy_arr[idx], 0, lane);
+          s2_solve_point<kM>(&v, sa, ix_arr[idx], iy_arr[idx], 0, lane);
         }
       }
     }
@@ -498,7 +617,15 @@ bool s2_solve_cpu_impl(const S2Case& c, const S2StepInput& in, S2State* state, S
   state->stats.setup_csetup = setup_csetup;
   state->stats.setup_sor_iters = setup_sor_iters;
   state->stats.wall_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+  state->stats.iter_wall_ms = std::chrono::duration<double, std::milli>(t1 - t_iter0).count();
   for (int32_t i = 0; i < kS2NumCounters; ++i) state->stats.counters[i] = counters[i];
+  state->stats.xnl_hoist_passes = xnl_hoist_passes;
+  state->stats.xnl_hoist_points = xnl_hoist_points;
+  state->stats.xnl_inlevel_points = xnl_inlevel_points;
+  state->stats.xnl_generation = xnl_generation;
+  state->stats.xnl_crown_events = default_xnl_ctx.crown_events_or;
+  state->stats.xnl_plan_device_bytes = active_ring_plan ? static_cast<uint64_t>(active_ring_plan->device_bytes()) : 0ull;
+  state->stats.xnl_shadow = shadow_stats;
   if (log) *log = std::move(log_buf);
   return true;
 }
@@ -519,13 +646,18 @@ S2StepInput s2_case_step_input(const S2Case& c) {
 }
 
 bool s2_solve_cpu(const S2Case& c, S2State* state, std::string* err, uint32_t perm_seed) {
+  return s2_solve_cpu_xnl(c, S2XnlRunOptions{}, state, err, perm_seed);
+}
+
+bool s2_solve_cpu_xnl(const S2Case& c, const S2XnlRunOptions& xopt, S2State* state, std::string* err,
+                      uint32_t perm_seed, S2IterLog* log) {
   if (!state) {
     if (err) *err = "s2_solve_cpu: null state pointer";
     return false;
   }
   // Fail-closed admission BEFORE touching any byte of caller state (full revalidation on every call).
   if (!s2_admissible(c, err)) return false;
-  return s2_solve_cpu_impl(c, s2_case_step_input(c), state, nullptr, err, perm_seed);
+  return s2_solve_cpu_impl(c, s2_case_step_input(c), xopt, state, log, err, perm_seed);
 }
 
 bool s2_solve_prepared_cpu(const S2PreparedCase& pc, const S2StepInput& in, S2State* state, S2IterLog* log,
@@ -539,7 +671,7 @@ bool s2_solve_prepared_cpu(const S2PreparedCase& pc, const S2StepInput& in, S2St
     return false;
   }
   if (!s2_step_admissible(pc, in, err)) return false;
-  return s2_solve_cpu_impl(pc.c(), in, state, log, err, 0u);
+  return s2_solve_cpu_impl(pc.c(), in, S2XnlRunOptions{}, state, log, err, 0u);
 }
 
 namespace {

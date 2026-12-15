@@ -1,0 +1,44 @@
+{
+  "bit_preserving_outputs": [
+    "m5_xnl_crown_fetch51_free.mat",
+    "m5_xnl_crown_fetch51_free.spc",
+    "m5_xnl_crown_fetch51_free.tab",
+    "swg_final.hot"
+  ],
+  "branches_targeted": [
+    "MSC=31",
+    "MDC=36",
+    "IQUAD=51",
+    "free-stop"
+  ],
+  "case": "m5_xnl_crown_fetch51_free",
+  "deck": "INPUT.swn",
+  "deck_sha256": "7a1c7d22a07025228e551b968a9226f709af13b23aaacad967601ae9eeb322bd",
+  "inputs": [
+    {
+      "name": "bot.dat",
+      "sha256": "422f7b4c4efa3450dc270a5873c9c8deb7472fe984f54c16463f49df62009811",
+      "src": "tests/cases/m5_xnl_crown_fetch51_free/bot.dat"
+    }
+  ],
+  "iquad": 51,
+  "kind": "structured",
+  "reference": {
+    "branch_proof": {
+      "iterations": 3,
+      "max_hs": 1.59819,
+      "max_redquad": 1.53e-05,
+      "tab_rows": 3
+    },
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "outputs": {
+      "m5_xnl_crown_fetch51_free.mat": "7fde7f88aa08c7c8e8fc43c31c390f57b34276a9a0868157fbd501deae3b71a3",
+      "m5_xnl_crown_fetch51_free.spc": "824f2852182c2d01dd6708b89f52e143a8153eca66b16e417678378fe6fe2250",
+      "m5_xnl_crown_fetch51_free.tab": "904d65fa4c10d5d18f8a29c272013642c9d12c45d195d99ae4a6fb86909ddaa4",
+      "swg_final.hot": "479db5814e031b8273e464bb630cbf3a5675e6c53c29adffdc3257f88c3088a4"
+    }
+  },
+  "source": "lane xnl-oracle-gate ADR-0008 crown suite (tests/xnl_v2/mk_crown_fixtures.py)",
+  "timeout_s": 120,
+  "title": "MSC=31 MDC=36 deep fetch-limited JONSWAP IQUAD=51 (free-stop)"
+}

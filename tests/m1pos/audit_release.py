@@ -68,6 +68,17 @@ def audit_resources(path):
     m1_all = [k for k in kernels if "M1PosPointFn" in k["name"]]
     m1_mut0 = [k for k in m1_all if "ELb0E" in k["name"]]
     m1_mut1 = [k for k in m1_all if "ELb1E" in k["name"]]
+    m1_nodia = [k for k in m1_all if "level_kernel" in k["name"] and "M1FastVariantE2" in k["name"]]
+    m1_dia = [k for k in m1_all if "level_kernel" in k["name"] and "M1FastVariantE1" in k["name"]]
+    m1_memnl4 = [k for k in m1_all if "level_kernel" in k["name"] and "M1FastVariantE3" in k["name"]]
+    xnl_2ring_tags = ("k_xnl_2ring_smem", "k_xnl_apply_dscale", "k_xnl_pullp_fallback", "k_xnl_or_work_events")
+    xnl_2ring_all = [k for k in kernels if any(t in k["name"] for t in xnl_2ring_tags)]
+    xnl_2ring_kmut0 = [k for k in xnl_2ring_all if "ILb0" in k["name"]]
+    xnl_2ring_kmut1 = [k for k in xnl_2ring_all if "ILb1" in k["name"]]
+    s2_xnl_tags = ("s2_k_xnl_filnl3", "k_xnl_hoist_prep_points")
+    s2_xnl_all = [k for k in kernels if any(t in k["name"] for t in s2_xnl_tags)]
+    s2_xnl_kmut0 = [k for k in s2_xnl_all if "ILb0" in k["name"]]
+    s2_xnl_kmut1 = [k for k in s2_xnl_all if "ILb1" in k["name"]]
     spills = [k for k in kernels if k["stack"] > 0 or k["local"] > 0]
     max_reg_m1 = max((k["reg"] for k in m1_all), default=0)
     return {
@@ -76,11 +87,21 @@ def audit_resources(path):
         "m1pos_kernels": len(m1_all),
         "m1pos_kmut0": len(m1_mut0),
         "m1pos_kmut1": len(m1_mut1),
+        "m1pos_nodia_max_reg": max((k["reg"] for k in m1_nodia), default=0),
+        "m1pos_dia_max_reg": max((k["reg"] for k in m1_dia), default=0),
+        "m1pos_memnl4_max_reg": max((k["reg"] for k in m1_memnl4), default=0),
+        "xnl_2ring_kernels": len(xnl_2ring_all),
+        "xnl_2ring_kmut0": len(xnl_2ring_kmut0),
+        "xnl_2ring_kmut1": len(xnl_2ring_kmut1),
+        "xnl_2ring_max_reg": max((k["reg"] for k in xnl_2ring_all), default=0),
+        "s2_xnl_kernels": len(s2_xnl_all),
+        "s2_xnl_kmut0": len(s2_xnl_kmut0),
+        "s2_xnl_kmut1": len(s2_xnl_kmut1),
         "spill_kernels": len(spills),
         "spills": spills[:10],
         "max_reg_m1pos": max_reg_m1,
         "m1pos_regs": {k["name"]: k["reg"] for k in m1_all},
-        "ok": rc == 0 and len(m1_all) > 0 and len(spills) == 0,
+        "ok": rc == 0 and len(m1_all) > 0 and len(xnl_2ring_all) > 0 and len(spills) == 0,
     }
 
 
@@ -90,12 +111,23 @@ def audit_nm(path):
     mut_cuda = 0
     kmut1_syms = 0
     kmut0_syms = 0
+    xnl_val_impl_defined = 0
+    xnl_val_impl_weak_undef = 0
     for ln in out.splitlines():
         parts = ln.split(None, 2)
-        if len(parts) < 3:
+        if len(parts) >= 2 and len(parts[0]) == 1:
+            sym_type = parts[0]
+            sym_name = " ".join(parts[1:])
+        elif len(parts) >= 3:
+            sym_type, sym_name = parts[1], parts[2]
+        else:
             continue
-        sym_type, sym_name = parts[1], parts[2]
-        if sym_type == "U":
+        if "xnl_2ring_cuda_launch_val_impl" in sym_name:
+            if sym_type == "w":
+                xnl_val_impl_weak_undef += 1
+            elif sym_type in ("T", "t", "W"):
+                xnl_val_impl_defined += 1
+        if sym_type in ("U", "w"):
             continue
         if "make_m1pos_exec_cpu_mut" in sym_name:
             mut_cpu += 1
@@ -112,6 +144,8 @@ def audit_nm(path):
         "mut_cuda_factories": mut_cuda,
         "m1pos_kmut1_host_syms": kmut1_syms,
         "m1pos_kmut0_host_syms": kmut0_syms,
+        "xnl_val_impl_defined": xnl_val_impl_defined,
+        "xnl_val_impl_weak_undef": xnl_val_impl_weak_undef,
     }
 
 
@@ -203,6 +237,12 @@ def main():
             checks["zero_mut_consts_in_sass_and_cbank"] = (
                 sas["m1pos_mut_imm_hits"] == 0 and len(sas["m1pos_const_bank_mut_hits"]) == 0
             )
+            checks["xnl_zero_kmut1_kernels"] = (
+                res["xnl_2ring_kmut1"] == 0 and res["s2_xnl_kmut1"] == 0 and res["xnl_2ring_kmut0"] >= 3
+            )
+            checks["xnl_val_impl_weak_undef_only"] = (
+                nms["xnl_val_impl_defined"] == 0 and nms["xnl_val_impl_weak_undef"] >= 1
+            )
         else:
             checks["val_posctrl_has_kmut1_kernels"] = res["m1pos_kmut1"] >= 18 and res["m1pos_kmut0"] >= 18
             checks["val_posctrl_has_mut_factories"] = nms["mut_cpu_factories"] > 0 and nms["mut_cuda_factories"] > 0
@@ -210,6 +250,8 @@ def main():
             checks["val_posctrl_has_mut_consts"] = (
                 sas["m1pos_mut_imm_hits"] > 0 or len(sas["m1pos_const_bank_mut_hits"]) > 0
             )
+            checks["val_posctrl_xnl_has_kmut1_kernels"] = res["xnl_2ring_kmut1"] >= 3 and res["xnl_2ring_kmut0"] >= 3
+            checks["val_posctrl_xnl_val_impl_defined"] = nms["xnl_val_impl_defined"] >= 1
         if is_prod:
             checks["prod_wcap_zero_fp64"] = sas["wcap_prod_kernels"] >= 6 and sas["wcap_prod_fp64_insns"] == 0
             checks["prod_fast_posctrl_has_fp64"] = sas["fast_kernels"] >= 6 and sas["fast_fp64_insns"] > 0

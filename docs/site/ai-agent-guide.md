@@ -5,6 +5,7 @@ This page is a structured, unambiguous operating reference written specifically 
 - **Compact Discovery Index:** [`https://science-to-gpu.github.io/swan_gpu/llms.txt`](llms.txt)
 - **Single-File Full Digest:** [`https://science-to-gpu.github.io/swan_gpu/llms-full.txt`](llms-full.txt)
 - **Machine-Readable Benchmarks JSON:** [`https://science-to-gpu.github.io/swan_gpu/data/benchmarks.json`](data/benchmarks.json)
+- **Exact 4-Wave (WRT/XNL) Evidence JSON:** [`https://science-to-gpu.github.io/swan_gpu/data/xnl_crown.json`](data/xnl_crown.json)
 
 ---
 
@@ -24,11 +25,11 @@ This page is a structured, unambiguous operating reference written specifically 
   its own-host serial reference; never mix a card's speedup with another host's serial wall.
 - Speedup definition used everywhere in the hero data: `serial wall (1 core, full run) / (GPU solve wall / B)`.
 
-## `v2.1.1` Option Accounting (quote exactly)
+## `v2.2.0` Option Accounting (quote exactly)
 
-**`v2.1.1` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `47` gpu-validated + `74` gpu-implemented + `7` host-io = `128`.
-- **`47` gpu-validated** (`34` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61` and `sm_120`).
-- **`74` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
+**`v2.2.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `50` gpu-validated + `71` gpu-implemented + `7` host-io = `128`.
+- **`50` gpu-validated** (`37` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61` and `sm_120`).
+- **`71` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
 - **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
 - `gpu-implemented` is **not** `gpu-validated`: never quote `128` as "GPU-validated".
 

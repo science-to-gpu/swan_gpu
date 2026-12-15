@@ -1,19 +1,19 @@
 {
   "docs_url": "https://science-to-gpu.github.io/swan_gpu/",
-  "files_exported": 1049,
+  "files_exported": 1136,
   "github_url": "https://github.com/science-to-gpu/swan_gpu",
   "leak_scan_hits": 0,
   "license": "GPL-3.0-or-later",
   "org": "science-to-gpu",
   "repo": "swan_gpu",
   "schema": "swg-public-release-manifest/1",
-  "source_commit": "fbc31e8b8102bf46523c7e2d083c4206e91732b4",
+  "source_commit": "6d38a3cee360f5f8726b551010b58d4b5ba83dad",
   "swan_tarball_sha256": "325c229f3dde0b812db4ec9ae6fa1cd4086d2109562c389576590ce8f94b26bb",
   "swan_version": "41.51",
-  "tree_sha256": "a8402c87d7a2d94ab918fb84871f46205474eaa5bf2c7fa3805b970f3524d8c6",
+  "tree_sha256": "2cbcab60980b96a224dfa2fd6d7e94765f94c70319b685d51372ceea507cf1b0",
   "validated_cuda_archs": [
     "sm_61",
     "sm_120"
   ],
-  "version": "v2.1.1"
+  "version": "v2.2.0"
 }

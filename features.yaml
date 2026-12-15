@@ -1,9 +1,9 @@
 # features.yaml — feature matrix of SWAN_GPU (design §5). Status: host-io | cpu-only | gpu-implemented | gpu-validated.
 #
 # State of this file: the rows the dispatch gate evaluates today (src/abi/gate.cpp evaluate_gate) with the values a
-# lane has covered: 108 rows = 34 gpu-validated (strict profile, sm_61 + sm_120) + 74 gpu-implemented; a prod build or a CUDA
+# lane has covered: 108 rows = 37 gpu-validated (strict profile, sm_61 + sm_120) + 71 gpu-implemented; a prod build or a CUDA
 # arch outside SWG_VALIDATED_CUDA_ARCHS sees all 108 as gpu-implemented (tests/m1a/check_features.py). The release
-# denominator (128 discrete values of 36 numerical switches: 47 gpu-validated incl. gated-off defaults, 74
+# denominator (128 discrete values of 36 numerical switches: 50 gpu-validated incl. gated-off defaults, 71
 # gpu-implemented, 7 host-io, 0 release-2) is the census docs/FULL_RELEASE_MATRIX.json, not this file. Every
 # (id, value) not listed is cpu-only: the solve takes the whole-solve Fortran path.
 #
@@ -67,7 +67,9 @@ slices:
       (KSPHER in {0,1}, BSBT/SORDUP, ITEST in {0,1}) combining SBOT (IBOT=1 JONSWAP, IBOT=2 Collins, IBOT=3 Madsen,
       with or without VARFR, promoted strict sm_61 L0302), FRABRE/SSURF (ISURF=1),
       EMAX rescale, PHILIM, SWIND5 (IWIND=5, IDRAG=1, VARWI=T/F, PRECOR all 5 overrides), SWCAP (IWCAP=7,
-      frozen-P), COSLAT/DSPHER, consolidated SWSNL2 (IQUAD=2), SWLTA (ITRIAD=1), SWDCTA (ITRIAD=5,
+      frozen-P), COSLAT/DSPHER, consolidated SWSNL2 (IQUAD=2), hoisted exact 2-Ring WRT/XNL (IQUAD=51/52/53,
+      Cartesian stationary PRECOR, FULCIR != 0, LADDS=0, XNL.IQ_SEARCH=0, XNL.CFG_EXISTS=0, strict Mode 1,
+      promoted strict sm_61 + sm_120 in v2.2.0), SWLTA (ITRIAD=1), SWDCTA (ITRIAD=5,
       collinear TCOLL=T, on-the-fly wet-point QTL2), unified non-contracted ADDDIS, Canairy parent->nest,
       and (as gpu-implemented only, lane m3-nstat-fullphys SP-B) nonstationary NSTATC=1 full physics
       (AC1/RDTIM BSBT & PROPSC=3 S&L 13-pt), hosted ICOND=4 hotstart, and DYNDEP=1 + ITFRE=1 (SPROSD CAS +
@@ -79,9 +81,11 @@ slices:
       VARFR=1) and SBOT+SURF+WIND+DCTA (IBOT=1, VARFR=0).
     refused_examples: >
       nonstationary M1b runs, IBOT not in {0,1,2,3}, IBOT=1 with VARFR, IBOT=2 with currents, ISURF not in {0,1}, IWIND not in {0,5}, IWCAP not in {0,7},
-      IDRAG /= 1, IQUAD not in {0,2}, ITRIAD not in {0,1,5}, noncollinear DCTA (TCOLL=F), IBIPH /= 1,
+      IDRAG /= 1, IQUAD not in {0,2,51,52,53}, ITRIAD not in {0,1,5}, noncollinear DCTA (TCOLL=F), IBIPH /= 1,
       missing CDCAP/YOFFS/TCOLL host exports, currents, obstacles, ice, mud, vegetation, diffraction;
-      unfixtured arms (review m1b-m1pos-2026-12-07 §3.4): PNUMS(30) /= 0, spherical x IQUAD=2, spherical x SORDUP,
+      unfixtured arms (review m1b-m1pos-2026-12-07 §3.4): PNUMS(30) /= 0, spherical x IQUAD=2, spherical x IQUAD=51/52/53,
+      spherical x SORDUP, IQUAD=51/52/53 with LADDS=1 / FULCIR=0 / KREPTX/=0 / LPREDT cold-start without PRECOR /
+      XNL.IQ_SEARCH/=0 / XNL.CFG_EXISTS/=0 / SWG_XNL_MODE=fast / SWG_XNL_LAG/=1,
       ITRIAD=5 without exported MSC4D, unexported or negative NBSPEC, BNAUT outside {0,1}, LADDS=1 with any
       other term set or grid kind.
   - slice: stage2-unstruct-exec
@@ -156,6 +160,10 @@ rows:
   - {id: breaking.ifrsrf, value: "0", status: gpu-validated, slice: m1b-coastal-core, tests: [V0C, V2C, V3C]}
   - {id: breaking.idisrf, value: "0", status: gpu-validated, slice: m1b-coastal-core, tests: [V0C, V2C, V3C]}
   - {id: friction.varfr, value: "0", status: gpu-validated, slice: m1b-coastal-core, tests: [V0C, V2C, V3C]}
+  # lane v22-xnl-release (ADR-0008 hoisted exact 2-Ring WRT/XNL; promoted strict sm_61 + sm_120 in v2.2.0; prod/unval-arch capped by kValidatedCap)
+  - {id: quadruplets.iquad, value: "51", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M, XNL]}
+  - {id: quadruplets.iquad, value: "52", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M, XNL]}
+  - {id: quadruplets.iquad, value: "53", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M, XNL]}
   # lane m3-nstat-fullphys (SP-B): NSTATC=1 full physics, ICOND=4 hotstart, DYNDEP=1 + ITFRE=1 SWSIP, PROPSC=3 S&L; gpu-implemented only
   - {id: init.icond, value: "4", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
   - {id: depth.dyndep, value: "1", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
@@ -165,7 +173,7 @@ rows:
   - {id: grid.type, value: unstructured, status: gpu-implemented, slice: stage2-unstruct-exec, tests: [V0U, V2U, V3U]}
   - {id: wind.iwind, value: "3", status: gpu-implemented, slice: stage2-unstruct-exec, tests: [V0U, V2U, V3U]}
   - {id: whitecapping.iwcap, value: "1", status: gpu-implemented, slice: stage2-unstruct-exec, tests: [V0U, V2U, V3U]}
-  # lane stage2-s2-session-glue (M-S2G): the 67 Stage-2 structured values (Merge #58 executor via S2Session); gpu-implemented only
+  # lane stage2-s2-session-glue (M-S2G): the 64 remaining Stage-2 structured values (Merge #58 executor via S2Session); gpu-implemented only
   - {id: grid.type, value: curvilinear, status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: grid.oned, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: grid.repeating_x, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
@@ -195,9 +203,6 @@ rows:
   - {id: quadruplets.iquad, value: "3", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: quadruplets.iquad, value: "4", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: quadruplets.iquad, value: "8", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
-  - {id: quadruplets.iquad, value: "51", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
-  - {id: quadruplets.iquad, value: "52", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
-  - {id: quadruplets.iquad, value: "53", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: triads.itriad, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: triads.itriad, value: "3", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: triads.itriad, value: "11", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
@@ -251,3 +256,4 @@ tests:
   V2S: tests/s2/test_s2_session (prepared-session contract E46: caller mutation, failed replacement, warm == fresh with 0 rebuilds, SWG_ERR_BUSY + token expiry across 4 slices, release refusal)
   V3S: tests/s2/run_s2_session_gate.sh (live hosted val/host/swangpu Stage-2 families 0 bit diffs vs bbd80445 on CPU and CUDA sm_61; release refusal -4 / byte-identical Fortran fallback)
   PROMOTE: scripts/gate_m1b_admit_promote.sh (release strict host/swangpu WITHOUT SWG_ADMIT on cuda: refrac, haringvliet01, canairy_parent, canairy_nest + LADDS=1 fixture decks byte-identical to serial; release prod refuses; unfixtured arms and cpu-only rows refused)
+  XNL: scripts/gate_xnl_crown.sh --strict-only (ADR-0008 exact 4-wave WRT/XNL IQUAD=51/52/53: 0 bit diffs vs pinned serial bbd80445 across standalone MEMNL4, 14 crown decks, 10 Lane-B S2 + 4 M1-POS decks, release strict hosted M1-POS admission + S2/cfg/mode/lag/prod fail-closed refusal, 21/21 mutants killed, 0 spills <=64 regs sm_61 + sm_120, 0/0/0 sanitizers)

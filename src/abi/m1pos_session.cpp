@@ -207,7 +207,8 @@ bool M1PosSession::solve(const void* owner, int64_t dispatch, M1PosOutcome* out)
   spec.budget_bytes = m1pos_budget_bytes(
       1, 1, in_.t.mcgrd, in_.t.mdc, in_.t.msc, tab_.base.ncols_dev, tab_.ws_reals, tab_.t.max_width, !tab_.sbot.empty(),
       !tab_.coslat.empty(), tab_.base.iwind != 0, tab_.forcing.frozen_p_ok, tab_.base.itriad, tab_.base.triad.msc4d,
-      static_cast<int32_t>(tab_.af11.size()), spec.ac1, tab_.has_dyndep_itfre, tab_.has_sl);
+      static_cast<int32_t>(tab_.af11.size()), spec.ac1, tab_.has_dyndep_itfre, tab_.has_sl, 1, tab_.base.iquad,
+      tab_.xnl_plan_bytes);
   M1PosExecOptions eopt;
   eopt.canary = kM1CanaryNone;
   eopt.frozen_p = true;
@@ -274,7 +275,12 @@ bool M1PosSession::solve(const void* owner, int64_t dispatch, M1PosOutcome* out)
          num(static_cast<double>(att[i].pn20)) + ",\"pn30\":" + num(static_cast<double>(att[i].pn30)) + "}";
   }
   j += "]},\"r1_arena_bytes\":" + std::to_string(rep.arena_bytes) + ",\"ncols_dev\":" + std::to_string(tab_.base.ncols_dev) +
-       ",\"ws_reals\":" + std::to_string(tab_.ws_reals) + ",\"heap_news_in_loop\":" +
+       ",\"ws_reals\":" + std::to_string(tab_.ws_reals);
+  if (tab_.has_xnl) {
+    j += ",\"xnl_crown_events\":" + std::to_string(exec_->xnl_crown_events()) +
+         ",\"xnl_plan_device_bytes\":" + std::to_string(exec_->xnl_plan_device_bytes());
+  }
+  j += ",\"heap_news_in_loop\":" +
        (swg_heap_news ? std::to_string(news_in_loop) : std::string("null")) + ",\"seconds\":{\"tables\":" + num(t1 - t0) +
        ",\"create\":" + num(t2 - t1) + ",\"state\":" + num(t3 - t2) + ",\"solve\":" + num(t4 - t3) + ",\"iterations\":[" +
        iter_seconds + "]},\"counters\":{";

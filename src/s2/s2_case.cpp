@@ -466,6 +466,67 @@ bool bit_eq_xnl_spec_host(const phys::xnl::XnlSpectralHost& a, const phys::xnl::
          bit_eq_vec_f32(a.q_a, b.q_a) && bit_eq_vec_f32(a.q_ad, b.q_ad);
 }
 
+bool bit_eq_xnl_ring_plan(const phys::xnl::XnlRingPlanHost& a, const phys::xnl::XnlRingPlanHost& b) {
+  if (!bit_eq_xnl_cfg(a.cfg, b.cfg) || a.mode != b.mode || a.nkq != b.nkq || a.naq != b.naq ||
+      a.isig_tail != b.isig_tail || a.max_ring_classes != b.max_ring_classes ||
+      a.plan_hash != b.plan_hash || a.compute_content_hash() != a.plan_hash) {
+    return false;
+  }
+  if (!bit_eq_xnl_spec_host(a.base_spec_host, b.base_spec_host) ||
+      !bit_eq_vec_f32(a.sigma_in_and_delta, b.sigma_in_and_delta) ||
+      !bit_eq_vec_f32(a.sigma_in, b.sigma_in) || !bit_eq_vec_f32(a.angle_in, b.angle_in)) {
+    return false;
+  }
+  if (a.tables.size() != b.tables.size() ||
+      a.table_first_raw_depth_bits != b.table_first_raw_depth_bits ||
+      a.rings.size() != b.rings.size() || a.classes.size() != b.classes.size() ||
+      a.records.size() != b.records.size() || a.ibeta_tab != b.ibeta_tab ||
+      a.row_ring_offset != b.row_ring_offset || a.key_to_table != b.key_to_table ||
+      a.key_and_first_bits_to_table != b.key_and_first_bits_to_table) {
+    return false;
+  }
+  for (size_t i = 0; i < a.tables.size(); ++i) {
+    const auto& ma = a.tables[i];
+    const auto& mb = b.tables[i];
+    if (ma.bq_key != mb.bq_key || !bit_eq_f32(ma.s_depth, mb.s_depth) ||
+        !bit_eq_f32(ma.first_raw_depth, mb.first_raw_depth) ||
+        ma.n_records != mb.n_records || ma.n_classes != mb.n_classes || ma.n_rings != mb.n_rings ||
+        ma.rec_base != mb.rec_base || ma.class_base != mb.class_base || ma.ring_base != mb.ring_base) {
+      return false;
+    }
+  }
+  for (size_t i = 0; i < a.rings.size(); ++i) {
+    const auto& ra = a.rings[i];
+    const auto& rb = b.rings[i];
+    if (ra.ik1 != rb.ik1 || ra.ik3 != rb.ik3 || ra.class_offset != rb.class_offset ||
+        ra.class_count != rb.class_count || ra.flags != rb.flags) {
+      return false;
+    }
+  }
+  for (size_t i = 0; i < a.classes.size(); ++i) {
+    const auto& ca = a.classes[i];
+    const auto& cb = b.classes[i];
+    if (ca.ik1 != cb.ik1 || ca.ik3 != cb.ik3 || ca.s_delta_a != cb.s_delta_a ||
+        ca.itrans != cb.itrans || ca.nloc != cb.nloc || ca.rec_offset != cb.rec_offset ||
+        !bit_eq_f32(ca.z_sum_abs, cb.z_sum_abs)) {
+      return false;
+    }
+  }
+  for (size_t i = 0; i < a.records.size(); ++i) {
+    const auto& xa = a.records[i];
+    const auto& xb = b.records[i];
+    if (xa.ik2 != xb.ik2 || xa.ia2 != xb.ia2 || xa.ik4 != xb.ik4 || xa.ia4 != xb.ia4 ||
+        !bit_eq_f32(xa.w1k2, xb.w1k2) || !bit_eq_f32(xa.w2k2, xb.w2k2) ||
+        !bit_eq_f32(xa.w3k2, xb.w3k2) || !bit_eq_f32(xa.w4k2, xb.w4k2) ||
+        !bit_eq_f32(xa.w1k4, xb.w1k4) || !bit_eq_f32(xa.w2k4, xb.w2k4) ||
+        !bit_eq_f32(xa.w3k4, xb.w3k4) || !bit_eq_f32(xa.w4k4, xb.w4k4) ||
+        !bit_eq_f32(xa.zz, xb.zz) || !bit_eq_f32(xa.t2, xb.t2) || !bit_eq_f32(xa.t4, xb.t4)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool bit_eq_xnl_table_host(const phys::xnl::XnlTableHost& a, const phys::xnl::XnlTableHost& b) {
   return a.mkq == b.mkq && a.maq == b.maq && a.klocus == b.klocus && a.bq_key == b.bq_key &&
          bit_eq_f32(a.s_depth, b.s_depth) &&
@@ -873,6 +934,12 @@ bool s2_admissible(const S2Case& c, std::string* err) {
     }
     if (p.xnl_cfg_present != 0) {
       return no("external xnl4v5.cfg override refused fail-closed");
+    }
+    if (p.xnl_lag_stride != 1 && p.xnl_lag_stride != 2) {
+      return no("XNL lag stride not in {1, 2}");
+    }
+    if (p.xnl_lag_stride == 2 && (p.nstatc != 0 || p.xnl_mode != phys::xnl::XnlMode::kFast)) {
+      return no("XNL lag=2 requires stationary NSTATC=0 and explicit SWG_XNL_MODE=fast");
     }
   }
 
@@ -1360,6 +1427,12 @@ bool s2_admissible(const S2Case& c, std::string* err) {
       if (!bit_eq_xnl_cfg(p.xnl_cfg, ref.p.xnl_cfg) || !bit_eq_xnl_db(c.xnl_db, ref.xnl_db)) {
         return no("IQUAD=51/52/53 derived XnlConfig/XnlDatabase mismatch");
       }
+      const bool has_c_plan = (c.xnl_ring_plan != nullptr);
+      const bool has_r_plan = (ref.xnl_ring_plan != nullptr);
+      if (has_c_plan != has_r_plan ||
+          (has_c_plan && !bit_eq_xnl_ring_plan(*c.xnl_ring_plan, *ref.xnl_ring_plan))) {
+        return no("IQUAD=51/52/53 derived XnlRingPlanHost content/hash mismatch");
+      }
     }
 
     // Triad derived packs & tables
@@ -1786,6 +1859,7 @@ bool s2_populate_derived_tables(S2Case* c, std::string* err) {
   c->dia4_comps.clear();
   c->dia4_af11_pool.clear();
   c->xnl_db = phys::xnl::XnlDatabase{};
+  c->xnl_ring_plan.reset();
   p.qtl2_len = 0;
 
   // Always copy PTRIAD(1..10) into p.triad.ptriad (so IQUAD Ursell gate PTRIAD(3) works even when ITRIAD=0)
@@ -2025,6 +2099,19 @@ bool s2_populate_derived_tables(S2Case* c, std::string* err) {
                                false, &xev)) {
       if (err) *err = "s2_finalize_host_tables: XnlDatabase::init failed (ev=" + std::to_string(xev) + ")";
       return false;
+    }
+    if (phys::xnl::xnl_crown_strict_admissible(p.xnl_cfg) && p.msc <= 255 && p.mdc <= 255) {
+      auto rplan = std::make_shared<phys::xnl::XnlRingPlanHost>();
+      const phys::xnl::XnlPlanStatus pst = rplan->build<false>(
+          p.xnl_cfg, c->spcsig.data(), c->spcdir.data(), p.msc, p.mdc, dep2 + 1, p.mcgrd - 1);
+      if (pst != phys::xnl::XnlPlanStatus::kOk) {
+        if (err) {
+          *err = "s2_finalize_host_tables: XnlRingPlanHost::build failed (status=" +
+                 std::to_string(static_cast<int32_t>(pst)) + ")";
+        }
+        return false;
+      }
+      c->xnl_ring_plan = std::move(rplan);
     }
   }
   if (p.have_vartur) p.turb.vartur = p.vartur;

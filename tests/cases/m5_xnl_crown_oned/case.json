@@ -1,0 +1,44 @@
+{
+  "bit_preserving_outputs": [
+    "m5_xnl_crown_oned_tran.tab",
+    "m5_xnl_crown_oned.spc",
+    "m5_xnl_crown_oned.tab",
+    "swg_final.hot"
+  ],
+  "branches_targeted": [
+    "ONED",
+    "IQUAD=51",
+    "!ONED Sweep 3/4 exclusion"
+  ],
+  "case": "m5_xnl_crown_oned",
+  "deck": "INPUT.swn",
+  "deck_sha256": "0d7f36024cd2179c33d934275efd201ac6a89117b897a80e4175cf444744fff2",
+  "inputs": [
+    {
+      "name": "bot.dat",
+      "sha256": "945dcebe9db4e2b165867e52a3e9489dc7580ff4f3b36516b3c48ab6a457076a",
+      "src": "tests/cases/m5_xnl_crown_oned/bot.dat"
+    }
+  ],
+  "iquad": 51,
+  "kind": "structured",
+  "reference": {
+    "branch_proof": {
+      "iterations": 3,
+      "max_hs": 1.92328,
+      "max_redquad": 2.43e-05,
+      "oned_confirmed": true,
+      "tab_rows": 3
+    },
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "outputs": {
+      "m5_xnl_crown_oned.spc": "a1d11007b4cd701623e009285eff85429847639aef233f9dc926c2d805024814",
+      "m5_xnl_crown_oned.tab": "be6e460b2621cfc8b03600d5af7d29d7d685ac56ee5dc4d760ab97c8d40a663b",
+      "m5_xnl_crown_oned_tran.tab": "43c0c1f4c9c5e98cf9a0952baa3fd64c4a6b5251da5b2962add10b10fe489f94",
+      "swg_final.hot": "4db948bf8e824e523129e45c37b4e8f9e3f8033ab56674809e86c29c06f7d9b3"
+    }
+  },
+  "source": "lane xnl-oracle-gate ADR-0008 crown suite (tests/xnl_v2/mk_crown_fixtures.py)",
+  "timeout_s": 120,
+  "title": "1D (ONED) IQUAD=51 testing !ONED Sweep 3/4 exclusion"
+}

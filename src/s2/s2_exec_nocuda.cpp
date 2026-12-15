@@ -10,6 +10,11 @@ namespace s2 {
 bool s2_cuda_available() { return false; }
 
 bool s2_solve_cuda(const S2Case& c, S2State* state, std::string* err, uint32_t /*perm_seed*/) {
+  return s2_solve_cuda_xnl(c, S2XnlRunOptions{}, state, err, 0u);
+}
+
+bool s2_solve_cuda_xnl(const S2Case& c, const S2XnlRunOptions& /*xopt*/, S2State* state, std::string* err,
+                       uint32_t /*perm_seed*/, S2IterLog* /*log*/) {
   if (!state) {
     if (err) *err = "s2_solve_cuda: null state pointer";
     return false;

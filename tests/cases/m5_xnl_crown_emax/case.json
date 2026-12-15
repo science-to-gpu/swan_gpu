@@ -1,0 +1,44 @@
+{
+  "bit_preserving_outputs": [
+    "m5_xnl_crown_emax.mat",
+    "m5_xnl_crown_emax.spc",
+    "m5_xnl_crown_emax.tab",
+    "swg_final.hot"
+  ],
+  "branches_targeted": [
+    "ISURF=1",
+    "IQUAD=51",
+    "SINTGRL EMAX/ETOT rescale >0 pts"
+  ],
+  "case": "m5_xnl_crown_emax",
+  "deck": "INPUT.swn",
+  "deck_sha256": "2a3f4d22d11de5b98bb9eb1804647e74d7c9389abd36fdca879a8ce01595fe62",
+  "inputs": [
+    {
+      "name": "bot.dat",
+      "sha256": "acb842dc8eca32c026cbb9c24b9bfecc7294540c3ce22f20239ef7314f4edf2e",
+      "src": "tests/cases/m5_xnl_crown_emax/bot.dat"
+    }
+  ],
+  "iquad": 51,
+  "kind": "structured",
+  "reference": {
+    "branch_proof": {
+      "emax_rescale_hits": 7,
+      "iterations": 2,
+      "max_hs": 2.84268,
+      "max_redquad": 9.13e-05,
+      "tab_rows": 3
+    },
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "outputs": {
+      "m5_xnl_crown_emax.mat": "81d9610a12505ccdf9fcf2e9c790c70e5f830d4e92ceda258c1c6ca40c87618a",
+      "m5_xnl_crown_emax.spc": "cd0c546c6723f1a254dc4614e1d95bedcd43392362494fd976fe8d0b05883d48",
+      "m5_xnl_crown_emax.tab": "411ca467759c522cc7f54eff10456a24cd760b673a5630316ede7b0ec5113ca2",
+      "swg_final.hot": "6f545a1ee54c1957e34656f82c7b67948b66ac324f9c81cf8576a094f0095c1f"
+    }
+  },
+  "source": "lane xnl-oracle-gate ADR-0008 crown suite (tests/xnl_v2/mk_crown_fixtures.py)",
+  "timeout_s": 120,
+  "title": "ISURF=1 + IQUAD=51 with active SINTGRL EMAX/ETOT rescale"
+}

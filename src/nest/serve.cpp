@@ -1375,7 +1375,8 @@ std::string Server::op_load_m1pos(const JVal& r, std::string* o) {
   spec.budget_bytes = m1pos_budget_bytes(
       1, 1, ent->in.t.mcgrd, ent->in.t.mdc, ent->in.t.msc, ent->tab.base.ncols_dev, ent->tab.ws_reals, ent->tab.t.max_width,
       !ent->tab.sbot.empty(), !ent->tab.coslat.empty(), ent->tab.base.iwind != 0, ent->tab.forcing.frozen_p_ok, ent->tab.base.itriad,
-      ent->tab.base.triad.msc4d, static_cast<int32_t>(ent->tab.af11.size()));
+      ent->tab.base.triad.msc4d, static_cast<int32_t>(ent->tab.af11.size()), false, ent->tab.has_dyndep_itfre, ent->tab.has_sl, 1,
+      ent->tab.base.iquad, ent->tab.xnl_plan_bytes);
   M1PosExecOptions eopt;
   eopt.canary = kM1CanaryNone;
   eopt.frozen_p = true;
@@ -1874,7 +1875,8 @@ std::string Server::p4_side_load(P4Side* sd, bool nest, const std::vector<std::s
   spec.budget_bytes = m1pos_budget_bytes(tile, tile, t.mcgrd, t.mdc, t.msc, sd->tab.base.ncols_dev, sd->tab.ws_reals, sd->tab.t.max_width,
                                          !sd->tab.sbot.empty(), !sd->tab.coslat.empty(), sd->tab.base.iwind != 0,
                                          sd->tab.forcing.frozen_p_ok, sd->tab.base.itriad, sd->tab.base.triad.msc4d,
-                                         static_cast<int32_t>(sd->tab.af11.size()));
+                                         static_cast<int32_t>(sd->tab.af11.size()), false, sd->tab.has_dyndep_itfre, sd->tab.has_sl, 1,
+                                         sd->tab.base.iquad, sd->tab.xnl_plan_bytes);
   // (m1pos_budget_bytes already holds the stored DCTA QTL2 allowance under kM1Qtl2StoredSoftCapBytes, m1pos_case.cpp)
   M1PosExecOptions eopt;
   eopt.canary = kM1CanaryNone;
@@ -2673,8 +2675,8 @@ std::string Server::op_load_stage21(const JVal& r, std::string* o) {
     uint64_t b = m1pos_budget_bytes(tile, tile, t.mcgrd, t.mdc, t.msc, base_tab.base.ncols_dev, base_tab.ws_reals, mw,
                                     !base_tab.sbot.empty(), !base_tab.coslat.empty(), base_tab.base.iwind != 0,
                                     base_tab.forcing.frozen_p_ok, base_tab.base.itriad, base_tab.base.triad.msc4d,
-                                    static_cast<int32_t>(base_tab.af11.size()), false, false, false,
-                                    hetero ? tile : 1) +
+                                    static_cast<int32_t>(base_tab.af11.size()), false, base_tab.has_dyndep_itfre, base_tab.has_sl,
+                                    hetero ? tile : 1, base_tab.base.iquad, base_tab.xnl_plan_bytes) +
                  (64ull << 20);
     // E54a: levels/graph allocate max_width * tile worker slots (above the 2048 queue cap in m1pos_budget_bytes).
     if (cuda_ && (executor == "levels" || executor == "graph")) {
@@ -3966,7 +3968,9 @@ std::string Server::op_run_stage21_body(const JVal& r, std::string* o, Stage21Fa
               m1pos_budget_bytes(ent.max_tile, ent.max_tile, t0.mcgrd, t0.mdc, t0.msc, wk.tab.base.ncols_dev,
                                  wk.tab.ws_reals, mw_re, !wk.tab.sbot.empty(), !wk.tab.coslat.empty(),
                                  wk.tab.base.iwind != 0, wk.tab.forcing.frozen_p_ok, wk.tab.base.itriad,
-                                 wk.tab.base.triad.msc4d, static_cast<int32_t>(wk.tab.af11.size())) +
+                                 wk.tab.base.triad.msc4d, static_cast<int32_t>(wk.tab.af11.size()), false,
+                                 wk.tab.has_dyndep_itfre, wk.tab.has_sl, ent.ndepth,
+                                 wk.tab.base.iquad, wk.tab.xnl_plan_bytes) +
                   (64ull << 20));
           M1PosExecOptions eopt;
           eopt.canary = kM1CanaryNone;

@@ -1,0 +1,46 @@
+{
+  "bit_preserving_outputs": [
+    "m5_xnl_crown_slope53_perm.mat",
+    "m5_xnl_crown_slope53_perm.spc",
+    "m5_xnl_crown_slope53_perm.tab",
+    "swg_final.hot"
+  ],
+  "branches_targeted": [
+    "IQUAD=53",
+    ">=50 unique depth keys",
+    "repeated depth keys",
+    "first-raw-depth provenance"
+  ],
+  "case": "m5_xnl_crown_slope53_perm",
+  "deck": "INPUT.swn",
+  "deck_sha256": "dfd87329ddb32c73557746df1e80fad6f8fc19d1d844d5bf1e101de080deaef5",
+  "inputs": [
+    {
+      "name": "bot.dat",
+      "sha256": "4b5b9af06e1d396d58cf7c0a200009a854a60a760cb89dfbd35a61d12c1ea047",
+      "src": "tests/cases/m5_xnl_crown_slope53_perm/bot.dat"
+    }
+  ],
+  "iquad": 53,
+  "kind": "structured",
+  "reference": {
+    "branch_proof": {
+      "iterations": 1,
+      "max_hs": 1.4591,
+      "max_redquad": 7.7e-06,
+      "tab_rows": 3,
+      "unique_bqf_keys": 63
+    },
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "outputs": {
+      "m5_xnl_crown_slope53_perm.mat": "05dfc1fcd71be3a777c6de43d7f9b125ad7954642c53096df2ed96d5616f49f1",
+      "m5_xnl_crown_slope53_perm.spc": "caf28abe0443dcce62412da2976d8719de176df13bf906347a7f57c650d14923",
+      "m5_xnl_crown_slope53_perm.tab": "34576343a69180e77463c748c51bff81e88e1fb3515286c05eeb7524ba607795",
+      "swg_final.hot": "8c297f7c44c0e5804e26527d89e0faba97d8d13a66e03a0f7328aa06a295c214"
+    }
+  },
+  "source": "lane xnl-oracle-gate ADR-0008 crown suite (tests/xnl_v2/mk_crown_fixtures.py)",
+  "timeout_s": 120,
+  "title": "IQUAD=53 companion depth-permuted grid (first-raw-depth key provenance)",
+  "unique_depth_keys_min": 50
+}

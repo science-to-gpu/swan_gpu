@@ -1,0 +1,45 @@
+{
+  "bit_preserving_outputs": [
+    "m5_xnl_crown_slant.mat",
+    "m5_xnl_crown_slant.spc",
+    "m5_xnl_crown_slant.tab",
+    "swg_final.hot"
+  ],
+  "branches_targeted": [
+    "MSC=31",
+    "MDC=36",
+    "slanting fetch 45 deg",
+    "IQUAD=51",
+    "Mode-2 G2"
+  ],
+  "case": "m5_xnl_crown_slant",
+  "deck": "INPUT.swn",
+  "deck_sha256": "aa43d9ae59d3d0ed83259ce193178ee653b38c2b6a8eb6481e4b30e6251ac97f",
+  "inputs": [
+    {
+      "name": "bot.dat",
+      "sha256": "abaa9baee074dee33f7616005ac311c5f6f70af7fa18db92bec0cf4a7a580e51",
+      "src": "tests/cases/m5_xnl_crown_slant/bot.dat"
+    }
+  ],
+  "iquad": 51,
+  "kind": "structured",
+  "reference": {
+    "branch_proof": {
+      "iterations": 3,
+      "max_hs": 0.46063,
+      "max_redquad": 2.56e-05,
+      "tab_rows": 3
+    },
+    "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+    "outputs": {
+      "m5_xnl_crown_slant.mat": "b8c505504e152656b565e4507636b211f4ef17cdaff4505d81ba2464371f182d",
+      "m5_xnl_crown_slant.spc": "1b1fd6c79385ffaba9d99dda414ac09067c4d9210805320c90648ddaf5f33c81",
+      "m5_xnl_crown_slant.tab": "5f8545dfc07cca36720ddd4c79b0349caef27af9de4f76585d623172f1130824",
+      "swg_final.hot": "97de4332258e5ffeb88375ec9ccf25c391e500820e2a7354d6b0233a0ff15111"
+    }
+  },
+  "source": "lane xnl-oracle-gate ADR-0008 crown suite (tests/xnl_v2/mk_crown_fixtures.py)",
+  "timeout_s": 120,
+  "title": "MSC=31 MDC=36 slanting fetch 45-deg wind IQUAD=51 (Mode-2 G2)"
+}

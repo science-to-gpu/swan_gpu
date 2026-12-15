@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Promotion judge of the strict gpu-validated feature rows (lane m1b-admit-promote, repaired by lane m2-promote-judge-fix
-for main @ b4513cd + lane stage2-s2-session-glue: 34 strict gpu-validated + 74 gpu-implemented rows, 50 admission probes, exact named CTest inventory,
+for main @ b4513cd + lane stage2-s2-session-glue + lane v22-xnl-release: 37 strict gpu-validated + 71 gpu-implemented rows, 50 admission probes, exact named CTest inventory,
 post-#28 promoted rows (friction.ibot=2/3, friction.varfr=1, LaddsFixture DISSURF tuples) with adjacent negatives,
 identity-bound resume records and branch witnesses of the main hotfixes 14293d2 / ec73f8b).
 
@@ -15,7 +15,7 @@ Steps (--step NAME):
                  manifests of the 20 unfixtured arms (ADMIT_ARMS), the 18 Sol #4 ladds_arms (LADDS_ARMS), the 50 gate
                  probes (PROBES: 12 gate_shape / 6 gate_refuse / 32 gate_impl with their reasons), the C ABI refusal of the
                  synthetic spec, and the final record (failures 0, validated_archs_ok, validated_cap per profile).
-  features       tests/m1a/check_features.py on the checkout: rows == kRows, 34 gpu-validated + 74 gpu-implemented (strict),
+  features       tests/m1a/check_features.py on the checkout: rows == kRows, 37 gpu-validated + 71 gpu-implemented (strict),
                  108 gpu-implemented (prod and strict_unvalidated_arch), validated_scope strict, validated_cuda_archs ["61", "120"].
   ptx            cuobjdump -lptx of every shipped release artifact (libswg_host.so, libswg_host_prod.so, swg-serve,
                  swg-serve_prod): rc 0, stdout and stderr split, 0 lines '^PTX file' on stdout.
@@ -1211,21 +1211,21 @@ def step_admit_unit(t):
     for k, build, exe, prof, archs_ok, cap, capped in ADMIT_BINS:
         rc, o = sh([t.p("build", build, exe)], env={"SWG_RUN_RECORD": "off"}, timeout=600)
         ok, why = judge_admit_unit(rc, o, prof, archs_ok, cap, capped)
-        if k == "unval_arch":  # the CTest pass line of §6e: every one of the 34 promoted rows reached, capped
-            line = "arch_scope: validated_cuda_archs_ok=0 fp_profile=strict cap=gpu-implemented rows_reached=34"
+        if k == "unval_arch":  # the CTest pass line of §6e: every one of the 37 promoted rows reached, capped
+            line = "arch_scope: validated_cuda_archs_ok=0 fp_profile=strict cap=gpu-implemented rows_reached=37"
             if o.splitlines().count(line) != 1:
                 ok, why = False, why + ["arch_scope line"]
-        elif o.count("rows_reached=34\n") != 1:
-            ok, why = False, why + ["rows_reached=34 line"]
+        elif o.count("rows_reached=37\n") != 1:
+            ok, why = False, why + ["rows_reached=37 line"]
         t.check(f"{k}.all_arms_probes_pass", ok, {"why": why, "tail": tail(o, 1500) if not ok else ""})
 
 
-# pre-registered row census of main @ b4513cd + lane stage2-s2-session-glue (features.yaml, +67 Stage-2 rows gpu-implemented): 34 strict
-# gpu-validated + 74 gpu-implemented = 108 rows;
+# pre-registered row census of main @ b4513cd + lane stage2-s2-session-glue + lane v22-xnl-release (features.yaml,
+# ADR-0008 quadruplets.iquad=51/52/53 promoted): 37 strict gpu-validated + 71 gpu-implemented = 108 rows;
 # prod and a CUDA arch outside SWG_VALIDATED_CUDA_ARCHS cap all 108 at gpu-implemented; the validated arch list is ["61", "120"]
 # (v2.0.0 sm_120 promotion, lane sm120-v2-promote: CMakeLists.txt + features.yaml + this constant flipped together)
-FEATURES_STATUS_WANT = {"gpu-validated": 34, "gpu-implemented": 74}
-FEATURES_EFF_WANT = {"strict": {"gpu-validated": 34, "gpu-implemented": 74}, "prod": {"gpu-implemented": 108},
+FEATURES_STATUS_WANT = {"gpu-validated": 37, "gpu-implemented": 71}
+FEATURES_EFF_WANT = {"strict": {"gpu-validated": 37, "gpu-implemented": 71}, "prod": {"gpu-implemented": 108},
                      "strict_unvalidated_arch": {"gpu-implemented": 108}}
 FEATURES_ARCHS_WANT = ["61", "120"]   # S1: a promotion commit sets this AND CMakeLists.txt AND features.yaml (selftest: archs_want_is_configured)
 UNVALIDATED_PROBE_ARCH = "90"  # an arch outside every validated list: the must-fail / extra-arch mutant of the selftest (S1)
@@ -1243,9 +1243,9 @@ def yaml_arch_text(archs):
 
 
 def features_counts_ok(d, archs_want=None):
-    """check_features.py counts: exactly 34 gpu-validated + 74 gpu-implemented (strict) / 108 gpu-implemented (prod) / 108
+    """check_features.py counts: exactly 37 gpu-validated + 71 gpu-implemented (strict) / 108 gpu-implemented (prod) / 108
     gpu-implemented on a CUDA arch outside SWG_VALIDATED_CUDA_ARCHS (strict_unvalidated_arch, M1_PROMOTE_DECISION §6e),
-    108 yaml rows == 108 code rows, every count a real int (34.0 or a bool is rejected), exactly these three profiles (a
+    108 yaml rows == 108 code rows, every count a real int (37.0 or a bool is rejected), exactly these three profiles (a
     missing or extra key fails), the validated arch list exactly FEATURES_ARCHS_WANT and the CMake arch cap actually checked."""
     def ints(m):
         return isinstance(m, dict) and all(is_int(v) for v in m.values())
@@ -1267,7 +1267,7 @@ def step_features(t):
         d = {"parse_error": "not an object"}
     ok = (rc == 0 and d.get("ok") is True and features_counts_ok(d)
           and d.get("scope_errors") == [] and (d.get("validated_scope") or {}).get("fp_profile") == "strict")
-    t.check("rows_scope_cap_34_74_strict", ok, d)
+    t.check("rows_scope_cap_37_71_strict", ok, d)
     rc2, o2 = sh([sys.executable, "-I", t.p("tests", "m1a", "check_features.py"), "--selftest"], timeout=600)
     try:
         d2 = loads_strict(o2.strip().splitlines()[-1])
@@ -1454,7 +1454,7 @@ EXPECTED_STEPS = (["selftest", "oracle_serial"] + BUILD_STEPS + ["ap_prod_host",
 
 def expected_ap():
     e = ["prod_host.release_prod_host_links_libswg_host_prod"]
-    e += ["features.rows_scope_cap_34_74_strict", "features.multi_arch_selftest"]
+    e += ["features.rows_scope_cap_37_71_strict", "features.multi_arch_selftest"]
     e += [f"admit_unit.{k[0]}.all_arms_probes_pass" for k in ADMIT_BINS]
     e += [f"hotfix_unit.m1pos_unit_{k}.10e_10f" for k in ("strict", "prod")]
     e += ["hotfix_m1a_admit.capsule"] + [f"hotfix_m1a_admit.m1a_admit_{b}.kscip_covered_swpsel_sector_refused"
@@ -1872,7 +1872,7 @@ def selftest():
         w4 = os.path.join(tmp, "s4")
         ns = argparse.Namespace(root=root, work=w4, serial="", step="features", sha=sha, key=K)
         t4 = T(ns)
-        t4.check("rows_scope_cap_34_74_strict", True, {})
+        t4.check("rows_scope_cap_37_71_strict", True, {})
         ctrl = t4.finish() and done_valid(w4, "features", sha, K) and not done_valid(w4, "features", sha, K120)
         good_c, good_d = open(checks_path(w4, "features")).read(), open(os.path.join(w4, "features.done")).read()
         acc = []
@@ -1883,13 +1883,13 @@ def selftest():
                                 "done_dup": (good_c, good_d.rstrip()[:-1] + ', "ok": true}'),
                                 "done_other_key": (good_c, good_d.replace(K, K120)),
                                 "done_no_key": (good_c, dumps({k: v for k, v in loads_strict(good_d).items() if k != "key"})),
-                                "done_check_renamed": (good_c, good_d.replace("rows_scope_cap_34_74_strict", "rows_scope_cap_22_strict"))}.items():
+                                "done_check_renamed": (good_c, good_d.replace("rows_scope_cap_37_71_strict", "rows_scope_cap_22_strict"))}.items():
             wr(checks_path(w4, "features"), ctxt)
             wr(os.path.join(w4, "features.done"), dtxt)
             if done_valid(w4, "features", sha, K):
                 acc.append(k)
         t4n = T(argparse.Namespace(root=root, work=os.path.join(tmp, "s4n"), serial="", step="features", sha=sha, key=None))
-        t4n.check("rows_scope_cap_34_74_strict", True, {})
+        t4n.check("rows_scope_cap_37_71_strict", True, {})
         t4n.finish()
         nokey = os.path.exists(os.path.join(tmp, "s4n", "features.done"))
         probe("check_records_and_done_strict_and_keyed", ctrl is True and not acc and not nokey,
@@ -2180,7 +2180,7 @@ def selftest():
         wr(os.path.join(w10, "steps.jsonl"), dumps({"step": "selftest", "sha": sha, "key": idt["key_src"]["digest"], "rc": 0}) + "\n")
         wr(os.path.join(w10, "selftest.step_ok"), dumps({"step": "selftest", "sha": sha, "key": idt["key_src"]["digest"], "rc": 0}))
         t10 = T(argparse.Namespace(root=root, work=w10, serial="", step="features", sha=sha, key=K))
-        t10.check("rows_scope_cap_34_74_strict", True, {})
+        t10.check("rows_scope_cap_37_71_strict", True, {})
         t10.check("bogus_extra", True, {})
         t10.finish()
         nos = os.path.join(tmp, "noserial")
@@ -2277,11 +2277,11 @@ def selftest():
                 pass
         wr(os.path.join(tmp, "kv.txt"), "# c\nexe_sha256: abc\n")
         probe("kv_file_strict", not kacc and kv_file(os.path.join(tmp, "kv.txt")) == {"exe_sha256": "abc"}, {"accepted": kacc})
-        # 13. step_features: 34 + 74 rows, three exact profiles incl. strict_unvalidated_arch, real ints, 108 == 108 rows,
+        # 13. step_features: 37 + 71 rows, three exact profiles incl. strict_unvalidated_arch, real ints, 108 == 108 rows,
         #     validated arch list exactly FEATURES_ARCHS_WANT (the configured list), cmake_checked is True
-        fgood = {"status_counts": {"gpu-validated": 34, "gpu-implemented": 74}, "cmake_checked": True, "yaml_rows": 108,
+        fgood = {"status_counts": {"gpu-validated": 37, "gpu-implemented": 71}, "cmake_checked": True, "yaml_rows": 108,
                  "code_rows": 108, "validated_cuda_archs": list(FEATURES_ARCHS_WANT),
-                 "effective_status_counts": {"strict": {"gpu-validated": 34, "gpu-implemented": 74}, "prod": {"gpu-implemented": 108},
+                 "effective_status_counts": {"strict": {"gpu-validated": 37, "gpu-implemented": 71}, "prod": {"gpu-implemented": 108},
                                              "strict_unvalidated_arch": {"gpu-implemented": 108}}}
 
         def eff(**kw):
@@ -2292,18 +2292,19 @@ def selftest():
                 else:
                     e[k] = v
             return dict(fgood, effective_status_counts=e)
-        facc = [k for k, d in {"float": dict(fgood, status_counts={"gpu-validated": 34.0, "gpu-implemented": 74}),
+        facc = [k for k, d in {"float": dict(fgood, status_counts={"gpu-validated": 37.0, "gpu-implemented": 71}),
                                "stale_22": dict(fgood, status_counts={"gpu-validated": 22}),
+                               "stale_34": dict(fgood, status_counts={"gpu-validated": 34, "gpu-implemented": 74}),
                                "eff_stale_22": eff(strict={"gpu-validated": 22}, prod={"gpu-implemented": 22},
                                                    strict_unvalidated_arch={"gpu-implemented": 22}),
-                               "eff_float": eff(strict={"gpu-validated": 34.0, "gpu-implemented": 74}),
+                               "eff_float": eff(strict={"gpu-validated": 37.0, "gpu-implemented": 71}),
                                "eff_prod_float": eff(prod={"gpu-implemented": 108.0}),
-                               "eff_prod_leak": eff(prod={"gpu-validated": 34, "gpu-implemented": 74}),
-                               "bool": dict(fgood, status_counts={"gpu-validated": True, "gpu-implemented": 74}),
-                               "33": dict(fgood, status_counts={"gpu-validated": 33, "gpu-implemented": 75}),
+                               "eff_prod_leak": eff(prod={"gpu-validated": 37, "gpu-implemented": 71}),
+                               "bool": dict(fgood, status_counts={"gpu-validated": True, "gpu-implemented": 71}),
+                               "36": dict(fgood, status_counts={"gpu-validated": 36, "gpu-implemented": 72}),
                                "eff_missing": {k: v for k, v in fgood.items() if k != "effective_status_counts"},
                                "unval_arch_missing": eff(strict_unvalidated_arch=None),
-                               "unval_arch_validated": eff(strict_unvalidated_arch={"gpu-validated": 34, "gpu-implemented": 74}),
+                               "unval_arch_validated": eff(strict_unvalidated_arch={"gpu-validated": 37, "gpu-implemented": 71}),
                                "unval_arch_107": eff(strict_unvalidated_arch={"gpu-implemented": 107}),
                                "unval_arch_float": eff(strict_unvalidated_arch={"gpu-implemented": 108.0}),
                                "unval_arch_bool": eff(strict_unvalidated_arch={"gpu-implemented": True}),

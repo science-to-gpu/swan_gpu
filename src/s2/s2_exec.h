@@ -12,6 +12,7 @@
 #include "s2/s2_case.h"
 #include "s2/s2_geom.h"
 #include "s2/s2_model.h"
+#include "s2/s2_xnl_hoist.h"
 
 namespace swg {
 namespace s2 {
@@ -23,6 +24,12 @@ namespace s2 {
 bool s2_cuda_available();
 bool s2_solve_cpu(const S2Case& c, S2State* state, std::string* err, uint32_t perm_seed = 0u);
 bool s2_solve_cuda(const S2Case& c, S2State* state, std::string* err, uint32_t perm_seed = 0u);
+struct S2IterLog;
+// ADR-0008 extended entry points with explicit hoisting, shadow validation, mode/lag, and pluggable hook controls.
+bool s2_solve_cpu_xnl(const S2Case& c, const S2XnlRunOptions& xopt, S2State* state, std::string* err,
+                      uint32_t perm_seed = 0u, S2IterLog* log = nullptr);
+bool s2_solve_cuda_xnl(const S2Case& c, const S2XnlRunOptions& xopt, S2State* state, std::string* err,
+                       uint32_t perm_seed = 0u, S2IterLog* log = nullptr);
 
 // Per-iteration convergence record of a solve (SWCOMP's ACCUR / wet-point count / IACCUR after every iteration,
 // swancom1.ftn:2270-2352), consumed by the hosted PRINT of the session (host/src/swghost.f90 SOLVE_PRINT).

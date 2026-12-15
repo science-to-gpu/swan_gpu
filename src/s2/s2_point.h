@@ -1953,6 +1953,7 @@ SWG_FN void s2_phase_xnl_prep(const S2DeviceViews* vp, S2SweepArgs sa, int32_t i
   const S2DeviceViews& v = *vp;
   const S2Params& p = v.p;
   if (p.igen == 4 || !(sa.iquad_eff == 51 || sa.iquad_eff == 52 || sa.iquad_eff == 53)) return;
+  if (sa.xnl_hoisted && !sa.xnl_shadow) return;
   const S2WsLayout& ws = v.ws;
   real* const wr = v.slots_r + static_cast<int64_t>(slot_id) * ws.total_reals;
   int32_t* const wi = v.slots_i32 + static_cast<int64_t>(slot_id) * ws.total_i32;
@@ -1985,9 +1986,11 @@ SWG_FN void s2_phase_xnl_prep(const S2DeviceViews* vp, S2SweepArgs sa, int32_t i
   const real eff_depth = (cfg.iquad == 1 || cfg.iquad == 2) ? cfg.q_maxdepth : dep;
 
   if (eff_depth < cfg.q_mindepth) {
-    real* const mem = v.memnl4 + static_cast<int64_t>(k1 - 1) * nb;
+    real* const mem = (sa.xnl_hoisted && sa.xnl_shadow && v.xnl_shadow_ref)
+                          ? (v.xnl_shadow_ref + static_cast<int64_t>(slot_id) * nb)
+                          : (v.memnl4 + static_cast<int64_t>(k1 - 1) * nb);
     lane.for_bins(nb, [&](int32_t bi) { mem[bi] = real(0.0f); });
-    if (lane.leader()) meta[kS2I_XnlTabIdx] = -1;
+    if (lane.leader()) meta[kS2I_XnlTabIdx] = (sa.xnl_hoisted && sa.xnl_shadow) ? -3 : -1;
     lane.barrier();
     return;
   }
@@ -2035,6 +2038,7 @@ SWG_FN void s2_phase_xnl_stage1(const S2DeviceViews* vp, S2SweepArgs sa, int32_t
   const S2DeviceViews& v = *vp;
   const S2Params& p = v.p;
   if (p.igen == 4 || !(sa.iquad_eff == 51 || sa.iquad_eff == 52 || sa.iquad_eff == 53)) return;
+  if (sa.xnl_hoisted && !sa.xnl_shadow) return;
   const S2WsLayout& ws = v.ws;
   real* const wr = v.slots_r + static_cast<int64_t>(slot_id) * ws.total_reals;
   int32_t* const wi = v.slots_i32 + static_cast<int64_t>(slot_id) * ws.total_i32;
@@ -2067,13 +2071,76 @@ SWG_FN void s2_phase_xnl_stage1(const S2DeviceViews* vp, S2SweepArgs sa, int32_t
   lane.barrier();
 }
 
+// ADR-0008 FILNL3-only sweep phase for hoisted XNL (checks generation-tagged XnlMemnl4View).
 template <bool kMutants, class Lane>
-SWG_FN void s2_phase_xnl_stage2_fin(const S2DeviceViews* vp, S2SweepArgs sa, int32_t, int32_t,
+SWG_FN void s2_phase_xnl_filnl3(const S2DeviceViews* vp, S2SweepArgs sa, int32_t ix1, int32_t iy1,
+                                int32_t slot_id, Lane lane) {
+  const S2DeviceViews& v = *vp;
+  const S2Params& p = v.p;
+  if (p.igen == 4 || !(sa.iquad_eff == 51 || sa.iquad_eff == 52 || sa.iquad_eff == 53)) return;
+  const S2WsLayout& ws = v.ws;
+  real* const wr = v.slots_r + static_cast<int64_t>(slot_id) * ws.total_reals;
+  int32_t* const wi = v.slots_i32 + static_cast<int64_t>(slot_id) * ws.total_i32;
+  const int32_t* const meta = wi + ws.i_meta;
+  if (meta[kS2I_EarlyExit] != 0) return;
+
+  const real* const scal = wr + ws.scal;
+  if (!snl2_ursell_active(scal[kS2S_Ursell], p.triad.ptriad[2])) return;
+
+  const int32_t k1 = meta[kS2I_Kcgrd0];
+  const int32_t k0 = k1 - 1;
+  const int32_t mdc = p.mdc;
+  const int32_t nb = p.nb;
+  const int32_t isstop = meta[kS2I_Isstop];
+  const int32_t* const idcmin = wi + ws.i_idcmin;
+  const int32_t* const idcmax = wi + ws.i_idcmax;
+
+  const bool bypass_gen =
+      kMutants && (sa.xnl_crown_mutant == phys::xnl::kXnlCrownMutStaleGen);
+  const bool view_gen_ok = v.xnl_memnl4_view.active && (v.xnl_memnl4_view.memnl4 != nullptr) &&
+                           (v.xnl_memnl4_view.generation == sa.xnl_expected_gen);
+  const bool must_be_hoisted =
+      phys::xnl::xnl_should_recompute(sa.iter, sa.swpdir, ix1, iy1, p.mxc, p.oned != 0);
+  const bool pt_gen_ok =
+      (!must_be_hoisted) || (!v.xnl_pt_gen) || (v.xnl_pt_gen[k0] == sa.xnl_expected_gen);
+  if (!bypass_gen && (!view_gen_ok || (!sa.xnl_shadow && !pt_gen_ok))) {
+    if (lane.leader()) s2_count_add(v.counters, kS2CntXnlErr, 1ull);
+    lane.barrier();
+    return;
+  }
+
+  const real* const mem_base = v.xnl_memnl4_view.memnl4 ? v.xnl_memnl4_view.memnl4 : v.memnl4;
+  if (!mem_base) {
+    if (lane.leader()) s2_count_add(v.counters, kS2CntXnlErr, 1ull);
+    lane.barrier();
+    return;
+  }
+
+  const real* const ac2_pt = v.ac2 + static_cast<int64_t>(k0) * nb;
+  const real* const mem = mem_base + static_cast<int64_t>(k0) * nb;
+  real* const imatra = wr + ws.imatra;
+  real* const imatda = wr + ws.imatda;
+  real* const r0_q = p.ladds ? s2_ad_plane(wr, ws, nb, 18) : nullptr;
+  real* const r1_q = p.ladds ? s2_ad_plane(wr, ws, nb, 22) : nullptr;
+
+  using XnlLane = S2XnlLaneAdapter<Lane>;
+  XnlLane xlane{lane};
+  const int32_t fil_mut = kMutants ? sa.xnl_crown_mutant : phys::xnl::kXnlMutNone;
+  phys::xnl::xnl_filnl3_point<XnlLane, kMutants>(xlane, mdc, isstop, idcmin, idcmax, ac2_pt, mem,
+                                                 imatra, imatda, r0_q, r1_q, fil_mut);
+}
+
+template <bool kMutants, class Lane>
+SWG_FN void s2_phase_xnl_stage2_fin(const S2DeviceViews* vp, S2SweepArgs sa, int32_t ix1, int32_t iy1,
                                     int32_t slot_id, Lane lane) {
   using namespace math::detail;
   const S2DeviceViews& v = *vp;
   const S2Params& p = v.p;
   if (p.igen == 4 || !(sa.iquad_eff == 51 || sa.iquad_eff == 52 || sa.iquad_eff == 53)) return;
+  if (sa.xnl_hoisted && !sa.xnl_shadow) {
+    s2_phase_xnl_filnl3<kMutants>(vp, sa, ix1, iy1, slot_id, lane);
+    return;
+  }
   const S2WsLayout& ws = v.ws;
   real* const wr = v.slots_r + static_cast<int64_t>(slot_id) * ws.total_reals;
   int32_t* const wi = v.slots_i32 + static_cast<int64_t>(slot_id) * ws.total_i32;
@@ -2092,6 +2159,9 @@ SWG_FN void s2_phase_xnl_stage2_fin(const S2DeviceViews* vp, S2SweepArgs sa, int
   const int32_t* const idcmax = wi + ws.i_idcmax;
   const real* const ac2_pt = v.ac2 + static_cast<int64_t>(k1 - 1) * nb;
   real* const mem = v.memnl4 + static_cast<int64_t>(k1 - 1) * nb;
+  real* const dst_mem = (sa.xnl_hoisted && sa.xnl_shadow && v.xnl_shadow_ref)
+                            ? (v.xnl_shadow_ref + static_cast<int64_t>(slot_id) * nb)
+                            : mem;
   real* const imatra = wr + ws.imatra;
   real* const imatda = wr + ws.imatda;
   real* const r0_q = p.ladds ? s2_ad_plane(wr, ws, nb, 18) : nullptr;
@@ -2132,15 +2202,67 @@ SWG_FN void s2_phase_xnl_stage2_fin(const S2DeviceViews* vp, S2SweepArgs sa, int
             aquad, v.spcsig, v.spcdir, msc, mdc, dep, cfg.q_grav, dsig_sc, &fev, cfg.mutant);
         for (int32_t i = 0; i < nb; ++i) xnl_out[i] = mul_f(xnl_out[i], q_dfac);
       }
-      phys::xnl::xnl_transpose_xnl_to_swan(xnl_out, mem, mdc, msc);
+      phys::xnl::xnl_transpose_xnl_to_swan(xnl_out, dst_mem, mdc, msc);
     }
     lane.barrier();
   }
 
+  // Validation shadow comparator: bit-compare hoisted MEMNL4 vs live in-sweep SWINTFXNL
+  if (sa.xnl_hoisted && sa.xnl_shadow && (ti >= 0 || ti == -3) && v.xnl_shadow_stats && v.xnl_shadow_ref) {
+    if (lane.leader()) {
+      const real* const ref_mem = v.xnl_shadow_ref + static_cast<int64_t>(slot_id) * nb;
+      uint64_t mm = 0ull;
+      int32_t first_b = -1;
+      uint32_t first_hb = 0u, first_rb = 0u;
+      for (int32_t b = 0; b < nb; ++b) {
+        const uint32_t hb = math::detail::f32_to_u32(mem[b]);
+        const uint32_t rb = math::detail::f32_to_u32(ref_mem[b]);
+        if (hb != rb) {
+          if (mm == 0ull) {
+            first_b = b;
+            first_hb = hb;
+            first_rb = rb;
+          }
+          ++mm;
+        }
+      }
+#if defined(__CUDA_ARCH__)
+      atomicAdd(reinterpret_cast<unsigned long long*>(&v.xnl_shadow_stats->shadow_bins_checked),
+                static_cast<unsigned long long>(nb));
+      if (mm > 0ull) {
+        const unsigned long long prev = atomicAdd(
+            reinterpret_cast<unsigned long long*>(&v.xnl_shadow_stats->shadow_mismatch),
+            static_cast<unsigned long long>(mm));
+        if (prev == 0ull) {
+          v.xnl_shadow_stats->first_mismatch_pt = k1 - 1;
+          v.xnl_shadow_stats->first_mismatch_bin = first_b;
+          v.xnl_shadow_stats->first_hoist_bits = first_hb;
+          v.xnl_shadow_stats->first_ref_bits = first_rb;
+        }
+      }
+#else
+      v.xnl_shadow_stats->shadow_bins_checked += static_cast<uint64_t>(nb);
+      if (mm > 0ull) {
+        if (v.xnl_shadow_stats->shadow_mismatch == 0ull) {
+          v.xnl_shadow_stats->first_mismatch_pt = k1 - 1;
+          v.xnl_shadow_stats->first_mismatch_bin = first_b;
+          v.xnl_shadow_stats->first_hoist_bits = first_hb;
+          v.xnl_shadow_stats->first_ref_bits = first_rb;
+        }
+        v.xnl_shadow_stats->shadow_mismatch += mm;
+      }
+#endif
+    }
+    lane.barrier();
+    s2_phase_xnl_filnl3<kMutants>(vp, sa, ix1, iy1, slot_id, lane);
+    return;
+  }
+
   using XnlLane = S2XnlLaneAdapter<Lane>;
   XnlLane xlane{lane};
-  phys::xnl::xnl_filnl3_point<XnlLane, false>(xlane, mdc, isstop, idcmin, idcmax, ac2_pt, mem,
-                                              imatra, imatda, r0_q, r1_q);
+  const int32_t fil_mut = kMutants ? sa.xnl_crown_mutant : phys::xnl::kXnlMutNone;
+  phys::xnl::xnl_filnl3_point<XnlLane, kMutants>(xlane, mdc, isstop, idcmin, idcmax, ac2_pt, mem,
+                                                 imatra, imatda, r0_q, r1_q, fil_mut);
 }
 
 // =========================================================================================================

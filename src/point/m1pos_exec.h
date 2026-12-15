@@ -6,10 +6,14 @@
 #include <memory>
 #include <string>
 
+#include "phys/xnl/xnl_plan_contract.h"
 #include "point/m1pos_case.h"
 #include "point/texec.h"
 
 namespace swg {
+
+using M1PosXnlEvalFn = phys::xnl::XnlPlanStatus (*)(const phys::xnl::XnlHoistLaunchArgs& args, void* backend_ctx,
+                                                    void* stream_or_null, std::string* err);
 
 enum class M1Qtl2Mode : int32_t {
   Auto = 0,         // Precompute stored DCTA QTL2 on device when <= 256 MiB and within budget; else OTF fallback
@@ -110,6 +114,14 @@ class M1PosExec : public TExec {
   virtual bool stored_qtl2_active() const { return false; }
   virtual bool no_dia_active() const { return false; }
   virtual bool smem_tile_active() const { return false; }
+  // ADR-0008 hoisted XNL (IQUAD=51/52/53) diagnostics & test/integration hooks
+  virtual bool xnl_memnl4_active() const { return false; }
+  virtual uint64_t xnl_generation() const { return 0; }
+  virtual uint32_t xnl_crown_events() const { return 0u; }
+  virtual uint64_t xnl_plan_device_bytes() const { return 0ull; }
+  virtual bool set_xnl_crown_mutant(int32_t, std::string* err) { return unsupported(err, "set_xnl_crown_mutant"); }
+  virtual void set_xnl_force_stale_gen(bool) {}
+  virtual void set_xnl_eval_hook(M1PosXnlEvalFn, void*) {}
 
   // Base TExec methods not applicable to stationary M1-POS
   bool upload_cols(int32_t, const real*, std::string* err) override { return unsupported(err, "upload_cols (use upload_m1cols)"); }
