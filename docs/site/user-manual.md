@@ -187,6 +187,17 @@ Capture a capsule from `swangpu` (`SWG_CAPSULE=/tmp/cap swangpu`) and replay it 
 ./build/cuda/swg-replay --dump-phases /tmp/cap.0001.swgc --out phases.spl --backend cuda
 ```
 
+### `swg_viz` — 3D & Game-Engine Visualization Bridge (`SWG-VIZ/1`)
+
+Convert regular, axis-aligned Cartesian SWAN 41.51 or `swangpu` `BLOCK` (`LAYOUT 3`) `.mat` outputs (plus optional `SPECOUT SPEC2D`, `INPUT`, and bathymetry) into strict `SWG-VIZ/1` JSON and north-up 16-bit/8-bit PNG texture packs for Unreal Engine 5, Blender, WebGPU, Unity, and Godot (pure Python 3 stdlib; added on `main` post-`v2.2.0`):
+
+```bash
+PYTHONPATH=tools python3 -B -m swg_viz export --mat wavefield.mat --input INPUT --out scene.json --textures-dir textures/
+PYTHONPATH=tools python3 -B -m swg_viz validate scene.json --textures-dir textures/
+```
+
+See [3D Visualization Bridge](3d-visualization.md) for full schema, channel-packing, and shader recipes.
+
 ---
 
 ## 6. Troubleshooting

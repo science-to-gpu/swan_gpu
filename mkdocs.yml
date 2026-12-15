@@ -64,6 +64,7 @@ nav:
   - User Manual: user-manual.md
   - Feature Matrix: feature-matrix.md
   - Inverse & Nesting: inverse-and-nesting.md
+  - 3D Visualization Bridge: 3d-visualization.md
   - Architecture: architecture.md
   - AI Agent Guide: ai-agent-guide.md
   - Release Policy: release-policy.md

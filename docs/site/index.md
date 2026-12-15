@@ -104,6 +104,14 @@
 
     [Inverse & Nesting →](inverse-and-nesting.md)
 
+-   **3D & Game-Engine Visualization (`SWG-VIZ/1`)**
+
+    ---
+
+    Generic Python stdlib bridge (`tools/swg_viz/`) converting SWAN `.mat` + `SPEC2D` outputs into strict JSON and 16-bit PNG texture packs for UE5, Blender, WebGPU, Unity, and Godot.
+
+    [3D Visualization Bridge →](3d-visualization.md)
+
 -   **AI Agent Reference (`llms.txt`)**
 
     ---

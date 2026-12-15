@@ -278,12 +278,25 @@ See the full **[Feature Coverage Matrix](https://science-to-gpu.github.io/swan_g
 
 ---
 
+## 3D & Game-Engine Visualization Bridge (`SWG-VIZ/1`)
+
+`tools/swg_viz/` *(added on `main` post-`v2.2.0`, bundled in the next numbered release; pure Python 3 stdlib only, zero solver changes)* converts regular, axis-aligned Cartesian SWAN 41.51 / `SWAN_GPU` `BLOCK` (`LAYOUT 3`) `.mat` outputs (plus optional `SPECOUT SPEC2D` 2D directional spectrum, `INPUT`, and bathymetry) into strict finite `SWG-VIZ/1` JSON and north-up lossless 16-bit/8-bit PNG texture packs (`bathymetry`, `bed_slope`, `hs`, `tp`, circular-safe `dir_sincos`, `breaking` with `qb`/`dissurf`/Iribarren `xi`, `ubot`, and raw `.f32` spectra) with texel-center UVs for **Unreal Engine 5**, **Blender**, **WebGPU / Three.js**, **Unity**, and **Godot**:
+
+```bash
+PYTHONPATH=tools python3 -B -m swg_viz export --mat wavefield.mat --input INPUT --out scene.json --textures-dir textures/
+PYTHONPATH=tools python3 -B -m swg_viz validate scene.json --textures-dir textures/
+```
+
+See the **[3D Visualization Bridge Guide](https://science-to-gpu.github.io/swan_gpu/3d-visualization/)** for the `SWG-VIZ/1` schema, direction/UV conventions, and UE5 / Blender / WebGPU integration recipes.
+
+---
+
 ## Documentation & AI-Agent Discovery
 
 Full searchable documentation (modernized after the official SWAN User Manual) is hosted on GitHub Pages:
 
 - **Full Documentation Site:** **[https://science-to-gpu.github.io/swan_gpu/](https://science-to-gpu.github.io/swan_gpu/)**
-  - [Getting Started](https://science-to-gpu.github.io/swan_gpu/getting-started/) · [Validation Suite](https://science-to-gpu.github.io/swan_gpu/validation/) · [Benchmarks & Fidelity](https://science-to-gpu.github.io/swan_gpu/benchmarks/) · [User Manual](https://science-to-gpu.github.io/swan_gpu/user-manual/) · [Feature Matrix](https://science-to-gpu.github.io/swan_gpu/feature-matrix/) · [Inverse & Nesting (`swg-serve`)](https://science-to-gpu.github.io/swan_gpu/inverse-and-nesting/) · [Architecture](https://science-to-gpu.github.io/swan_gpu/architecture/) · [Release Policy](https://science-to-gpu.github.io/swan_gpu/release-policy/)
+  - [Getting Started](https://science-to-gpu.github.io/swan_gpu/getting-started/) · [Validation Suite](https://science-to-gpu.github.io/swan_gpu/validation/) · [Benchmarks & Fidelity](https://science-to-gpu.github.io/swan_gpu/benchmarks/) · [User Manual](https://science-to-gpu.github.io/swan_gpu/user-manual/) · [Feature Matrix](https://science-to-gpu.github.io/swan_gpu/feature-matrix/) · [Inverse & Nesting (`swg-serve`)](https://science-to-gpu.github.io/swan_gpu/inverse-and-nesting/) · [3D Visualization](https://science-to-gpu.github.io/swan_gpu/3d-visualization/) · [Architecture](https://science-to-gpu.github.io/swan_gpu/architecture/) · [Release Policy](https://science-to-gpu.github.io/swan_gpu/release-policy/)
 
 > **Using SWAN_GPU with AI Agents (`llms.txt`)**
 > SWAN_GPU ships first-class machine-readable documentation for AI coding and scientific agents:

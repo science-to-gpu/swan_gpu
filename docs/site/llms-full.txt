@@ -246,3 +246,19 @@ Namespace `swg::batch`:
 3. **`grid.type=regular is gpu-implemented`:** Either you invoked the parked `prod` DSO (`libswg_host_prod.so`) or compiled for a CUDA arch outside `SWG_VALIDATED_CUDA_ARCHS` (`"61;120"` in `v2.2.0`). Use strict `swangpu`, or test with `val/host/swangpu` + `SWG_ADMIT=implemented`.
 4. **Localizing any discrepancy:** Run `SWG_CAPSULE=/tmp/cap swangpu`, then `swg-replay --dump-phases /tmp/cap.0001.swgc --out cpu.spl --backend cpu` and `--backend cuda`, then `swg-replay --diff-phases cpu.spl gpu.spl`.
 5. **Cold-verify warm starts:** Always verify `ICOND=4` warm-started inverse finalists with `kFpInitCold` against serial `swan.exe`.
+
+---
+
+## 8. 3D & Game-Engine Visualization Bridge (`tools/swg_viz/`, `SWG-VIZ/1`)
+
+Added on `main` after the immutable `v2.2.0` release tag (bundled in the next numbered release; offline post-processing only, zero changes to solver `src/`, `host/`, `features.yaml`, or `VERSION`). Python 3 standard library only (runs from repository `tools/` using `swgcmp.strictjson`).
+
+- **CLI:**
+  - `PYTHONPATH=tools python3 -B -m swg_viz export --mat <file.mat> [--spec <file.spc>] [--input <INPUT>] [--bottom <file.bot>] [--out-nx N --out-ny M] --out <scene.json> [--textures-dir <dir>]` (also repeatable `--case mat=...` and nonstationary multi-frame `.mat` auto-expansion or `--frame <ts|idx>`)
+  - `PYTHONPATH=tools python3 -B -m swg_viz validate <scene.json> [--max-bytes N] [--textures-dir <dir>]`
+  - `PYTHONPATH=tools python3 -B -m swg_viz selftest` (or `python3 -I -B -m unittest discover -s tools/swg_viz -t tools -v`)
+- **Outputs:**
+  - Regular, axis-aligned Cartesian SWAN `BLOCK` (`LAYOUT 3`) `.mat` grids only (reversed `LAYOUT 1`, rotated `CGRID`, curvilinear, and `COORD SPHERICAL` refused fail-closed).
+  - Strict finite `SWG-VIZ/1` JSON (`uint16`/`uint8` little-endian base64 rasters with linear `[min, max]` decode, `depmin`-gated wet masks, wet-only `bed_slope` & per-scenario Iribarren `iribarren`, circular-safe `sin`/`cos` resampled `dir_deg` in `[0, 360)`, and optional embedded `spectrum_2d` `float32[nf, ndir]`).
+  - Optional `--textures-dir` north-up (`row 0 = j = ny - 1`) lossless 8-bit/16-bit PNGs with exact texel-center UVs (`textures_manifest.json` + pixel-bound validation) ready for Unreal Engine 5, Blender, WebGPU, Unity, and Godot.
+- **Full guide:** <https://science-to-gpu.github.io/swan_gpu/3d-visualization/>

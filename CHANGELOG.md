@@ -26,6 +26,9 @@ Every performance and fidelity figure is labeled `[M]` (measured — stating whe
   - Defense-in-depth fail-closed release gate: Cartesian stationary `PRECOR` full-circle `LADDS=0` `GEN3 WESTH` `IQUAD=51/52/53` runs on release `host/swangpu` without `SWG_ADMIT`, while S2-only `IQUAD=51–53` decks (`ICUR=1`, `ICOND=4`, `NSTATC=1`, `GEN3 KOMEN`, `1D`, `LADDS=1`, `LPREDT` cold-start, spherical `KSPHER=1`), `xnl4v5.cfg`, `SWG_XNL_MODE=fast`, `SWG_XNL_LAG`, and `prod` DSOs remain refused fail-closed.
 - **Documentation & Charts:** Added `docs/site/data/xnl_crown.json`, `docs/site/scripts/render_xnl_charts.py`, and two new publication charts (`xnl_4wave_speedup.{svg,png}`, `xnl_4wave_validation.{svg,png}`, bringing the site to `11` charts total), enforced by `docs/site/scripts/check_docs.py`.
 
+### Post-tag addition on main
+- **Generic 3D & Game-Engine Visualization Bridge (`tools/swg_viz/`, `SWG-VIZ/1`):** Added on `main` after the immutable `v2.2.0` tag (will be bundled in the next numbered release; zero changes to `VERSION`, `src/`, `host/`, `features.yaml`, or solver bit-exactness). Pure Python 3 stdlib converter (`export`, `validate`, `selftest`) turning regular, axis-aligned Cartesian SWAN 41.51 / `SWAN_GPU` `BLOCK` (`LAYOUT 3`) `.mat` outputs, optional `SPECOUT SPEC2D` spectra, `INPUT`, and bathymetry into strict finite `SWG-VIZ/1` JSON and north-up lossless 16-bit/8-bit PNG texture packs with texel-center UVs and pixel-bound validation for Unreal Engine 5, Blender, WebGPU, Unity, and Godot, documented in `docs/site/3d-visualization.md`.
+
 ---
 
 ## [v2.1.1] — 2026-12-14

@@ -27,6 +27,8 @@ Development happens in an internal working repository with full engineering hist
 4. **Fail-closed secret & private-data audit:** Scans every file in the exported tree and refuses to complete if any secret token, private key, LAN IP, or developer-machine path is detected.
 5. **Verify single-source `VERSION` & emit `RELEASE_MANIFEST.json`:** Enforces fail-closed parity across root `VERSION`, `README.md` line 1, and `RELEASE_MANIFEST.json`, and records release version, source commit SHA, pinned SWAN 41.51 tarball SHA-256, validated CUDA architectures, and export file count/digest.
 
+Published git tags are immutable and never moved; occasional owner-authorized documentation or offline post-processing tool additions (with zero changes to `src/`, `host/`, `features.yaml`, or `VERSION`) may land on `main` between numbered releases and are bundled into the next tagged release.
+
 ---
 
 ## 3. Mandatory Validation Gates Before Any Tag
