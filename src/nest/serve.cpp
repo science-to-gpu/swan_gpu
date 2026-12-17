@@ -1359,6 +1359,8 @@ std::string Server::op_load_m1pos(const JVal& r, std::string* o) {
   if (!(e = admit_m1pos_capsule(ent->cap, &ent->admission)).empty()) return e;
   if (!load_m1pos_input(CapsuleSource(ent->cap), &ent->in, &err)) return err;
   if (!m1pos_admissible(ent->in, &err)) return err;
+  if (ent->in.t.nstatc != 0 || ent->in.t.dyndep != 0 || ent->in.t.propsc == 3)
+    return "swg-serve requires a stationary capsule (NSTATC == 0, DYNDEP == 0, PROPSC != 3)";
   M1PosBuildOptions bopt;
   if (!build_m1pos_tables(ent->in, bopt, &ent->tab, &err)) return err;
 
@@ -1704,6 +1706,8 @@ std::string Server::p4_side_bind(const P4Side& sd, bool nest, const std::vector<
     M1PosInput in;
     if (!load_m1pos_input(CapsuleSource(cap), &in, &err)) return what + err;
     if (!m1pos_admissible(in, &err)) return what + err;
+    if (in.t.nstatc != 0 || in.t.dyndep != 0 || in.t.propsc == 3 || in.t.icond == 4)
+      return what + "swg-serve load_p4 requires a stationary cold-start capsule (NSTATC == 0, DYNDEP == 0, PROPSC != 3, ICOND != 4)";
     const TInput& t = in.t;
     if (t.mcgrd != t0.mcgrd || t.nbins() != t0.nbins() || t.mcmvar != t0.mcmvar || in.varwi != sd.in0.varwi ||
         in.jwx2 != sd.in0.jwx2 || in.jwy2 != sd.in0.jwy2 || t.iwind != t0.iwind)
@@ -1833,6 +1837,8 @@ std::string Server::p4_side_load(P4Side* sd, bool nest, const std::vector<std::s
   if (!(e = admit_m1pos_capsule(*sd->cap0, &sd->admission)).empty()) return side + e;
   if (!load_m1pos_input(CapsuleSource(*sd->cap0), &sd->in0, &err)) return side + err;
   if (!m1pos_admissible(sd->in0, &err)) return side + err;
+  if (sd->in0.t.nstatc != 0 || sd->in0.t.dyndep != 0 || sd->in0.t.propsc == 3 || sd->in0.t.icond == 4)
+    return side + "swg-serve load_p4 requires a stationary cold-start capsule (NSTATC == 0, DYNDEP == 0, PROPSC != 3, ICOND != 4)";
   M1PosBuildOptions bopt;
   if (!build_m1pos_tables(sd->in0, bopt, &sd->tab, &err)) return side + err;
   const TInput& t = sd->in0.t;

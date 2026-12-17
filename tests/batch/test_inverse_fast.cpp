@@ -297,21 +297,24 @@ void part1(const std::string& dir) {
       check(want_refuse == has(r, "feature gate") && r != "CREATED",
             "promoted row " + kv.first + "=" + std::to_string(kv.second) + tag + ": " + r);
     }
-    // (b) gpu-implemented rows (lane m3-nstat-fullphys SP-B: PROPSC=3, ICOND=4, DYNDEP=1):
-    //     refused by a release target whatever SWG_ADMIT says; a validation target under SWG_ADMIT=implemented passes the gate
-    //     (then fails on the missing input / slice predicate)
-    for (const auto& kv : std::vector<std::pair<std::string, int32_t>>{{"PROPSC", 3}, {"ICOND", 4}, {"DYNDEP", 1}}) {
+    // (b) v2.3.0 promoted rows (SP-B: PROPSC=3, ICOND=4, DYNDEP=1 + ITFRE=1; S2: NUMOBS=1, IDIFFR=1):
+    //     pass the row gate in uncapped strict release builds (then fail cleanly on ICOND!=0 / missing capsule inputs /
+    //     stationary-only FullPhysEngine checks — never CREATED); still capped & refused at the feature gate on
+    //     prod / unvalidated arch unless _val + SWG_ADMIT=implemented!
+    for (const auto& kv : std::vector<std::pair<std::string, int32_t>>{
+             {"PROPSC", 3}, {"ICOND", 4}, {"DYNDEP", 1}, {"NUMOBS", 1}, {"IDIFFR", 1}}) {
       auto o = validated_opts();
       auto l2 = lv;
       if (kv.first == "DYNDEP") {
         l2["DYNDEP"] = 1;  // logical option
+        o["ITFRE"] = 1;
       } else {
         o[kv.first] = kv.second;
       }
-      const std::string r = try_create(write_opts_capsule(dir, "impl_" + kv.first, o, l2));
-      const bool want_refuse = !lane;
+      const std::string r = try_create(write_opts_capsule(dir, "promo23_" + kv.first, o, l2));
+      const bool want_refuse = kCapped && !lane;
       check(want_refuse == has(r, "feature gate") && r != "CREATED",
-            "gpu-implemented row " + kv.first + "=" + std::to_string(kv.second) + tag + ": " + r);
+            "v2.3.0 promoted row " + kv.first + "=" + std::to_string(kv.second) + tag + ": " + r);
     }
     // (b1) lane stage2-s2-session-glue (M-S2G): Stage-2 structured rows are gpu-implemented (Merge #58 executor via the
     //      hosted S2Session): a release target refuses them at the gate; a validation target under SWG_ADMIT=implemented
@@ -347,27 +350,21 @@ void part1(const std::string& dir) {
       o["KSPHER"] = 2;  // still cpu-only (IBOT=4 is a gpu-implemented Stage-2 row since M-S2G)
       check(has(try_create(write_opts_capsule(dir, "first", o, lv)), "feature gate"), "gate before ICOND" + tag);
     }
-    // (e) lane m3-nstat-fullphys (critic Pass-1 A1): COMPLETE NSTATC=1 ITERMX=1 BSBT full-physics capsule (every
-    //     individual row is gpu-validated in strict builds, ICOND=0, VARWLV=0). Release FullPhysEngine MUST refuse it
-    //     (never CREATED, never admission=="gpu-validated") even with SWG_ADMIT=implemented; validation targets admit
-    //     it ONLY under SWG_ADMIT=implemented with admission=="gpu-implemented"!
+    // (e) v2.3.0 FullPhysEngine stationary guard: COMPLETE NSTATC=1 ITERMX=1 BSBT full-physics capsule (every
+    //     individual row is gpu-validated in strict builds, ICOND=0, VARWLV=0). FullPhysEngine is ADR-0005's stationary
+    //     inverse engine (spec.ac1=false, JDP1=JDP2=BOTLEV+WLEV) and MUST refuse NSTATC!=0 fail-closed in EVERY build
+    //     (capped builds without lane at feature gate; uncapped builds / lane at FullPhysEngine::create).
     {
       const std::string spb_cap = write_full_nstat_bsbt_capsule(dir, "spb_nstat_itermx1");
       swg::batch::FullPhysEngine e;
       swg::batch::FpConfig cfg;
       std::string err;
       const bool ok = e.create(spb_cap, cfg, &err);
-      if (!lane) {
-        check(!ok, "SP-B NSTATC=1 ITERMX=1 BSBT must be refused by FullPhysEngine" + tag + (ok ? " (CREATED!)" : ": " + err));
-        if (kCapped)
-          check(has(err, "feature gate"), "SP-B capped release refuses at feature gate" + tag + ": " + err);
-        else
-          check(has(err, "gpu-implemented only"), "SP-B strict release refuses at m1pos_admissible" + tag + ": " + err);
-      } else {
-        check(ok && e.admission() == "gpu-implemented",
-              "SP-B val+SWG_ADMIT=implemented admits as gpu-implemented (never gpu-validated)" + tag + ": " +
-                  (ok ? e.admission() : err));
-      }
+      check(!ok, "SP-B NSTATC=1 ITERMX=1 BSBT must be refused by FullPhysEngine" + tag + (ok ? " (CREATED!)" : ": " + err));
+      if (kCapped && !lane)
+        check(has(err, "feature gate"), "SP-B capped release refuses at feature gate" + tag + ": " + err);
+      else
+        check(has(err, "stationary base decks only"), "FullPhysEngine refuses nonstationary base deck" + tag + ": " + err);
     }
   }
   unsetenv("SWG_ADMIT");
@@ -601,7 +598,9 @@ int main(int argc, char** argv) {
   if (!dir) return 2;
   part1(dir);
   for (const char* n : {"validated", "row_IBOT", "row_ICUR", "row_OPTG", "row_IWIND", "impl_IBOT", "impl_VARFR",
-                        "impl_PROPSC", "impl_ICOND", "impl_DYNDEP", "parll", "nooptg", "first"})
+                        "promo_IBOT_2", "promo_IBOT_3", "promo_VARFR_1", "promo23_PROPSC", "promo23_ICOND",
+                        "promo23_DYNDEP", "promo23_NUMOBS", "promo23_IDIFFR", "s2row_IBOT", "s2row_ICUR",
+                        "s2row_OPTG", "s2row_IWIND", "row_KSPHER", "spb_nstat_itermx1", "parll", "nooptg", "first"})
     std::remove((std::string(dir) + "/" + n + ".swgc").c_str());
   rmdir(dir);
   if (!admit_env.empty()) setenv("SWG_ADMIT", admit_env.c_str(), 1);  // part 1 cleared it; parts 2/3 see the caller's value

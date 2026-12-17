@@ -77,7 +77,13 @@ enum S2CounterId : int32_t {
   kS2CntDragEcmwfErr = 15,
   kS2CntXnlErr = 16,
   kS2CntSetupErr = 17,
-  kS2NumCounters = 18,
+  // lane v23-s2-obs-diffr: SWAN writes MSGERR + PRINT lines inside the sweep for an obstacle whose reflection plus
+  // transmission exceeds 1 (REFLECT REFLTST -> SWTRCF MSGERR(3, 'Kt^2 + Kr^2 > 1'), swanser.ftn:3719-3725 + 3427-3432;
+  // error level 3 also suppresses the later output requests) and for a zero-length obstacle crossing segment
+  // (MSGERR(2, 'obstacle is a zero-dimensional point'), swanser.ftn:3668-3672). Neither is reproduced by the
+  // device path: counted on device, the hosted session abandons the solve (fail-closed, Fortran fallback).
+  kS2CntObstMsgErr = 18,
+  kS2NumCounters = 19,
 };
 
 // Scalar scratch indices in per-slot real workspace `scal[kS2NumScal]`.

@@ -2,7 +2,7 @@
 
 Beyond drop-in single runs with `swangpu`, SWAN_GPU provides two persistent, zero-restart engines designed for **operational multi-forecast nesting** and **high-throughput video/satellite-driven reverse-terrain optimization**:
 
-1. **`swg-serve` (`src/nest/serve.h`):** Persistent warm-context NDJSON worker for `parent → nest` forecast chains (`12×` pairs = `24` bit-exact MAT-5 outputs in **`11.05 s`** on a single GTX 1080 Ti).
+1. **`swg-serve` (`src/nest/serve.h`) & `tools/swg-batch` (`tools/swg_batch/`):** Persistent warm-context NDJSON worker for `parent → nest` forecast chains (`12×` pairs = `24` bit-exact MAT-5 outputs in **`11.05 s`** on a single GTX 1080 Ti), plus the `v2.3.0` pure-stdlib `tools/swg-batch` CLI (`swanrun`, resumable `run --mode auto|serve|cli`, `compare`, `selftest`) that automatically batches compatible stationary sea states onto `swg-serve`.
 2. **`FullPhysEngine` & `swg_batch` (`src/batch/batch_fullphys.h`, `src/roi/roi_capi.h`, `python/swg_batch/`):** Multi-group (`G ≥ 1`), VRAM-tiled inverse bathymetry & friction optimization engine with `ICOND=4` warm starts and zero-disk-I/O `swanout1`-exact VRAM ROI extraction.
 
 ![SWAN_GPU Batched Throughput](assets/charts/throughput_batched.svg)
@@ -16,6 +16,7 @@ Inverse bathymetry/parameter searches and multi-hour forecasts are the workloads
 - **One basin, many variants, one batch:** seabed candidates, friction or forcing variants and forecast hours of one computational grid go into one `FullPhysEngine` batch (`active_cases[]`) or one `swg-serve` `run_stage21` call; per-case state is private, grid tables are shared.
 - **Fill VRAM, not the clock:** measure the per-case VRAM slope once (`B=1`, `B=2`), then size `B` to `~85 %` of the card. Measured `[M]`: `96.5×` aggregate throughput vs serial on a GTX 1080 Ti at `B=396` (`88 %` of VRAM); `1,079.2×` batched throughput on an RTX 5090 at `B=1024` (`79 %` of VRAM) — see the [hero benchmark and guide](benchmarks.md#scaling-batch-planning).
 - **`swg-serve` v4 (`v2.1.0+`) heterogeneous multi-depth / multi-mask hours & batched `SPECOUT`:** each hour of a `run_stage21` batch may carry its own water level (`wlev`) and `wet_mask` (`CGBOUN` re-binding) inside one `G=B` auto-sized tile (`heterogeneous_wlev: true`, `max_tile: "auto"`), with `0` CUDA graph rebuilds, `0` solve-loop device allocations, overlapped multi-thread CPU prep, SMEM-resident `DISSURF` (`dsxs_fast`), and optional stream-ordered GPU `POINTS` + `SPECOUT SPEC2D ABS|REL` extraction.
+- **`tools/swg-batch` multi-sea-state orchestrator (`v2.3.0`):** Wraps both persistent `swg-serve` (`--mode auto|serve`) and bounded `swangpu` pools (`--mode cli`) for directories, globs, CSV/JSON manifests, or `{{VAR}}` templates × matrices, with `--dry-run`, `--resume`, bitwise `compare`, and consistent `SWG_BACKEND` forwarding across `swangpu`, `swg-serve --backend`, and receipts. Note the output contract difference: `--mode cli` emits every SWAN output declared in `INPUT` (`.mat`/`.tab`/`.spc`/`.hot`/`PRINT`), while served groups in `--mode serve` emit the `swg-serve` `BLOCK` `.mat` outputs only.
 - **Warm-start continuation** (`ICOND=4`) shortens later inverse iterations; finalists are re-verified from a cold start.
 
 ## 1. Persistent Operational Nesting Server (`swg-serve`)

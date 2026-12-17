@@ -80,7 +80,8 @@ bool S2Session::owns_srfbeat(const void* owner) {
 
 #if defined(SWG_FP_PROFILE_PROD) && SWG_FP_PROFILE_PROD
 
-bool S2Session::admit(const void* owner, const EntrySource& /*src*/, std::string* why, bool* busy) {
+bool S2Session::admit(const void* owner, const EntrySource& /*src*/, std::string* why, bool* busy,
+                      bool /*release_only*/) {
   std::lock_guard<std::mutex> lock(mu_);
   if (busy) *busy = false;
   if (owner_ != nullptr && owner_ != owner) {
@@ -139,6 +140,7 @@ const char* s2_counter_name(int32_t i) {
     case kS2CntDragEcmwfErr: return "drag_ecmwf_err";
     case kS2CntXnlErr: return "xnl_err";
     case kS2CntSetupErr: return "setup_err";
+    case kS2CntObstMsgErr: return "obst_msgerr";
     default: return "unknown";
   }
 }
@@ -228,7 +230,7 @@ bool generation_key(const EntrySource& src, std::vector<uint8_t>* key, std::stri
 
 }  // namespace
 
-bool S2Session::admit(const void* owner, const EntrySource& src, std::string* why, bool* busy) {
+bool S2Session::admit(const void* owner, const EntrySource& src, std::string* why, bool* busy, bool release_only) {
   std::lock_guard<std::mutex> lock(mu_);
   if (busy) *busy = false;
   if (owner_ != nullptr && owner_ != owner) {
@@ -236,21 +238,33 @@ bool S2Session::admit(const void* owner, const EntrySource& src, std::string* wh
     if (why) *why = "s2 session: another live handle owns the device solve";
     return false;
   }
-  // a refused create leaves no step state behind (the published generation is untouched)
-  drop_step();
-  owner_ = nullptr;
   auto refuse = [&](const std::string& msg) {
     if (why) *why = msg;
     return false;
   };
-  // Defense-in-depth (L0364): S2Session is gpu-implemented only until formally promoted; refuse unconditionally
-  // in release builds (no hooks linked) and in validation builds without SWG_ADMIT=implemented.
+  // Defense-in-depth (L0364, lane v23-s2-obs-diffr): outside SWG_ADMIT=implemented validation (release builds have no
+  // hooks object) the session admits ONLY the promoted release scope (s2_release_admissible: OBSTACLE / DIFFRACTION
+  // cases inside the oracle-proven allowlist); every other Stage-2 combination stays gpu-implemented. The caller's
+  // release_only flag can only narrow admission. Cheap pre-filter on the two scalars BEFORE any session state is
+  // touched: a non-obstacle / non-diffraction release create leaves the session exactly as it was.
+  bool release = release_only;
   {
     ValidationHooks vh;
-    if (!validation_hooks(&vh) || !vh.admit_implemented) {
-      return refuse("s2 session is gpu-implemented (release requires gpu-validated)");
+    if (!validation_hooks(&vh) || !vh.admit_implemented) release = true;
+  }
+  if (release) {
+    int32_t numobs = 0, idiffr = 0;
+    if (!read_i32(src, "NUMOBS", &numobs) || !read_i32(src, "IDIFFR", &idiffr)) {
+      return refuse("s2 session is gpu-implemented outside the release scope (NUMOBS/IDIFFR not exported)");
+    }
+    if (!(numobs > 0 || idiffr == 1)) {
+      return refuse("s2 session is gpu-implemented outside the release scope (NUMOBS == 0 and IDIFFR == 0: not an "
+                    "OBSTACLE/DIFFRACTION case)");
     }
   }
+  // a refused create leaves no step state behind (the published generation is untouched)
+  drop_step();
+  owner_ = nullptr;
 
   std::string stage_txt = "SOLVE";
   {
@@ -335,6 +349,11 @@ bool S2Session::admit(const void* owner, const EntrySource& src, std::string* wh
   if (gen_ && gen_->stage() == stage && key == gen_key_) {
     std::string werr;
     warm = s2::s2_step_admissible(*gen_, in, &werr);
+    // the published generation passed s2_admissible when it was built (possibly under SWG_ADMIT=implemented):
+    // a release create re-checks the scope on it (s2_admissible + s2_release_scope == s2_release_admissible)
+    if (warm && release && !s2::s2_release_scope(gen_->c(), &serr)) return refuse(serr);
+    // ... and the release state scope on the NEW step COMPDA (wet points, dry slot 1, finite read columns)
+    if (warm && release && !s2::s2_release_step_scope(*gen_, in, &serr)) return refuse(serr);
   }
   if (!warm) {
     // Build the replacement generation completely before publishing it; the old one stays on any failure.
@@ -342,12 +361,30 @@ bool S2Session::admit(const void* owner, const EntrySource& src, std::string* wh
     s2::S2Case raw;
     std::unique_ptr<s2::S2HostedAux> aux(new s2::S2HostedAux());
     std::unique_ptr<const s2::S2PreparedCase> pc;
-    if (!s2::s2_load_hosted(src, stage, &raw, aux.get(), &serr) ||
-        !s2::s2_prepare_hosted(std::move(raw), *aux, stage, &pc, &serr) || !pc) {
+    if (!s2::s2_load_hosted(src, stage, &raw, aux.get(), &serr)) {
       ++stats_.failed_replacements;
       return refuse(serr.empty() ? "s2 session: hosted case not admitted" : serr);
     }
+    // release scope on the raw options BEFORE the derived tables are built (refuses without building anything)
+    if (release && !s2::s2_release_scope(raw, &serr)) {
+      ++stats_.failed_replacements;
+      return refuse(serr);
+    }
+    if (!s2::s2_prepare_hosted(std::move(raw), *aux, stage, &pc, &serr) || !pc) {
+      ++stats_.failed_replacements;
+      return refuse(serr.empty() ? "s2 session: hosted case not admitted" : serr);
+    }
+    // s2_prepare_hosted ran the full s2_admissible() on the finalized case: together with the scope check on that
+    // same finalized case this is s2_release_admissible() (without counting a second admission)
+    if (release && !s2::s2_release_scope(pc->c(), &serr)) {
+      ++stats_.failed_replacements;
+      return refuse(serr);
+    }
     if (!s2::s2_step_admissible(*pc, in, &serr)) {
+      ++stats_.failed_replacements;
+      return refuse(serr);
+    }
+    if (release && !s2::s2_release_step_scope(*pc, in, &serr)) {
       ++stats_.failed_replacements;
       return refuse(serr);
     }
@@ -473,11 +510,16 @@ bool S2Session::solve(const void* owner, int64_t dispatch, S2Outcome* out) {
     stats_.last_solve_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     const uint64_t* cnt = st.stats.counters;
     if (cnt[s2::kS2CntUncovered] != 0u || cnt[s2::kS2CntQcmErr] != 0u || cnt[s2::kS2CntSt6Err] != 0u ||
-        cnt[s2::kS2CntXnlErr] != 0u || cnt[s2::kS2CntSetupErr] != 0u || cnt[s2::kS2CntDragEcmwfErr] != 0u) {
+        cnt[s2::kS2CntXnlErr] != 0u || cnt[s2::kS2CntSetupErr] != 0u || cnt[s2::kS2CntDragEcmwfErr] != 0u ||
+        cnt[s2::kS2CntObstMsgErr] != 0u) {
       return abandon("s2 executor hit a fail-closed counter (uncovered=" + std::to_string(cnt[s2::kS2CntUncovered]) +
                      ", qcm=" + std::to_string(cnt[s2::kS2CntQcmErr]) + ", st6=" + std::to_string(cnt[s2::kS2CntSt6Err]) +
                      ", xnl=" + std::to_string(cnt[s2::kS2CntXnlErr]) + ", setup=" +
                      std::to_string(cnt[s2::kS2CntSetupErr]) + ", drag=" + std::to_string(cnt[s2::kS2CntDragEcmwfErr]) +
+                     (cnt[s2::kS2CntObstMsgErr] != 0u
+                          ? ", obst_msgerr=" + std::to_string(cnt[s2::kS2CntObstMsgErr]) +
+                                ": SWAN writes MSGERR/PRINT inside the sweep (Kt^2 + Kr^2 > 1, swanser.ftn:3427)"
+                          : std::string()) +
                      ")");
     }
     if (st.ac2.size() != step_ac2_.size() || st.compda.size() != step_compda_.size() ||

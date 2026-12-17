@@ -1,0 +1,174 @@
+{
+ "case": "m3_sph_sordup_dia",
+ "title": "regional ERA5/WW3-style spherical regular grid (KSPHER=1) with SORDUP (PROPSC=2) + GEN3 WESTH + IQUAD=2 (DIA) + ISURF=1 + IBOT=2 (Collins) + wind",
+ "kind": "structured",
+ "source": "lane v23-m1pos-nstat-sph synthetic regional spherical deck, no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "2bbcd2a591d08b89f977ce6c7c2872d0dcd4cf8abe518124c4752fb02cc14b12",
+ "inputs": [
+  {
+   "name": "m3_sph_sordup_dia.bot",
+   "src": "tests/cases/m3_sph_sordup_dia/m3_sph_sordup_dia.bot",
+   "sha256": "fecf25728df9247a622c2f77ffcdd12ba0185f42480cc8fee16c96c63ffb8566"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m3_sph_sordup_dia.mat",
+  "m3_sph_sordup_dia.spc",
+  "m3_sph_sordup_dia.tab"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "v23_sph": {
+  "branches_targeted": [
+   "KSPHER=1 (COSLAT + DSPHER)",
+   "PROPSC=2 (SORDUP spherical FXY2 + BSBT downgrades)",
+   "IQUAD=2 (SWSNL2 DIA, kSmemDia)",
+   "IBOT=2 (Collins VARFR=0)",
+   "IWIND=5 + IWCAP=7 + PRECOR",
+   "ISURF=1"
+  ]
+ },
+ "grid": {
+  "mxc": 25,
+  "myc": 17,
+  "mcgrd": 426,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "effective_options": {
+  "MXC": 25,
+  "MYC": 17,
+  "MCGRD": 426,
+  "MSC": 32,
+  "MDC": 36,
+  "MTC": 1,
+  "NSTATC": 0,
+  "ITERMX": 10,
+  "ITFRE": 1,
+  "IREFR": 1,
+  "IBOT": 2,
+  "ISURF": 1,
+  "IWCAP": 7,
+  "IWIND": 5,
+  "ITRIAD": 0,
+  "IQUAD": 2,
+  "IBRAG": 0,
+  "IQCM": 0,
+  "IVEG": 0,
+  "ITURBV": 0,
+  "IMUD": 0,
+  "IICE": 0,
+  "DX": 0.1,
+  "DY": 0.1,
+  "df/f": 0.1,
+  "DDIR": 10.0,
+  "GRAV": 9.81,
+  "RHO": 1025.0,
+  "WSPEED": 16.0,
+  "DIR": 30.0,
+  "ICEWIND": 0.0,
+  "E(f)": 4.0,
+  "E(k)": 2.5,
+  "A(f)": 5.0,
+  "A(k)": 3.0,
+  "DREL": 0.01,
+  "NPNTS": 99.5,
+  "DHABS": 0.005,
+  "CURVAT": 0.005,
+  "GRWMX": 0.1,
+  "LEVEL": 0.0,
+  "DEPMIN": 0.05,
+  "PROPSC": 2,
+  "ICMAX": 7,
+  "CSS": 0.5,
+  "CDD": 0.5,
+  "LAMBDA": 0.25,
+  "CNL4": 30000000.0,
+  "CSH1": 5.5,
+  "CSH2": 0.833,
+  "CSH3": -1.25,
+  "CFW": 0.015,
+  "CFC": 0.0,
+  "CDS2": 5e-05,
+  "BR": 0.00175,
+  "ALPHA": 1.0,
+  "GAMMA": 0.73,
+  "ALPHA#2": 0.01,
+  "KAPPA": 0.41,
+  "RHOA": 1.28,
+  "RHOW": 1025.0,
+  "CF10": 188.0,
+  "CF20": 0.59,
+  "CF30": 0.12,
+  "CF40": 250.0,
+  "CF50": 0.0023,
+  "CF60": -0.223,
+  "CF70": 0.0,
+  "CF80": -0.56,
+  "RHOAW": 0.001249,
+  "EDMLPM": 0.0036,
+  "CDRAG": 0.00123,
+  "UMIN": 1.0,
+  "LIM_PM": 0.13
+ },
+ "flags": [
+  "The Cartesian convention for wind and wave directions is used",
+  "Scheme for geographic propagation is SORDUP",
+  "Current is off",
+  "Triads is off",
+  "Bragg scattering is off",
+  "QC scattering is off",
+  "Surfbeat (IEM) is off",
+  "Vegetation is off",
+  "Turbulence is off",
+  "Fluid mud is off",
+  "Dissipation by sea ice is off",
+  "Wind drag is Wu",
+  "Yan/Westhuysen wind input",
+  "Set-up is off",
+  "Diffraction is off"
+ ],
+ "iteration_option_switch": [
+  {
+   "IWIND": 2,
+   "IWCAP": 0,
+   "IQUAD": 0
+  },
+  {
+   "IWIND": 5,
+   "IWCAP": 7,
+   "IQUAD": 2
+  }
+ ],
+ "iterations": 10,
+ "accuracy_log_last": [
+  83.89,
+  99.5
+ ],
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "compiler": "GNU Fortran (conda-forge gcc 14.3.0-20) 14.3.0",
+  "label": "[M] single run, nice 19, taskset 0, shared host (not a benchmark timing)",
+  "utc": "2026-12-16T17:27:50Z",
+  "host": {
+   "node": "fedora",
+   "cpu": "AMD Ryzen 5 5500",
+   "libc": "glibc 2.44"
+  },
+  "outputs": {
+   "m3_sph_sordup_dia.mat": "3e0ee1e0897b2f6a70551de062460e8f635767a18b04968ee70cd3ac1c55a141",
+   "m3_sph_sordup_dia.spc": "281c2c2f94bf7b85da611685e156e224034c9ba2299e5a9f77c5bf32a1fb39f3",
+   "m3_sph_sordup_dia.tab": "9bfe5bf20d2ddb20caed0fd7e4d9a1512da605e267f26a3507f786e624ed8b01",
+   "swg_final.hot": "f1ed0bb64582477abb3744e3f2368e77e7463f2aff5bb10fed3adffc474dfd39"
+  }
+ }
+}

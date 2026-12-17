@@ -65,7 +65,11 @@ class S2Session {
   static S2Session& get();
 
   // Admits a SOLVE or SRFBEAT stage spec. *busy is set when another live handle owns the session.
-  bool admit(const void* owner, const EntrySource& src, std::string* why, bool* busy);
+  // release_only (lane v23-s2-obs-diffr): admit only the promoted release scope, s2_release_admissible() =
+  // s2_admissible() AND s2_release_scope() (OBSTACLE / DIFFRACTION, src/s2/s2_case.h). The session enforces the release
+  // scope by itself whenever no validation hooks are linked or SWG_ADMIT=implemented is not set (defense in depth):
+  // the caller's flag can only narrow admission, never widen it.
+  bool admit(const void* owner, const EntrySource& src, std::string* why, bool* busy, bool release_only = false);
   bool solve(const void* owner, int64_t dispatch, S2Outcome* out);
   // SOLVE stage: hands the staged AC2(MDC,MSC,MCGRD) / COMPDA(MCGRD,MCMVAR) over; sizes from the generation.
   bool to_host(const void* owner, float* ac2, float* compda, std::string* err);

@@ -421,8 +421,13 @@ bool FullPhysEngine::create(const std::string& capsule_path, const FpConfig& cfg
     return fail(err, "unknown mapping '" + mapping_ + "' (cta|warp|hybrid)");
   if (cfg.backend == "cpu" && !cfg.mapping.empty()) return fail(err, "the cpu backend has no instance mapping (got '" + cfg.mapping + "')");
   {
-    int32_t icond = -1;
-    bool varwlv = true;
+    int32_t icond = -1, nstatc = 0, propsc = 0;
+    bool varwlv = true, dyndep = false;
+    cap_.get_i32("NSTATC", &nstatc);
+    cap_.get_logical("DYNDEP", &dyndep);
+    cap_.get_i32("PROPSC", &propsc);
+    if (nstatc != 0 || dyndep || propsc == 3)
+      return fail(err, "refused: FullPhysEngine supports stationary base decks only (NSTATC=0, DYNDEP=0, PROPSC/=3)");
     if (!cap_.get_i32("ICOND", &icond) || icond != 0) return fail(err, "refused: the base deck is not a cold start (ICOND /= 0)");
     if (!cap_.get_logical("VARWLV", &varwlv) || varwlv) return fail(err, "refused: spatially varying water level (VARWLV) or not exported");
   }
@@ -433,6 +438,10 @@ bool FullPhysEngine::create(const std::string& capsule_path, const FpConfig& cfg
     if (!m1pos_admissible(base_in_, &why)) return fail(err, "refused: " + why);
   }
   const TInput& t = base_in_.t;
+  // ADR-0005 inverse bathymetry engine is stationary-only (spec.ac1 = false, JDP1 = JDP2 = BOTLEV + WLEV; warm-start
+  // continuation uses ICOND=4 per slot inside solve()). Refuse nonstationary / DYNDEP / S&L base capsules fail-closed.
+  if (t.nstatc != 0 || t.dyndep != 0 || t.propsc == 3)
+    return fail(err, "refused: FullPhysEngine supports stationary base decks only (NSTATC=0, DYNDEP=0, PROPSC/=3)");
   if (!cap_.get_i32("JBOTLV", &jbotlv_) || jbotlv_ < 1 || jbotlv_ > t.mcmvar) return fail(err, "capsule without JBOTLV");
   base_botlev_.assign(t.col(jbotlv_), t.col(jbotlv_) + t.mcgrd);
   if (!cap_.get_i32("JDP3", &jdp3_) || jdp3_ < 0 || jdp3_ > t.mcmvar) return fail(err, "capsule without JDP3");

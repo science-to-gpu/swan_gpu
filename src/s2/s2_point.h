@@ -165,9 +165,14 @@ SWG_FN void s2_run_swtrcf_leader(const S2DeviceViews& v, S2SweepArgs sa, real* w
       if (phys::obstacle_find_crossing_segment(ob, x1, y1, x2, y2, false, x3, y3, x4, y4)) {
         const real rdx_l = (il == 0) ? scal[kS2S_Rdx0] : scal[kS2S_Rdx1];
         const real rdy_l = (il == 0) ? scal[kS2S_Rdy0] : scal[kS2S_Rdy1];
+        // REFLTST (swanser.ftn:3719-3725) and the zero-length segment guard (swanser.ftn:3668-3672) both write
+        // MSGERR/PRINT inside the sweep in SWAN: counted (kS2CntObstMsgErr) so the hosted solve fails closed
+        bool refl_ok = true;
+        int32_t zero_len = 0;
         phys::obstacle_reflect_link(ob, fbr, mdc, msc, p.fulcir != 0, p.ddir, p.pi, x1, y1, x3, y3,
                                     x4, y4, rdx_l, rdy_l, v.spcsig, v.spcdir, anybin, ac2_k1, cax1,
-                                    cay1, ob_link, prdif, reflso);
+                                    cay1, ob_link, prdif, reflso, &refl_ok, &zero_len);
+        if (!refl_ok || zero_len != 0) s2_count_add(v.counters, kS2CntObstMsgErr, 1ull);
       }
     }
   }

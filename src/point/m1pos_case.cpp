@@ -507,16 +507,22 @@ bool m1pos_admissible_for_status(const M1PosInput& in, FeatureStatus admit_from,
   //    and the exact (terms, kspher, PROPSC, IBOT, VARFR) LADDS=1 fixture allowlist below.
   // 1. PNUMS(30) under-relaxation (swancom1.ftn:6182-6192): no oracle fixture; transport refuses it too.
   if (t.pnums[29] != 0.f) return no("PNUMS(30) /= 0 under-relaxation has no oracle fixture (unfixtured arm, review §3.4)");
-  // 2. spherical x IQUAD=2/51/52/53: Canairy (spherical) runs IQUAD=0; Haringvliet (IQUAD=2) & XNL fixtures (IQUAD=51/52/53) are Cartesian.
-  if (t.kspher > 0 && t.iquad == 2)
-    return no("spherical grid (KSPHER>0) with IQUAD=2 DIA has no oracle fixture (unfixtured arm, review §3.4)");
+  // 2. spherical x IQUAD=2/51/52/53:
+  //    v2.3.0 (lane v23-m1pos-nstat-sph / v23-release-flip): spherical x IQUAD=2 DIA is promoted to gpu-validated
+  //    (fixtures m3_sph_iquad2_dia, m3_sph_sordup_dia; strict sm_61 [M], sm_120 cubin [M] / parity [I] L0613 / native [U]).
+  //    spherical x IQUAD=51/52/53 XNL has no oracle fixture (unconditionally refused).
   if (t.kspher > 0 && (t.iquad == 51 || t.iquad == 52 || t.iquad == 53))
     return no("spherical grid (KSPHER>0) with IQUAD=51/52/53 XNL has no oracle fixture (unfixtured arm, review §3.4)");
-  // 3. spherical x SORDUP / S&L: the spherical fixtures (Canairy parent/nest) run BSBT.
-  if (t.kspher > 0 && t.propsc == 2)
-    return no("spherical grid (KSPHER>0) with SORDUP (PROPSC=2) has no oracle fixture (unfixtured arm, review §3.4)");
+  // 3. spherical x SORDUP / S&L / nonstationary / DYNDEP:
+  //    v2.3.0 (lane v23-m1pos-nstat-sph / v23-release-flip): stationary spherical x SORDUP (PROPSC=2) is promoted to
+  //    gpu-validated (fixtures m1b_spherical, m3_sph_sordup_fullphys, m3_sph_sordup_dia).
+  //    spherical x S&L (PROPSC=3) has no oracle fixture (unconditionally refused).
+  //    spherical x nonstationary / DYNDEP (KSPHER>0 && (NSTATC!=0 || DYNDEP!=0)) has no pinned oracle fixture and is
+  //    refused at FeatureStatus::GpuValidated (Pass-1 A1: SP-B release scope is Cartesian nonstationary full physics).
   if (t.kspher > 0 && t.propsc == 3)
     return no("spherical grid (KSPHER>0) with S&L (PROPSC=3) has no oracle fixture (unfixtured arm, review §3.4)");
+  if (admit_from == FeatureStatus::GpuValidated && t.kspher > 0 && (t.nstatc != 0 || t.dyndep != 0))
+    return no("spherical grid (KSPHER>0) with nonstationary / DYNDEP has no oracle fixture (unfixtured arm, review §3.4)");
   // 4. composed LADDS=1 ADDDIS: only exact (terms, kspher, PROPSC, IBOT, VARFR) tuples of a pinned fixture deck.
   if (t.ladds) {
     const uint32_t m = m1pos_terms(t);
@@ -540,17 +546,21 @@ bool m1pos_admissible_for_status(const M1PosInput& in, FeatureStatus admit_from,
   if (in.nbspec < 0) return no("NBSPEC < 0");
   // BNAUT (absent in older capsules): when present it must be a canonical logical.
   if (in.have_bnaut && in.bnaut != 0 && in.bnaut != 1) return no("BNAUT outside {0, 1}");
-  // 7. lane m3-nstat-fullphys (SP-B, critic Pass-1 A1): unpromoted SP-B combinations MUST be refused at the release
-  //    level (FeatureStatus::GpuValidated) across EVERY entry (hosted session, swg-serve, FullPhysEngine, m1pos_bench)
-  //    even when individual rows (mode.nstatc=1, PROPSC=1, physics) are gpu-validated.
+  // 7. Exact 4-Wave WRT/XNL (IQUAD=51/52/53) x SP-B (NSTATC!=0 / ICOND=4 / DYNDEP!=0 / PROPSC=3):
+  //    v2.3.0 promotes Cartesian SP-B (nonstationary full physics, ICOND=4 hotstart, DYNDEP=1 + ITFRE=1, PROPSC=3 S&L)
+  //    for non-XNL decks, while Exact 4-Wave WRT/XNL (IQUAD=51/52/53) release remains strictly stationary Cartesian
+  //    PRECOR cold-start only (m1pos_supported also refuses DYNDEP!=0 / PROPSC=3 unconditionally).
+  //    Refuse XNL x SP-B at FeatureStatus::GpuValidated across EVERY entry (hosted session, swg-serve, FullPhysEngine,
+  //    m1pos_bench) while keeping validation-only xnl_m1pos_icond4 / xnl_hoist_unit (SWG_ADMIT=implemented) intact.
   if (admit_from == FeatureStatus::GpuValidated &&
+      (t.iquad == 51 || t.iquad == 52 || t.iquad == 53) &&
       (t.nstatc != 0 || t.icond == 4 || t.dyndep != 0 || t.propsc == 3)) {
-    return no("nonstationary / ICOND=4 / DYNDEP=1 / PROPSC=3 combinations are gpu-implemented only (requires SWG_ADMIT=implemented)");
+    return no("IQUAD=51/52/53 with nonstationary / ICOND=4 / DYNDEP=1 / PROPSC=3 is gpu-implemented only (requires SWG_ADMIT=implemented)");
   }
   // 8. ADR-0008 hoisted exact 2-Ring WRT/XNL (IQUAD=51/52/53) promoted to gpu-validated (strict sm_61 + sm_120, v2.2.0):
   //    release admission is governed by the feature rows quadruplets.iquad = 51/52/53 (prod/unval-arch capped by
   //    kValidatedCap in src/abi/gate.cpp), the strict Mode-1 / L0314 / PRECOR / FULCIR / LADDS=0 guards in
-  //    m1pos_supported(), the spherical refusal above, and clause 7 (NSTATC=1 / ICOND=4 / DYNDEP=1 / PROPSC=3).
+  //    m1pos_supported(), the spherical refusal above, and clause 7 (XNL x NSTATC!=0 / ICOND=4 / DYNDEP!=0 / PROPSC=3).
   return true;
 }
 

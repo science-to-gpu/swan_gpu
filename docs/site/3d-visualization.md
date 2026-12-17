@@ -1,7 +1,7 @@
 # 3D & Game-Engine Visualization Bridge (`SWG-VIZ/1`)
 
-!!! note "Availability on `main` (post-`v2.2.0`)"
-    `tools/swg_viz/` was added on `main` **after** the immutable `v2.2.0` release tag and will be bundled in the next numbered release. It is an offline post-processing bridge only — it makes **zero changes** to the SWAN_GPU solver core (`src/`, `host/`), bit-exactness, `features.yaml` admission, or `VERSION`.
+!!! note "Included in `v2.3.0` (first landed post-`v2.2.0`)"
+    `tools/swg_viz/` first landed on `main` after the `v2.2.0` tag and is **bundled in tagged `v2.3.0`**. It is an offline post-processing bridge only — it makes **zero changes** to the SWAN_GPU solver core (`src/`, `host/`), bit-exactness, or `features.yaml` admission.
 
 **`swg_viz`** (`tools/swg_viz/`) is a generic, pure-Python standard-library converter that bridges physical spectral wave simulations on **regular, axis-aligned Cartesian SWAN 41.51 / `SWAN_GPU` grids (`BLOCK ... LAYOUT 3`)** directly into real-time 3D and game engines — **Unreal Engine 5**, **Blender**, **WebGPU / Three.js**, **Unity**, and **Godot**.
 

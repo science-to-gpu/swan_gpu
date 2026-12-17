@@ -647,9 +647,12 @@ static void test_confined_fs() {
   CHECK(::rmdir(B.c_str()) == 0);
 }
 
-// ---------------------------------------------------------------- lane m3-nstat-fullphys (critic Pass-1 A1):
-// Release swg::nest::Server (swgnest, zero validation hooks) MUST refuse a complete NSTATC=1 ITERMX=1 BSBT full-physics
-// capsule on BOTH load_m1pos and load_p4, even when SWG_ADMIT=implemented is in env (never "admission":"gpu-validated")!
+// ---------------------------------------------------------------- lane m3-nstat-fullphys / v23-release-flip:
+// Release swg::nest::Server (swgnest, zero validation hooks) MUST refuse:
+//   (a) a complete NSTATC=1 ITERMX=1 BSBT full-physics capsule on load_m1pos & load_p4 (swg-serve is stationary-only,
+//       spec.ac1 = false; refused structurally once NSTATC=1 is gpu-validated, or by feature gate on capped builds),
+//   (b) a stationary ICOND=4 hotstart capsule on load_p4 (Pass-1 A1: P4 requires cold-start ICOND != 4), AND
+//   (c) a gpu-implemented-only capsule (LSETUP=1) on load_m1pos & load_p4, even when SWG_ADMIT=implemented is in env!
 static void test_serve_spb_release_refusal() {
   char tmpl[] = "/dev/shm/swg-nest-spb-XXXXXX";
   const char* base = ::mkdtemp(tmpl);
@@ -657,8 +660,10 @@ static void test_serve_spb_release_refusal() {
   if (!base) return;
   const std::string dir(base);
   const std::string cap_path = dir + "/spb_nstat_itermx1.swgc";
-  {
-    swg::FileSink sink(cap_path);
+  const std::string ic4_path = dir + "/stat_icond4.swgc";
+  const std::string impl_path = dir + "/impl_lsetup1.swgc";
+  auto write_cap = [&](const std::string& out_path, int32_t nstatc, int32_t lsetup, int32_t icond) {
+    swg::FileSink sink(out_path);
     swg::CapsuleWriter w(sink);
     std::string err;
     bool ok = sink.ok() && w.begin();
@@ -743,9 +748,9 @@ static void test_serve_spb_release_refusal() {
     put_i("OPTG", 1); put_i("MXC", mxc); put_i("MYC", myc); put_i("MCGRD", mcgrd);
     put_i("MDC", mdc); put_i("MSC", msc); put_i("MCMVAR", mcmvar);
     put_l("ONED", 0); put_i("KREPTX", 0); put_i("KSPHER", 0); put_l("PARLL", 0); put_i("NPROC", 1);
-    put_i("PROPSC", 1); put_i("PROPFL", 0); put_i("NSTATC", 1); put_i("ITERMX", 1);
-    put_i("ICOND", 0); put_i("IGEN", 3); put_i("IWIND", 5); put_i("IWCAP", 7); put_i("IQUAD", 2);
-    put_i("ITRIAD", 5); put_i("IBOT", 1); put_i("ISURF", 1); put_i("ICUR", 0); put_l("LSETUP", 0);
+    put_i("PROPSC", 1); put_i("PROPFL", 0); put_i("NSTATC", nstatc); put_i("ITERMX", 1);
+    put_i("ICOND", icond); put_i("IGEN", 3); put_i("IWIND", 5); put_i("IWCAP", 7); put_i("IQUAD", 2);
+    put_i("ITRIAD", 5); put_i("IBOT", 1); put_i("ISURF", 1); put_i("ICUR", 0); put_l("LSETUP", lsetup);
     put_i("IDIFFR", 0); put_i("NUMOBS", 0); put_i("IVEG", 0); put_i("IMUD", 0); put_i("IICE", 0);
     put_i("ITURBV", 0); put_i("IBRAG", 0); put_i("IQCM", 0); put_l("LSRFB", 0); put_i("IREFR", 1);
     put_i("ITFRE", 1); put_l("DYNDEP", 0); put_l("ACUPDA", 1); put_l("BRESCL", 1); put_l("LADDS", 0);
@@ -791,30 +796,53 @@ static void test_serve_spb_release_refusal() {
     put_arr("SWEEP.IYSTEP", SWG_CASE, SWG_I32, {4}, sw_iystep);
     ok = ok && w.finish() && sink.close();
     CHECK(ok);
-  }
+  };
+  write_cap(cap_path, /*nstatc=*/1, /*lsetup=*/0, /*icond=*/0);
+  write_cap(ic4_path, /*nstatc=*/0, /*lsetup=*/0, /*icond=*/4);
+  write_cap(impl_path, /*nstatc=*/0, /*lsetup=*/1, /*icond=*/0);
   ServeOptions opt;
   opt.backend = "cpu";
   opt.allow_roots = {dir};
   Server srv(opt);
   CHECK(srv.init().empty());
   const bool capped = swg::validated_cap() != swg::FeatureStatus::GpuValidated;
-  const char* want_sub = capped ? "feature gate" : "gpu-implemented only";
+  const char* want_nstat_m1 = capped ? "feature gate" : "stationary capsule";
+  const char* want_nstat_p4 = capped ? "feature gate" : "stationary cold-start capsule";
+  const char* want_ic4_p4 = capped ? "feature gate" : "ICOND != 4";
   for (const char* admit : {"", "implemented"}) {
     if (*admit) ::setenv("SWG_ADMIT", admit, 1);
     else ::unsetenv("SWG_ADMIT");
     const std::string r1 = srv.handle("{\"op\":\"load_m1pos\",\"name\":\"spb\",\"capsule\":\"" + cap_path + "\"}");
     CHECK(r1.find("\"ok\":false") != std::string::npos);
-    CHECK(r1.find(want_sub) != std::string::npos);
+    CHECK(r1.find(want_nstat_m1) != std::string::npos);
     CHECK(r1.find("\"admission\":\"gpu-validated\"") == std::string::npos);
     const std::string r2 =
         srv.handle("{\"op\":\"load_p4\",\"name\":\"spb_p4\",\"parents\":[\"" + cap_path + "\"],\"nests\":[\"" + cap_path +
                    "\"],\"ngrid\":{\"xpn\":200,\"ypn\":200,\"alpn\":0,\"xlenn\":400,\"ylenn\":400,\"mxn\":2,\"myn\":2}}");
     CHECK(r2.find("\"ok\":false") != std::string::npos);
-    CHECK(r2.find(want_sub) != std::string::npos);
+    CHECK(r2.find(want_nstat_p4) != std::string::npos);
     CHECK(r2.find("\"admission\":\"gpu-validated\"") == std::string::npos);
+    const std::string r2b =
+        srv.handle("{\"op\":\"load_p4\",\"name\":\"ic4_p4\",\"parents\":[\"" + ic4_path + "\"],\"nests\":[\"" + ic4_path +
+                   "\"],\"ngrid\":{\"xpn\":200,\"ypn\":200,\"alpn\":0,\"xlenn\":400,\"ylenn\":400,\"mxn\":2,\"myn\":2}}");
+    CHECK(r2b.find("\"ok\":false") != std::string::npos);
+    CHECK(r2b.find(want_ic4_p4) != std::string::npos);
+    CHECK(r2b.find("\"admission\":\"gpu-validated\"") == std::string::npos);
+    const std::string r3 = srv.handle("{\"op\":\"load_m1pos\",\"name\":\"impl\",\"capsule\":\"" + impl_path + "\"}");
+    CHECK(r3.find("\"ok\":false") != std::string::npos);
+    CHECK(r3.find("feature gate") != std::string::npos);
+    CHECK(r3.find("\"admission\":\"gpu-validated\"") == std::string::npos);
+    const std::string r4 =
+        srv.handle("{\"op\":\"load_p4\",\"name\":\"impl_p4\",\"parents\":[\"" + impl_path + "\"],\"nests\":[\"" + impl_path +
+                   "\"],\"ngrid\":{\"xpn\":200,\"ypn\":200,\"alpn\":0,\"xlenn\":400,\"ylenn\":400,\"mxn\":2,\"myn\":2}}");
+    CHECK(r4.find("\"ok\":false") != std::string::npos);
+    CHECK(r4.find("feature gate") != std::string::npos);
+    CHECK(r4.find("\"admission\":\"gpu-validated\"") == std::string::npos);
   }
   ::unsetenv("SWG_ADMIT");
   ::unlink(cap_path.c_str());
+  ::unlink(ic4_path.c_str());
+  ::unlink(impl_path.c_str());
   CHECK(::rmdir(dir.c_str()) == 0);
 }
 

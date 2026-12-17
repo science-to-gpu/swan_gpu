@@ -7,8 +7,8 @@
   "release-2-full"
  ],
  "counts": {
-  "gpu-implemented": 71,
-  "gpu-validated": 50,
+  "gpu-implemented": 65,
+  "gpu-validated": 56,
   "host-io": 7,
   "release-1-gap": 0,
   "release-2-full": 0
@@ -69,7 +69,7 @@
   ]
  },
  "gpu_validated_by_basis": {
-  "features.yaml": 37,
+  "features.yaml": 43,
   "gate-off": 11,
   "implied": 2,
   "slice": 0
@@ -958,7 +958,7 @@
     {
      "alias": [],
      "basis": "features.yaml",
-     "class": "gpu-implemented",
+     "class": "gpu-validated",
      "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
@@ -1026,7 +1026,7 @@
     {
      "alias": [],
      "basis": "features.yaml",
-     "class": "gpu-implemented",
+     "class": "gpu-validated",
      "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",
@@ -1137,7 +1137,7 @@
       "swanmain.ftn:1442"
      ],
      "basis": "features.yaml",
-     "class": "gpu-implemented",
+     "class": "gpu-validated",
      "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWCOMP",
@@ -1299,7 +1299,7 @@
     {
      "alias": [],
      "basis": "features.yaml",
-     "class": "gpu-implemented",
+     "class": "gpu-validated",
      "note": "features.yaml row",
      "routines": [
       "swanmain.ftn:SWINIT"
@@ -1361,7 +1361,7 @@
     {
      "alias": [],
      "basis": "features.yaml",
-     "class": "gpu-implemented",
+     "class": "gpu-validated",
      "note": "features.yaml row",
      "routines": [
       "swancom1.ftn:SWPRSET",
@@ -1555,7 +1555,7 @@
     {
      "alias": [],
      "basis": "features.yaml",
-     "class": "gpu-implemented",
+     "class": "gpu-validated",
      "note": "features.yaml row",
      "routines": [
       "SwanCompUnstruc.ftn90:SWANCOMPUNSTRUC",

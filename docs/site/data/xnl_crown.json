@@ -317,7 +317,7 @@
     },
     "swan_version": "41.51"
   },
-  "release_version": "v2.2.0",
+  "release_version": "v2.3.0",
   "schema": "swg-xnl-crown-public/1",
   "serial_gfortran_ref": {
     "iquad51_deep": {

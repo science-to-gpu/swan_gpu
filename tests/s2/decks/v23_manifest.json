@@ -1,0 +1,329 @@
+{
+ "deck_count": 9,
+ "decks": [
+  {
+   "deck": "tests/s2/decks/v23_obs_trans_refl_bsbt/INPUT.swn",
+   "deck_sha256": "6c45e97f64c445b1f3ba847a4d397b82a0353b3c1bcea83c6569be53d8c5b0ec",
+   "inputs": [
+    {
+     "name": "v23_shelf.bot",
+     "sha256": "228bf0d2d62b0a8668b6d001d5f5b61e6b08e22ad4e0bab4735c914520bab70d",
+     "src": "tests/s2/decks/v23_obs_trans_refl_bsbt/v23_shelf.bot"
+    }
+   ],
+   "name": "v23_obs_trans_refl_bsbt",
+   "options": {
+    "IBOT": 1,
+    "ICOND": 0,
+    "IDIFFR": 0,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 0,
+    "IWCAP": 7,
+    "IWIND": 5,
+    "NUMOBS": 2,
+    "PROPSC": 1
+   },
+   "oracle_s": 5.24,
+   "outputs": {
+    "swg_final.hot": "037437100dd74b79551a0f827fe559599be4ca889b260297f79e4f46cd21604c",
+    "v23.mat": "1582f0f227293640b313e3acd5cdabb3ee6a912bd9317717420a2b13f505974e",
+    "v23.spc": "ba52893bb1314a4e037728f57d585e06f671f5665eb402ffc8886f5aa977e714",
+    "v23.tab": "32a16227cc4388c9d12e2405e61751e9118a692f4af35f7ab6009a318a2c5b2a"
+   },
+   "refuse": null,
+   "small": false,
+   "witness": [
+    "obst_cross"
+   ]
+  },
+  {
+   "deck": "tests/s2/decks/v23_obs_trans_refl_sordup/INPUT.swn",
+   "deck_sha256": "280a7bb985747f0557176a334ebb3bda250d6d00a264591d15bd128f65b9c340",
+   "inputs": [
+    {
+     "name": "v23_shelf.bot",
+     "sha256": "228bf0d2d62b0a8668b6d001d5f5b61e6b08e22ad4e0bab4735c914520bab70d",
+     "src": "tests/s2/decks/v23_obs_trans_refl_sordup/v23_shelf.bot"
+    }
+   ],
+   "name": "v23_obs_trans_refl_sordup",
+   "options": {
+    "IBOT": 1,
+    "ICOND": 0,
+    "IDIFFR": 0,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 0,
+    "IWCAP": 7,
+    "IWIND": 5,
+    "NUMOBS": 2,
+    "PROPSC": 2
+   },
+   "oracle_s": 5.86,
+   "outputs": {
+    "swg_final.hot": "16a333b3f0fd6dee628b1c0d51e03f76d5042b805865f6ecb9fcd8ec90c70a3c",
+    "v23.mat": "2e5a6c601776b2fdc35819be41155e14ca7cb9b1b1df2a347b4ffd7a5d3d8ba5",
+    "v23.spc": "bf63dab7adc9220cf330eb56daa8420f2d3f3a8bc81ca6f2a94b544621f0c965",
+    "v23.tab": "b8d44844f194074b4e6293d884b60933f1d9809a39bf8c601fbdda7715e3af11"
+   },
+   "refuse": null,
+   "small": false,
+   "witness": [
+    "obst_cross"
+   ]
+  },
+  {
+   "deck": "tests/s2/decks/v23_obs_dam_multi_collins/INPUT.swn",
+   "deck_sha256": "4c8453e33bdd702d7c082074d835c2fc3a75d4daf899165e3016fbe0127b783e",
+   "inputs": [
+    {
+     "name": "v23_shelf.bot",
+     "sha256": "228bf0d2d62b0a8668b6d001d5f5b61e6b08e22ad4e0bab4735c914520bab70d",
+     "src": "tests/s2/decks/v23_obs_dam_multi_collins/v23_shelf.bot"
+    }
+   ],
+   "name": "v23_obs_dam_multi_collins",
+   "options": {
+    "IBOT": 2,
+    "ICOND": 0,
+    "IDIFFR": 0,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 0,
+    "IWCAP": 7,
+    "IWIND": 5,
+    "NUMOBS": 4,
+    "PROPSC": 2
+   },
+   "oracle_s": 3.51,
+   "outputs": {
+    "swg_final.hot": "ffe8ffd8283ecab72a2e2ce008bd832651bf809699b5f6d3c6fe162bd033ebf1",
+    "v23.mat": "415d406f8e550137e742865d44f2485615cc69659b13e3feeacf9de28c2ed128",
+    "v23.spc": "9ea4d636483e2a6f38eb65fcfc747678923705b6f11fcb4b73fba65c2f02d769",
+    "v23.tab": "6b8f2559261578088d7e2cb94a84524dac164b5dc5305aa744da8ab827c92f10"
+   },
+   "refuse": null,
+   "small": false,
+   "witness": [
+    "obst_cross"
+   ]
+  },
+  {
+   "deck": "tests/s2/decks/v23_obs_dam_multi_madsen/INPUT.swn",
+   "deck_sha256": "f3a5c4072b9138d30a4129154f23a73da6dda055ff08b645b05acb06ed3b76bd",
+   "inputs": [
+    {
+     "name": "v23_shelf.bot",
+     "sha256": "228bf0d2d62b0a8668b6d001d5f5b61e6b08e22ad4e0bab4735c914520bab70d",
+     "src": "tests/s2/decks/v23_obs_dam_multi_madsen/v23_shelf.bot"
+    }
+   ],
+   "name": "v23_obs_dam_multi_madsen",
+   "options": {
+    "IBOT": 3,
+    "ICOND": 3,
+    "IDIFFR": 0,
+    "IQUAD": 0,
+    "ISURF": 0,
+    "ITRIAD": 0,
+    "IWCAP": 7,
+    "IWIND": 0,
+    "NUMOBS": 4,
+    "PROPSC": 2
+   },
+   "oracle_s": 1.57,
+   "outputs": {
+    "swg_final.hot": "4ccbb2468cc9d7e6e78d1e32b54fcb91e0e4a93b1c57f6849c7ab4f84bb7be2f",
+    "v23.mat": "ce1bfe2f309c0fa561052dcef6f085498123d330ad0e3160c6b7237dc59c7844",
+    "v23.spc": "ff045de8647e1742bda3b15a3ded0bcdcdfc31742fa3b7739a183a440a45fab0",
+    "v23.tab": "df0c1836a4c77b31e4d1afbfd54c3f821227a0759b2feafedb296d2e26e24c0d"
+   },
+   "refuse": null,
+   "small": false,
+   "witness": [
+    "obst_cross"
+   ]
+  },
+  {
+   "deck": "tests/s2/decks/v23_diffr_breakwater/INPUT.swn",
+   "deck_sha256": "df24f43931b7cb7245cb1956e3cfe294ff8855fb7e6dd4a603c897ea7adc201d",
+   "inputs": [
+    {
+     "name": "v23_jetty.bot",
+     "sha256": "c070c53a0964bb66032f165a865f5dc52f1408bf11a8e61ee1f36ed8403c4ffc",
+     "src": "tests/s2/decks/v23_diffr_breakwater/v23_jetty.bot"
+    }
+   ],
+   "name": "v23_diffr_breakwater",
+   "options": {
+    "IBOT": 1,
+    "ICOND": 1,
+    "IDIFFR": 1,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 0,
+    "IWCAP": 7,
+    "IWIND": 5,
+    "NUMOBS": 0,
+    "PROPSC": 1
+   },
+   "oracle_s": 5.32,
+   "outputs": {
+    "swg_final.hot": "95ea5b138a294f239af98a4a25fed795ec5dc3744347cec4b3cb891ef79e3197",
+    "v23.mat": "d5b4cbb9b00ee657020216782c0cf76935e17e2a645407c04ed39223b65bf9bb",
+    "v23.spc": "ef77f8db373505be4ddfeb8e2ef74364aa51dfdaf3665121fa61bc9d874c31bf",
+    "v23.tab": "7e6ab91dc18931287728613f65797fc126ae4d8272b92aa631c33061ab3ef209"
+   },
+   "refuse": null,
+   "small": false,
+   "witness": [
+    "diffrac_passes"
+   ]
+  },
+  {
+   "deck": "tests/s2/decks/v23_obs_diffr_harbor/INPUT.swn",
+   "deck_sha256": "86be38e4c4e1f1acfd040fda6bc11378a5ad553551361d38165d155b22a52873",
+   "inputs": [
+    {
+     "name": "v23_shelf.bot",
+     "sha256": "228bf0d2d62b0a8668b6d001d5f5b61e6b08e22ad4e0bab4735c914520bab70d",
+     "src": "tests/s2/decks/v23_obs_diffr_harbor/v23_shelf.bot"
+    }
+   ],
+   "name": "v23_obs_diffr_harbor",
+   "options": {
+    "IBOT": 1,
+    "ICOND": 0,
+    "IDIFFR": 1,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 5,
+    "IWCAP": 7,
+    "IWIND": 5,
+    "NUMOBS": 2,
+    "PROPSC": 1
+   },
+   "oracle_s": 4.81,
+   "outputs": {
+    "swg_final.hot": "d8f5f4ee8b11443192ba7f2fd25b38e441840d69ca6d8037ab410e8a93ffe88c",
+    "v23.mat": "88368d12b34e2f57023eee7ae7a9308e75d65bd5a439d872c3c67d0d7510d8c9",
+    "v23.spc": "ce95c33c6cc50a917c25a0509890a4b600451314930a66df831e0921eb9608f7",
+    "v23.tab": "446425e369728ea4f27081becf9c6f9d63f694799e4cb26ad33af9a4fbdcf0ed"
+   },
+   "refuse": null,
+   "small": false,
+   "witness": [
+    "obst_cross",
+    "diffrac_passes"
+   ]
+  },
+  {
+   "deck": "tests/s2/decks/v23_obs_diffr_harbor_lta/INPUT.swn",
+   "deck_sha256": "6a881ae717fda749ea46b198b908a1f77718d2e012b2f4fa3571a0ef130e86eb",
+   "inputs": [
+    {
+     "name": "v23_shelf.bot",
+     "sha256": "228bf0d2d62b0a8668b6d001d5f5b61e6b08e22ad4e0bab4735c914520bab70d",
+     "src": "tests/s2/decks/v23_obs_diffr_harbor_lta/v23_shelf.bot"
+    }
+   ],
+   "name": "v23_obs_diffr_harbor_lta",
+   "options": {
+    "IBOT": 0,
+    "ICOND": 2,
+    "IDIFFR": 1,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 1,
+    "IWCAP": 7,
+    "IWIND": 5,
+    "NUMOBS": 2,
+    "PROPSC": 1
+   },
+   "oracle_s": 4.06,
+   "outputs": {
+    "swg_final.hot": "64444a48d87e561f3193fddbcedb7d81d007e6e66c4749c45d9a2bf395f6b055",
+    "v23.mat": "9ed565dc6a13ba35a54c85903238f11880aafc9a12fd2041ac56fd06a7ac2bb7",
+    "v23.spc": "fab6feb6fc04826259e3c51452a83e095fca707648f265d6fe6af8ae0f82afa7",
+    "v23.tab": "edac9f352470e082928361d2b9f94633e8a0e246facf155eabba7e7dfb869d5b"
+   },
+   "refuse": null,
+   "small": false,
+   "witness": [
+    "obst_cross",
+    "diffrac_passes"
+   ]
+  },
+  {
+   "deck": "tests/s2/decks/v23_obs_refl_ktkr_gt1/INPUT.swn",
+   "deck_sha256": "700e87c0bb4ef0c3504145e140929b736fcdc01689f58e8d3a5d8189810f0d93",
+   "inputs": [
+    {
+     "name": "v23_shelf.bot",
+     "sha256": "228bf0d2d62b0a8668b6d001d5f5b61e6b08e22ad4e0bab4735c914520bab70d",
+     "src": "tests/s2/decks/v23_obs_refl_ktkr_gt1/v23_shelf.bot"
+    }
+   ],
+   "name": "v23_obs_refl_ktkr_gt1",
+   "options": {
+    "IBOT": 2,
+    "ICOND": 0,
+    "IDIFFR": 0,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 0,
+    "IWCAP": 7,
+    "IWIND": 5,
+    "NUMOBS": 1,
+    "PROPSC": 2
+   },
+   "oracle_s": 3.99,
+   "outputs": {
+    "v23.mat": "b398840950705b3333b86ff5f132a09cc7377e7ec259c70a48d801337d7c0d5e",
+    "v23.spc": "a03efc935497ff4762cdcaf0730e9757bd253080c5aa13c44705e7ca951f5d14",
+    "v23.tab": "f796f291e5486cce1160a805be065fca1d6673f274546d6dd491e2a32d360bdd"
+   },
+   "refuse": "obst_msgerr",
+   "small": false,
+   "witness": []
+  },
+  {
+   "deck": "tests/s2/decks/v23_san_obs_diffr/INPUT.swn",
+   "deck_sha256": "c2c507028854b8834650595731a04dfee39ac9f97fd6784d123e75cc48cec657",
+   "inputs": [
+    {
+     "name": "v23_small.bot",
+     "sha256": "90e552b3331c99bc1d7f26b7305330f6c053e80b5cd44b07d71e39ca1674a791",
+     "src": "tests/s2/decks/v23_san_obs_diffr/v23_small.bot"
+    }
+   ],
+   "name": "v23_san_obs_diffr",
+   "options": {
+    "IBOT": 1,
+    "ICOND": 0,
+    "IDIFFR": 1,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 5,
+    "IWCAP": 7,
+    "IWIND": 5,
+    "NUMOBS": 2,
+    "PROPSC": 1
+   },
+   "oracle_s": 0.04,
+   "outputs": {
+    "swg_final.hot": "e0765d4b772511e35e6c5918586e472aff0c97c14f26088034bd6cb5e54e168c",
+    "v23.mat": "a2b6ab40996cc9ec58a1d1a53584fcea033fc0c289090c811de03454efe019d9"
+   },
+   "refuse": null,
+   "small": true,
+   "witness": [
+    "obst_cross",
+    "diffrac_passes"
+   ]
+  }
+ ],
+ "lane": "v23-s2-obs-diffr",
+ "oracle_exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f"
+}

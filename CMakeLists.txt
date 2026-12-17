@@ -252,9 +252,13 @@ include(${CMAKE_SOURCE_DIR}/src/s2/s2.cmake)  # lane stage2-s2-structured
 #   - Single-TU release CUDA instantiation (kMutants=false ONLY, --fmad=false, 0 spills) in swgcore / swgcore_val / swgcore_prod
 #   - Validation-only mutant hook (kMutants=true, weak xnl_2ring_cuda_launch_val_impl) in swg_xnl_val -> validation targets ONLY!
 if(SWG_CUDA)
-  set(SWG_XNL_2RING_CORE_SOURCE ${CMAKE_SOURCE_DIR}/src/phys/xnl/xnl_2ring_adapter_cuda.cu)
-  set_source_files_properties(${SWG_XNL_2RING_CORE_SOURCE} PROPERTIES COMPILE_OPTIONS
-    "--fmad=false;-Wno-deprecated-gpu-targets;$<$<NOT:$<CONFIG:Debug>>:-Xptxas=-warn-spills,-warn-lmem-usage,-Werror>;-Xcompiler=-fvisibility=hidden")
+  add_library(swg_xnl_2ring_core OBJECT ${CMAKE_SOURCE_DIR}/src/phys/xnl/xnl_2ring_adapter_cuda.cu)
+  target_include_directories(swg_xnl_2ring_core PRIVATE ${CMAKE_SOURCE_DIR}/src)
+  target_compile_definitions(swg_xnl_2ring_core PRIVATE ${SWG_DEFS})
+  target_compile_options(swg_xnl_2ring_core PRIVATE
+    $<$<COMPILE_LANGUAGE:CUDA>:${SWG_CUDA_FLAGS} -Wno-deprecated-gpu-targets $<$<NOT:$<CONFIG:Debug>>:-Xptxas=-warn-spills,-warn-lmem-usage,-Werror> -Xcompiler=-fvisibility=hidden>)
+  target_link_libraries(swg_xnl_2ring_core PRIVATE CUDA::cudart)
+  set(SWG_XNL_2RING_CORE_SOURCE $<TARGET_OBJECTS:swg_xnl_2ring_core>)
   add_library(swg_xnl_val STATIC ${CMAKE_SOURCE_DIR}/src/phys/xnl/xnl_2ring_adapter_val_cuda.cu)
   target_include_directories(swg_xnl_val PUBLIC ${CMAKE_SOURCE_DIR}/src)
   target_compile_definitions(swg_xnl_val PUBLIC ${SWG_DEFS})

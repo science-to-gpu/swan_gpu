@@ -294,8 +294,8 @@ def check_benchmarks(errs, data=None, validated_archs=None):
 
 
 HERO_STEM = "hero_vram_batch_scaling"
-# v2.2.0 option accounting (docs/FULL_RELEASE_MATRIX.json): never conflate gpu-implemented with gpu-validated
-ACCOUNTING_RE = re.compile(r"50[^0-9]{1,40}gpu-validated.{0,80}71[^0-9]{1,40}gpu-implemented.{0,80}7[^0-9]{1,40}host-io", re.S)
+# v2.3.0 option accounting (docs/FULL_RELEASE_MATRIX.json): never conflate gpu-implemented with gpu-validated
+ACCOUNTING_RE = re.compile(r"56[^0-9]{1,40}gpu-validated.{0,80}65[^0-9]{1,40}gpu-implemented.{0,80}7[^0-9]{1,40}host-io", re.S)
 
 
 def card_crc_paragraphs(txt, arch):
@@ -412,14 +412,14 @@ def check_hero_and_v2(errs, ver=None):
     if f"docs/site/assets/charts/{HERO_STEM}.svg" not in readme.split("## ", 2)[0] + readme.split("## ", 2)[1]:
         errs.append("README: the hero chart must appear in the first section (title chart)")
     mc = load_strict(FULL_MATRIX)["counts"]
-    if (mc.get("gpu-validated"), mc.get("gpu-implemented"), mc.get("host-io")) != (50, 71, 7):
+    if (mc.get("gpu-validated"), mc.get("gpu-implemented"), mc.get("host-io")) != (56, 65, 7):
         errs.append(f"docs/FULL_RELEASE_MATRIX.json counts {mc} changed: update ACCOUNTING_RE and every public doc")
     ver_lbl = ver or "current"
     for rel in (README_REL, "docs/site/index.md", "docs/site/feature-matrix.md", "docs/site/ai-agent-guide.md",
                 "docs/site/llms.txt", "docs/site/llms-full.txt"):
         p = os.path.join(REPO_ROOT, rel)
         if os.path.isfile(p) and not ACCOUNTING_RE.search(open(p, encoding="utf-8").read()):
-            errs.append(f"{rel}: missing exact {ver_lbl} accounting '50 gpu-validated + 71 gpu-implemented + 7 host-io'")
+            errs.append(f"{rel}: missing exact {ver_lbl} accounting '56 gpu-validated + 65 gpu-implemented + 7 host-io'")
     for rel in SCALING_GUIDE_FILES:
         p = os.path.join(REPO_ROOT, rel)
         if os.path.isfile(p) and not SCALING_RE.search(open(p, encoding="utf-8").read()):
@@ -559,7 +559,12 @@ def stale_scan_files():
 
 
 SCALING_RE = re.compile(r"(?i)scaling (?:&|and) batch planning")
-BULLET_50_RE = re.compile(r"\*\*`?50`? gpu-validated\*\*")   # backticked or not (R3 A4)
+BULLET_56_RE = re.compile(r"\*\*`?56`? gpu-validated\*\*")   # backticked or not (R3 A4)
+# Critique #12 #5/#6 & Pass-1 A2: when sm_120 is in SWG_VALIDATED_CUDA_ARCHS, the 56-validated bullet must qualify
+# sm_61 [M] vs sm_120 (50 [M], 6 v2.3.0 [I] / [U]) rather than asserting unqualified measured sm_120 parity for all 56.
+BULLET_56_QUALIFIED_RE = re.compile(
+    r"(?i)`?sm_61`?\s+`?\[M\]`?[^\n]{0,40}?`?sm_120`?\s+`?\[M\]`?[^\n]{0,50}?`?50`?[^\n]{0,60}?`?\[I\]`?[^\n]{0,50}?`?6`?"
+)
 VALIDATED_ROW_RE = re.compile(r"^\| \*\*Validated GPU paths\*\* \|")
 SUMMARY_ARCH_FILES = ("docs/site/index.md", "docs/site/ai-agent-guide.md", "docs/site/llms-full.txt",
                       "docs/site/feature-matrix.md")
@@ -571,7 +576,7 @@ def validated_archs_from_cmake():
 
 
 def check_summary_archs(errs, files=None, validated_archs=None):
-    """Critique #6: every '**`50` gpu-validated**' summary bullet must cite ALL SWG_VALIDATED_CUDA_ARCHS (sm_61 AND sm_120)"""
+    """Critique #6: every '**`56` gpu-validated**' summary bullet must cite ALL SWG_VALIDATED_CUDA_ARCHS (sm_61 AND sm_120)"""
     if files is None:
         files = [os.path.join(REPO_ROOT, rel) for rel in (README_REL,) + SUMMARY_ARCH_FILES]
     if validated_archs is None:
@@ -588,7 +593,7 @@ def check_summary_archs(errs, files=None, validated_archs=None):
         bullet_hits = row_hits = 0
         with open(p, encoding="utf-8") as f:
             for lineno, line in enumerate(f, 1):
-                is_bullet, is_row = bool(BULLET_50_RE.search(line)), bool(VALIDATED_ROW_RE.search(line))
+                is_bullet, is_row = bool(BULLET_56_RE.search(line)), bool(VALIDATED_ROW_RE.search(line))
                 if not (is_bullet or is_row):
                     continue
                 bullet_hits += is_bullet
@@ -596,11 +601,16 @@ def check_summary_archs(errs, files=None, validated_archs=None):
                 want_set = {f"sm_{a}" for a in validated_archs}
                 found_set = set(re.findall(r"\bsm_\d+\b", line))
                 if found_set != want_set:
-                    errs.append(f"summary-archs {rel}:{lineno}: '50 gpu-validated' summary arch set {sorted(found_set)} "
+                    errs.append(f"summary-archs {rel}:{lineno}: '56 gpu-validated' summary arch set {sorted(found_set)} "
                                 f"!= exact SWG_VALIDATED_CUDA_ARCHS {sorted(want_set)}")
+                if is_bullet and "120" in validated_archs and not BULLET_56_QUALIFIED_RE.search(line):
+                    errs.append(
+                        f"summary-archs {rel}:{lineno}: '56 gpu-validated' bullet must qualify sm_61 [M] vs sm_120 "
+                        f"(50 [M], 6 newly promoted v2.3.0 [I]/[U]) — unqualified 'sm_61 and sm_120' rejected (A2)"
+                    )
         # separate counters: the README table row can never stand in for a deleted/rephrased bullet (R3 A4)
         if bullet_hits == 0:
-            errs.append(f"summary-archs {rel}: no '**50 gpu-validated**' summary bullet found")
+            errs.append(f"summary-archs {rel}: no '**56 gpu-validated**' summary bullet found")
         if is_readme and row_hits == 0:
             errs.append(f"summary-archs {rel}: no '| **Validated GPU paths** |' table row found")
 
@@ -1550,8 +1560,8 @@ def check_release_version(errs, root=None):
         )
         _require_unique_line(
             "docs/site/feature-matrix.md", fmlines,
-            re.compile(r"full-physics nonstationary is `gpu-implemented` in `v[0-9]+\.[0-9]+\.[0-9]+`"),
-            re.compile(rf"full-physics nonstationary is `gpu-implemented` in `{re.escape(ver)}`"),
+            re.compile(r"Cartesian nonstationary full physics[^\n]*are `gpu-validated` in `v[0-9]+\.[0-9]+\.[0-9]+`"),
+            re.compile(rf"Cartesian nonstationary full physics[^\n]*are `gpu-validated` in `{re.escape(ver)}`"),
             "nonstationary current-release row",
         )
         _require_unique_line(
@@ -1673,6 +1683,94 @@ def check_release_version(errs, root=None):
         )
 
     return ver, bare
+
+
+V23_SCOPE_REQUIRED_DOCS = (
+    "docs/site/release-policy.md",
+    "docs/site/feature-matrix.md",
+    "docs/site/validation.md",
+    "docs/site/llms.txt",
+    "docs/site/llms-full.txt",
+    "CHANGELOG.md",
+)
+# Fail-closed rejection of false native sm_120 claims for newly promoted v2.3.0 rows/combinations
+# (while permitting historical native sm_61 + sm_120 records for v2.0.0 hero/slot and v2.2.0 XNL).
+V23_FALSE_NATIVE_PATTERNS = (
+    (
+        "v23-false-native-both-cards",
+        re.compile(
+            r"(?i)(?:newly\s+(?:promoted|admitted)\s+`?v2\.3\.0`?|`?v2\.3\.0`?\s+(?:newly\s+(?:promoted|admitted)|"
+            r"6\s+newly\s+promoted|rows|combinations|obstacles|diffraction|nonstationary\s+full\s+physics|"
+            r"spherical\s+(?:DIA|SORDUP)))"
+            r"[^\n]{0,140}?(?:measured\s+natively|natively\s+(?:measured|verified|validated)|native\s+`?sm_120`?\s+(?:parity|execution)\s+(?:was\s+)?measured)"
+            r"[^\n]{0,80}?(?:both\s+`?sm_61`?\s+(?:and|\+|&)\s+`?sm_120`?|`?sm_120`?|RTX\s*5090)"
+        ),
+    ),
+    (
+        "v23-false-native-exec-measured",
+        re.compile(
+            r"(?i)native\s+`?v2\.3\.0`?\s+execution[^\n]{0,120}?(?:RTX\s*5090|`?sm_120`?)[^\n]{0,40}?"
+            r"(?:is\s+measured|was\s+measured|\[M\])"
+        ),
+    ),
+    (
+        "v23-false-native-all-43-rows",
+        re.compile(
+            r"(?i)all\s+`?(?:43|56)`?\s+(?:explicit\s+)?(?:`?features\.yaml`?\s+)?(?:rows|gpu-validated)[^\n]{0,80}?"
+            r"(?:measured\s+natively|natively\s+measured)[^\n]{0,60}?(?:both\s+`?sm_61`?\s+(?:and|\+|&)\s+`?sm_120`?|`?sm_120`?)"
+        ),
+    ),
+    (
+        "v23-false-zero-kernel-changes",
+        re.compile(r"(?i)zero\s+device-?kernel\s+changes"),
+    ),
+)
+V23_DISCLOSURE_CLAUSES = (
+    ("sm61-measured", re.compile(r"(?i)strict\s+`?sm_61`?\s+parity\s+against\s+pristine\s+serial\s+SWAN\s+41\.51\s+was\s+measured\s+`?\[M\]`?")),
+    ("sm120-cubin-offline", re.compile(r"(?i)`?sm_120`?\s+cubins\s+were\s+compiled\s+and\s+inspected\s+offline\s+`?\[M\]`?")),
+    ("sm120-parity-inferred", re.compile(r"(?i)parity[^\n]{0,100}?(?:RTX\s*5090|`?sm_120`?)[^\n]{0,40}?is\s+inferred\s+`?\[I\]`?")),
+    ("sm120-native-unmeasured", re.compile(r"(?i)native\s+`?v2\.3\.0`?\s+execution[^\n]{0,100}?(?:RTX\s*5090|`?sm_120`?)[^\n]{0,40}?is\s+unmeasured\s+`?\[U\]`?")),
+)
+V23_POLICY_MANDATORY_NATIVE_RE = re.compile(
+    r"(?i)native\s+hardware\s+gate\s+execution\s+remains\s+mandatory\s+whenever\s+\*{0,2}adding\*{0,2}\s+a\s+CUDA\s+architecture"
+    r"[^\n]{0,100}?changing\s+architecture-sensitive\s+device\s+kernels"
+)
+
+
+def check_v23_arch_scope_disclosure(errs, files=None, required_files=None, policy_path=None):
+    """Critique #12 #5 & #6: enforce truthful [M]/[M]/[I]/[U] v2.3.0 sm_61/sm_120 disclosure and reject false native claims."""
+    if files is None:
+        files = [p for p in stale_scan_files() if p.endswith((".md", ".txt"))]
+    if required_files is None:
+        required_files = [README_DOC] + [os.path.join(REPO_ROOT, rel) for rel in V23_SCOPE_REQUIRED_DOCS]
+    if policy_path is None:
+        policy_path = os.path.join(SITE_DIR, "release-policy.md")
+
+    for p in files:
+        if not os.path.isfile(p):
+            continue
+        rel = os.path.relpath(p, REPO_ROOT) if p.startswith(REPO_ROOT) else os.path.basename(p)
+        with open(p, encoding="utf-8") as f:
+            for lineno, line in enumerate(f, 1):
+                for tag, rx in V23_FALSE_NATIVE_PATTERNS:
+                    if rx.search(line):
+                        errs.append(f"v23-arch-scope[{tag}] {rel}:{lineno}: false native sm_120 claim for v2.3.0: {line.strip()[:110]}")
+
+    for p in required_files:
+        rel = os.path.relpath(p, REPO_ROOT) if p.startswith(REPO_ROOT) else os.path.basename(p)
+        if not os.path.isfile(p):
+            errs.append(f"v23-arch-scope: missing required disclosure file {rel}")
+            continue
+        txt = open(p, encoding="utf-8").read()
+        for tag, rx in V23_DISCLOSURE_CLAUSES:
+            if not rx.search(txt):
+                errs.append(f"v23-arch-scope: {rel} missing required v2.3.0 scope disclosure clause '{tag}'")
+
+    if policy_path and os.path.isfile(policy_path):
+        prel = os.path.relpath(policy_path, REPO_ROOT) if policy_path.startswith(REPO_ROOT) else os.path.basename(policy_path)
+        ptxt = open(policy_path, encoding="utf-8").read()
+        if not V23_POLICY_MANDATORY_NATIVE_RE.search(ptxt):
+            errs.append(f"v23-arch-scope: {prel} missing mandatory native hardware proof rule for adding an arch or changing arch-sensitive kernels")
 
 
 def check_internal_refs(errs, files=None):
@@ -2116,16 +2214,21 @@ def selftest():
             broken = [t for t in re.findall(r"\]\(#([^)]+)\)", body) if t not in anchors]
             if (1 if broken else 0) != want:
                 bad.append((name, broken, sorted(anchors)))
-    stale = "- **`50` gpu-validated** (x): `0` bit differences (`strict` FP, `sm_61`).\n"
-    fresh = "- **`50` gpu-validated** (x): `0` bit differences (`strict` FP, `sm_61` and `sm_120`).\n"
+    stale = "- **`56` gpu-validated** (x): `0` bit differences (`strict` FP, `sm_61`).\n"
+    unqual = "- **`56` gpu-validated** (x): `0` bit differences (`strict` FP, `sm_61` and `sm_120`).\n"
+    fresh = (
+        "- **`56` gpu-validated** (x): `0` bit differences (`strict` FP: `sm_61` `[M]` for all `56`; "
+        "`sm_120` `[M]` for the `50` `v2.0`/`v2.2` values, `[I]` inferred / `[U]` native for the `6` newly promoted `v2.3.0` rows).\n"
+    )
     row_stale = "| **Validated GPU paths** | **`strict`, `sm_61`** | x |\n"
-    row_fresh = "| **Validated GPU paths** | **`strict`, `sm_61` + `sm_120`** | x |\n"
+    row_fresh = "| **Validated GPU paths** | **`strict`: `sm_61` `[M]`, `sm_120` (`50` `[M]`, `6` `[I]`)** | x |\n"
     afiles = ("README.md", "index.md", "ai-agent-guide.md", "llms-full.txt")
     arch_cases = [("arch_all_fresh_ok", 0, {}, ["61", "120"]),
                   ("arch_pre_promo_ok", 0, {"README.md": stale + row_stale, "index.md": stale, "ai-agent-guide.md": stale,
                                             "llms-full.txt": stale}, ["61"])]
     arch_cases += [(f"arch_stale_{fn}", 1, {fn: stale + (row_fresh if fn == "README.md" else "")}, ["61", "120"]) for fn in afiles]
-    arch_cases += [("arch_stale_readme_row", 1, {"README.md": fresh + row_stale}, ["61", "120"]),
+    arch_cases += [("arch_unqualified_56_bullet", 1, {"index.md": unqual}, ["61", "120"]),
+                   ("arch_stale_readme_row", 1, {"README.md": fresh + row_stale}, ["61", "120"]),
                    ("arch_readme_row_missing", 1, {"README.md": fresh}, ["61", "120"])]
     arch_cases += [("arch_sm1200_not_sm120", 1, {"index.md": fresh.replace("sm_120", "sm_1200")}, ["61", "120"]),
                    ("arch_extra_sm80", 1, {"index.md": fresh.replace("sm_120", "sm_80 and sm_120")}, ["61", "120"]),
@@ -2145,20 +2248,27 @@ def selftest():
             check_summary_archs(errs, files=paths, validated_archs=archs)
             if (1 if errs else 0) != want:
                 bad.append((name, errs))
-    # the same stale mutation applied to each SHIPPED summary file with the shipped CMakeLists.txt archs
+    # the same stale/unqualified mutations applied to each SHIPPED summary file with the shipped CMakeLists.txt archs
     real_arch = []
     for rel in (README_REL,) + SUMMARY_ARCH_FILES:
         p = os.path.join(REPO_ROOT, rel)
         if not os.path.isfile(p):
             continue
         txt = open(p, encoding="utf-8").read()
-        mut = re.sub(r"(\*\*`50` gpu-validated\*\*.*?)`sm_61` (?:and|\+) `sm_120`", r"\1`sm_61`", txt)
-        mut_row = re.sub(r"(?m)^(\| \*\*Validated GPU paths\*\* \|.*?)`sm_61` (?:and|\+) `sm_120`", r"\1`sm_61`", txt)
+        mut = re.sub(r"(?m)^([^\n]*\*\*`56` gpu-validated\*\*[^\n]*)$",
+                     lambda m: re.sub(r"\bsm_120\b", "sm_61", m.group(1)), txt)
+        mut_unqual = re.sub(r"(?m)^([^\n]*\*\*`56` gpu-validated\*\*[^\n]*?)\(`strict` FP:[^\n]*\)\.",
+                            r"\1(`strict` FP, `sm_61` and `sm_120`).", txt)
+        mut_row = re.sub(r"(?m)^(\| \*\*Validated GPU paths\*\* \|[^\n]*)$",
+                         lambda m: re.sub(r"\bsm_120\b", "sm_61", m.group(1)), txt)
         with tempfile.TemporaryDirectory(prefix="swg_check_docs_rarch_") as td:
-            variants = [("ok", txt, 0), ("stale", mut, 1)] + ([("stale_row", mut_row, 1)] if rel == README_REL else [])
+            variants = [("ok", txt, 0), ("stale", mut, 1), ("unqualified", mut_unqual, 1)] + (
+                [("stale_row", mut_row, 1)] if rel == README_REL else []
+            )
             if rel == README_REL:   # R3 A4: deleted bullet (row kept) and unbackticked sm_61-only bullet both FAIL
-                no_bullet = "".join(l for l in txt.splitlines(True) if not BULLET_50_RE.search(l))
-                plain = re.sub(r"\*\*`50` gpu-validated\*\*(.*?)`sm_61` (?:and|\+) `sm_120`", r"**50 gpu-validated**\1`sm_61`", txt)
+                no_bullet = "".join(l for l in txt.splitlines(True) if not BULLET_56_RE.search(l))
+                plain = re.sub(r"(?m)^([^\n]*)\*\*`56` gpu-validated\*\*([^\n]*)$",
+                               lambda m: m.group(1) + "**56 gpu-validated**" + re.sub(r"\bsm_120\b", "sm_61", m.group(2)), txt)
                 variants += [("no_bullet", no_bullet, 1), ("plain_stale", plain, 1)]
             for nm, body, want in variants:
                 pth = os.path.join(td, nm, os.path.basename(rel)) if rel == README_REL else os.path.join(td, nm + ".md")
@@ -2460,7 +2570,7 @@ def selftest():
                                                    "## 1. Release Status Overview (`v2.0.0`)"), "v2.0.0")
                 _run_vp("ver_stale_fm_h2", 1, _rep("docs/site/feature-matrix.md", f"## 2. Validated GPU Features in `{ship_ver}`",
                                                    "## 2. Validated GPU Features in `v2.0.0`"), "v2.0.0")
-                _run_vp("ver_stale_fm_nstat_row", 1, _rep("docs/site/feature-matrix.md", f"in `{ship_ver}` (\u00a73)", "in `v9.9.9` (\u00a73)"), "v9.9.9")
+                _run_vp("ver_stale_fm_nstat_row", 1, _rep("docs/site/feature-matrix.md", f"are `gpu-validated` in `{ship_ver}`", "are `gpu-validated` in `v9.9.9`"), "v9.9.9")
                 _run_vp("ver_stale_fm_h3", 1, _rep("docs/site/feature-matrix.md", f"## 3. `gpu-implemented` Features in `{ship_ver}`",
                                                    "## 3. `gpu-implemented` Features in `v2.0.0`"), "v2.0.0")
                 _run_vp("ver_stale_fm_ev_hdr", 1, _rep("docs/site/feature-matrix.md", f"Evidence in `{ship_ver}`", "Evidence in `v9.9.9`"), "v9.9.9")
@@ -2638,7 +2748,47 @@ def selftest():
                     lambda d: d["cards"]["sm_120"]["audit_release"].__setitem__("audited_targets", ["other", "rel_strict", "val_prod", "val_strict"]),
                     want_sub="audit_release.audited_targets",
                 )
-    cases = cases + ref_cases + um_cases + gh_cases + arch_cases + real_arch + f2_probes + ver_probes + xnl_probes
+    # Critique #12 #5 & #6: v2.3.0 sm_61/sm_120 scope disclosure & false-native-claim guards
+    v23_scope_probes = []
+    good_v23_disc = (
+        "Historical v2.0.0 and v2.2.0 Exact 4-Wave WRT/XNL proofs were measured natively on both `sm_61` and `sm_120` `[M]`.\n"
+        "Strict `sm_61` parity against pristine serial SWAN 41.51 was measured `[M]`. "
+        "The `sm_120` cubins were compiled and inspected offline `[M]`. "
+        "Parity for the newly admitted `v2.3.0` combinations on RTX 5090 (`sm_120`) is inferred `[I]` under SWAN_GPU's "
+        "strict-IEEE-754 architecture-independent release policy. "
+        "Native `v2.3.0` execution of those newly admitted combinations on RTX 5090 is unmeasured `[U]`.\n"
+        "Native hardware gate execution remains mandatory whenever **adding** a CUDA architecture or changing architecture-sensitive device kernels.\n"
+    )
+    v23_syn = [
+        ("v23_scope_good_ok", 0, good_v23_disc),
+        ("v23_scope_missing_sm61_m", 1, good_v23_disc.replace("was measured `[M]`", "was observed")),
+        ("v23_scope_missing_cubin_m", 1, good_v23_disc.replace("compiled and inspected offline `[M]`", "compiled offline")),
+        ("v23_scope_missing_inferred_i", 1, good_v23_disc.replace("is inferred `[I]`", "is assumed")),
+        ("v23_scope_missing_unmeasured_u", 1, good_v23_disc.replace("is unmeasured `[U]`", "is deferred")),
+        ("v23_scope_missing_policy_rule", 1, good_v23_disc.replace("remains mandatory whenever **adding** a CUDA architecture or changing architecture-sensitive device kernels", "is recommended")),
+        ("v23_scope_false_native_both", 1, good_v23_disc + "The newly promoted `v2.3.0` rows were measured natively on both `sm_61` and `sm_120`.\n"),
+        ("v23_scope_false_native_exec_m", 1, good_v23_disc + "Native `v2.3.0` execution on RTX 5090 (`sm_120`) is measured `[M]`.\n"),
+        ("v23_scope_false_native_all43", 1, good_v23_disc + "All `43` explicit `features.yaml` rows were measured natively on both `sm_61` and `sm_120`.\n"),
+        ("v23_scope_false_zero_kernel_changes", 1, good_v23_disc + "Parity is inferred under a policy with zero device-kernel changes relative to the sealed `sm_120` baseline.\n"),
+    ]
+    with tempfile.TemporaryDirectory(prefix="swg_check_docs_v23scope_") as td_s:
+        for nm, want, body in v23_syn:
+            pth = os.path.join(td_s, nm + ".md")
+            with open(pth, "w", encoding="utf-8") as f:
+                f.write(body)
+            se = []
+            check_v23_arch_scope_disclosure(se, files=[pth], required_files=[pth], policy_path=pth)
+            if (1 if se else 0) != want:
+                bad.append((nm, se))
+            v23_scope_probes.append((nm, want, ""))
+    # Also verify shipped tree passes check_v23_arch_scope_disclosure cleanly
+    ship_se = []
+    check_v23_arch_scope_disclosure(ship_se)
+    if ship_se:
+        bad.append(("v23_scope_shipped_ok", ship_se))
+    v23_scope_probes.append(("v23_scope_shipped_ok", 0, ""))
+
+    cases = cases + ref_cases + um_cases + gh_cases + arch_cases + real_arch + f2_probes + ver_probes + xnl_probes + v23_scope_probes
     print(f"[check_docs --selftest] {'PASS' if not bad else 'FAIL'} ({len(cases) - len(bad)}/{len(cases)} probes)"
           + ("" if not bad else f" failed: {bad}"))
     return 0 if not bad else 1
@@ -2685,6 +2835,7 @@ def main(argv=None):
     check_summary_archs(errs)
     check_admit_examples(errs)
     check_release_arch_and_scope(errs)
+    check_v23_arch_scope_disclosure(errs)
     if errs:
         for e in errs:
             print(f"FAIL: {e}", file=sys.stderr)

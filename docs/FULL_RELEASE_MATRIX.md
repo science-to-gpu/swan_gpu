@@ -9,8 +9,8 @@ Census unit = one discrete value of one SWAN 41.51 numerical option switch that 
 | class | values |
 |---|---|
 | `host-io` | 7 |
-| `gpu-validated` | 50 |
-| `gpu-implemented` | 71 |
+| `gpu-validated` | 56 |
+| `gpu-implemented` | 65 |
 | `release-1-gap` | 0 |
 | `release-2-full` | 0 |
 | **total** | **128** |
@@ -19,13 +19,13 @@ Census unit = one discrete value of one SWAN 41.51 numerical option switch that 
 
 | basis | values |
 |---|---|
-| `features.yaml` | 37 |
+| `features.yaml` | 43 |
 | `gate-off` | 11 |
 | `slice` | 0 |
 | `implied` | 2 |
-| **gpu-validated** | **50** |
+| **gpu-validated** | **56** |
 
-Basis of `gpu-validated`: `features.yaml` (37 promoted rows) or, for values without an explicit row, a machine-checked basis: `gate-off` (gate.cpp emits the row only when non-zero, so admitted solves have it off), `slice` (option token present in a slice admission predicate — combination coverage belongs to that predicate; debt **D-M5-ROWS**: give these options explicit features.yaml/gate.cpp rows), `implied` (value only re-sets switches whose rows are all gpu-validated). Release split (pending owner, Fable Review #3 Q4): `release-1-gap` = structured grids + `canAIry_waves` consumer needs (nonstationary full physics, variable friction); every other branch is `release-2-full`.
+Basis of `gpu-validated`: `features.yaml` (43 promoted rows) or, for values without an explicit row, a machine-checked basis: `gate-off` (gate.cpp emits the row only when non-zero, so admitted solves have it off), `slice` (option token present in a slice admission predicate — combination coverage belongs to that predicate; debt **D-M5-ROWS**: give these options explicit features.yaml/gate.cpp rows), `implied` (value only re-sets switches whose rows are all gpu-validated). Release split (pending owner, Fable Review #3 Q4): `release-1-gap` = structured grids + `canAIry_waves` consumer needs (nonstationary full physics, variable friction); every other branch is `release-2-full`.
 
 ## 2. Matrix
 
@@ -47,22 +47,22 @@ Basis of `gpu-validated`: `features.yaml` (37 promoted rows) or, for values with
 | `init.icond` (ICOND) | `1` | `host-io` | - | row | `swanpre1.ftn:746` | 4 | 1 | initial spectrum built / hotfile read by the Fortran front end before the solve |
 | `init.icond` (ICOND) | `2` | `host-io` | - | row | `swanpre1.ftn:6326` | 1 | 0 | initial spectrum built / hotfile read by the Fortran front end before the solve |
 | `init.icond` (ICOND) | `3` | `host-io` | - | row | `swanpre1.ftn:6402` | 1 | 0 | initial spectrum built / hotfile read by the Fortran front end before the solve |
-| `init.icond` (ICOND) | `4` | `gpu-implemented` | features.yaml | row | `swanmain.ftn:775` | 2 | 6 | features.yaml row |
+| `init.icond` (ICOND) | `4` | `gpu-validated` | features.yaml | row | `swanmain.ftn:775` | 2 | 6 | features.yaml row |
 | `depth.dyndep` (DYNDEP) | `0` | `gpu-validated` | features.yaml | row | `swanmain.ftn:1407` | 1 | 3 | features.yaml row |
-| `depth.dyndep` (DYNDEP) | `1` | `gpu-implemented` | features.yaml | row | `swanmain.ftn:4014` | 1 | 13 | features.yaml row |
+| `depth.dyndep` (DYNDEP) | `1` | `gpu-validated` | features.yaml | row | `swanmain.ftn:4014` | 1 | 13 | features.yaml row |
 | `propagation.scheme` (PROPSC) | `1` | `gpu-validated` | features.yaml | row | `swanmain.ftn:1443` | 5 | 2 | features.yaml row |
 | `propagation.scheme` (PROPSC) | `2` | `gpu-validated` | features.yaml | row | `swanmain.ftn:1441` | 1 | 4 | features.yaml row |
-| `propagation.scheme` (PROPSC) | `3` | `gpu-implemented` | features.yaml | row | `swanmain.ftn:1442` | 1 | 9 | features.yaml row |
+| `propagation.scheme` (PROPSC) | `3` | `gpu-validated` | features.yaml | row | `swanmain.ftn:1442` | 1 | 9 | features.yaml row |
 | `propagation.irefr` (IREFR) | `0` | `gpu-implemented` | features.yaml | row | `swanmain.ftn:4089` | 4 | 13 | features.yaml row |
 | `propagation.irefr` (IREFR) | `1` | `gpu-validated` | features.yaml | row | `swanmain.ftn:1366` | 2 | 0 | features.yaml row |
 | `propagation.itfre` (ITFRE) | `0` | `gpu-implemented` | features.yaml | row | `swanmain.ftn:4092` | 3 | 10 | features.yaml row |
-| `propagation.itfre` (ITFRE) | `1` | `gpu-implemented` | features.yaml | row | `swanmain.ftn:1367` | 1 | 0 | features.yaml row |
+| `propagation.itfre` (ITFRE) | `1` | `gpu-validated` | features.yaml | row | `swanmain.ftn:1367` | 1 | 0 | features.yaml row |
 | `diffraction.idiffr` (IDIFFR) | `0` | `gpu-validated` | gate-off | row-if-nonzero | `swanmain.ftn:1757` | 4 | 5 | no diffraction |
-| `diffraction.idiffr` (IDIFFR) | `1` | `gpu-implemented` | features.yaml | row-if-nonzero | `swancom1.ftn:4388` | 0 | 6 | features.yaml row |
+| `diffraction.idiffr` (IDIFFR) | `1` | `gpu-validated` | features.yaml | row-if-nonzero | `swancom1.ftn:4388` | 0 | 6 | features.yaml row |
 | `current.icur` (ICUR) | `0` | `gpu-validated` | gate-off | row-if-nonzero | `swanmain.ftn:1357` | 1 | 22 | no currents |
 | `current.icur` (ICUR) | `1` | `gpu-implemented` | features.yaml | row-if-nonzero | `swanpre1.ftn:4317` | 1 | 28 | features.yaml row |
 | `obstacles.numobs` (NUMOBS) | `0` | `gpu-validated` | gate-off | row-if-nonzero | `swanmain.ftn:1892` | 1 | 8 | no obstacles |
-| `obstacles.numobs` (NUMOBS) | `>0` | `gpu-implemented` | features.yaml | row-if-nonzero | `SwanCompUnstruc.ftn90:1043` | 0 | 16 | features.yaml row |
+| `obstacles.numobs` (NUMOBS) | `>0` | `gpu-validated` | features.yaml | row-if-nonzero | `SwanCompUnstruc.ftn90:1043` | 0 | 16 | features.yaml row |
 | `generation.igen` (IGEN) | `1` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:2814` | 2 | 0 | features.yaml row |
 | `generation.igen` (IGEN) | `2` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:2849` | 2 | 0 | features.yaml row |
 | `generation.igen` (IGEN) | `3` | `gpu-validated` | features.yaml | row | `swanmain.ftn:1372` | 3 | 1 | features.yaml row |

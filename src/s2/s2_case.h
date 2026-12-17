@@ -18,6 +18,20 @@ namespace s2 {
 // BEFORE touching any byte of caller output buffers).
 bool s2_admissible(const S2Case& c, std::string* err);
 
+// Release scope of the hosted S2 slice (lane v23-s2-obs-diffr, v2.3.0 OBSTACLE + DIFFRACTION promotion).
+// A release target (no validation hooks, or SWG_ADMIT unset) may hand a case to the Stage-2 executor ONLY when it is
+// an OBSTACLE (NUMOBS > 0) and/or DIFFRACTION (IDIFFR = 1) case AND every other option lies inside the regular-grid,
+// Cartesian, stationary, GEN3 allowlist that the pinned serial-oracle decks tests/s2/decks/v23_* prove bit for bit
+// (tests/s2/test_v23_obs_diffr.py). Any other Stage-2 combination stays gpu-implemented (SWG_ADMIT=implemented).
+//   s2_release_scope      : the scope predicate alone (no s2_admissible re-run, no counters touched; cheap);
+//   s2_release_admissible : s2_admissible(c) AND s2_release_scope(c) (the full release predicate).
+// Every refusal message contains "gpu-implemented" (the out-of-scope combination keeps that status).
+bool s2_release_scope(const S2Case& c, std::string* why);
+bool s2_release_admissible(const S2Case& c, std::string* why);
+// The COMPDA-state part of the release scope (part of s2_release_scope on compda_init): DEP2 finite, slot 1 dry,
+// at least one wet point, finite QB (ISURF = 1) and finite allocated JFRC2/JWX2/JWY2/JWLV2 columns.
+bool s2_release_state_scope(const S2Case& c, const real* compda, size_t ncompda, std::string* why);
+
 // Populate derived physics const packs, host trig/NL/triad tables, and conflict-verified 4-sweep DAGs.
 bool s2_finalize_host_tables(S2Case* c, std::string* err);
 
@@ -154,6 +168,9 @@ S2DepthDeps s2_depth_deps(const S2Case& c);
 // Step admission of a prepared entry: sizes in size_t, AC2 (and AC1 for NSTATC=1) and DEP1/DEP2 finite, and the
 // generation's depth-dependency columns bit-equal to the step's. Never touches caller state.
 bool s2_step_admissible(const S2PreparedCase& pc, const S2StepInput& in, std::string* err);
+// Release scope of a step's mutable state (s2_release_state_scope on in.compda): checked by a release session on every
+// create, cold and warm, because a warm reuse keeps the generation but brings a new COMPDA.
+bool s2_release_step_scope(const S2PreparedCase& pc, const S2StepInput& in, std::string* why);
 
 }  // namespace s2
 }  // namespace swg

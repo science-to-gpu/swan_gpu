@@ -24,6 +24,7 @@
 //       MODGAM (IT < 1, MODGAM not 0/1) through the prepared entry and the hosted session: refused, never UB
 // Release build (test_s2_session_release: swgcore, no hooks object): SWG_ADMIT=implemented is ignored, the S2 spec is
 //   refused at the gate (gpu-implemented row), advance returns -4 with SWG_FALLBACK=none and the CPU path with cpu.
+// Both twins: V23a-d release scope of the hosted S2 slice (lane v23-s2-obs-diffr; see v23_release_scope below).
 // Real hosted capsules (--caps <a.swgc> ...): P2/P3-style cold == warm == fresh on each capsule, CPU and (when built)
 //   CUDA backends (backend override through the validation hook SWG_BACKEND only).
 #define main test_unstruct_busy_main  // reuse the cross-slice synthetic spec builders of lane stage2-host-abi-wire
@@ -33,8 +34,10 @@
 #include <sys/stat.h>
 
 #include <chrono>
+#include <limits>
 #include <map>
 
+#include "abi/gate.h"
 #include "abi/s2_session.h"
 #include "s2/s2_case.h"
 #include "s2/s2_exec.h"
@@ -468,6 +471,473 @@ void p1_direct(const std::string& cap_path) {
         "P1 SRFBEAT helper refuses a SOLVE generation");
 }
 
+// ------------------------------------------------------------------------------------------------ V23 release scope
+// lane v23-s2-obs-diffr (v2.3.0 OBSTACLE + DIFFRACTION promotion), run by BOTH twins (validation and release):
+//   V23a s2_release_admissible accepts DIFFRACTION, OBSTACLE and OBSTACLE+DIFFRACTION cases of the allowlist and
+//        refuses a Stage-2 case with neither (the leak probe: s2_admissible alone accepts it);
+//   V23b negative matrix: every non-promoted combination (curvilinear, currents, mud, vegetation, ice, set-up,
+//        XNL, nonstationary, LADDS, GEN3 KOMEN, GEN1/2/4, spherical, S&L, ...) is refused by s2_release_scope with
+//        its own reason and by s2_release_admissible;
+//   V23c the hosted session in release scope (release_only = true; implied in the release twin, which has no hooks):
+//        a non-obstacle / non-diffraction capsule is refused BEFORE any session state is touched (admissions,
+//        generations, failed replacements unchanged); a DIFFRACTION capsule is admitted, solved and handed over bit
+//        for bit equal to the public s2_solve_cpu;
+//   V23d (release twin) swg_create of the DIFFRACTION capsule: while the diffraction.idiffr row is gpu-implemented the
+//        gate refuses it; once a release flips the row it must be admitted by the s2 slice and be bit-identical.
+std::string json_escape_min(const std::string& in) {
+  std::string o;
+  for (char ch : in) {
+    if (ch == '"' || ch == '\\') o += '\\';
+    if (static_cast<unsigned char>(ch) < 0x20) continue;
+    o += ch;
+  }
+  return o;
+}
+
+struct V23Neg {
+  const char* name;
+  const char* why;  // fragment of the s2_release_scope reason
+  void (*mut)(S2Case*);
+};
+
+// The release allowlist is the option space of real SWAN decks: PNUMS(32) = 1 (SWAN's default refraction formulation)
+// and PWIND(31) = 0 (no GEN3 ... AGROW, swanmain.ftn:1746); the generic synthetic spec carries other values.
+void v23_real_defaults(TSpec* t) {
+  std::vector<float> pn = t->fvec("PNUMS");
+  pn[31] = 1.f;
+  t->set_fvec("PNUMS", pn);
+  std::vector<float> pw = t->fvec("PWIND");
+  pw[30] = 0.f;
+  t->set_fvec("PWIND", pw);
+}
+
+// DIFFRACTION capsule (IDIFFR = 1, PDIFFR(1..3) = 0.2 / 5 / 1) of the release allowlist; extra integer overrides and an
+// optional step COMPDA (same generation key: COMPDA is step state)
+std::string write_v23_diffr(const std::string& tag, const S2Synth& rs, std::map<std::string, int32_t> extra = {},
+                            const std::vector<float>* compda = nullptr) {
+  TSpec td;
+  td.ovr = {{"IDIFFR", 1}};
+  for (const auto& kv : extra) td.ovr[kv.first] = kv.second;
+  build_s2_spec(&td, rs, nullptr, compda);
+  v23_real_defaults(&td);
+  std::vector<float> pd(10, 0.f);
+  pd[0] = 0.2f;
+  pd[1] = 5.f;
+  pd[2] = 1.f;
+  td.af("PDIFFR", SWG_CASE, {10}, pd);
+  td.i32("OUTREQ.DIFPARAM", 0);
+  const std::string path = g_tmp + "/" + tag + ".swgc";
+  check(td.write(path), "V23 write diffraction capsule " + tag);
+  return path;
+}
+
+// integer after "<key>=" in a fail-closed abandonment reason (-1: absent or malformed)
+long long reason_counter(const std::string& why, const char* key) {
+  const std::string k = std::string(key) + "=";
+  size_t at = why.find(k);
+  if (at == std::string::npos || why.find(k, at + 1) != std::string::npos) return -1;
+  at += k.size();
+  if (at >= why.size() || why[at] < '0' || why[at] > '9') return -1;
+  return std::strtoll(why.c_str() + at, nullptr, 10);
+}
+
+// A genuine REFLTST abandonment (critic Pass-1 A3): obst_msgerr > 0 and every other fail-closed counter 0
+bool abandoned_on_obst_msgerr(const std::string& why) {
+  if (reason_counter(why, "obst_msgerr") <= 0) return false;
+  for (const char* k : {"uncovered", "qcm", "st6", "xnl", "setup", "drag"})
+    if (reason_counter(why, k) != 0) return false;
+  return why.find("Kt^2 + Kr^2 > 1") != std::string::npos;
+}
+
+void v23_release_scope(int* checks_run) {
+  std::string err;
+  S2Synth rs;
+  rs.irefr = 1;  // the release allowlist requires refraction on (IREFR = 1)
+  // DIFFRACTION capsule and a capsule with neither feature
+  const std::string cap_d = write_v23_diffr("v23_diffr", rs);
+  std::string cap_n;
+  {
+    TSpec tn;
+    build_s2_spec(&tn, rs);
+    v23_real_defaults(&tn);
+    cap_n = g_tmp + "/v23_none.swgc";
+    check(tn.write(cap_n), "V23 write plain capsule");
+  }
+  // A3 scorer self-check: the abandonment parser accepts only a real obst_msgerr > 0 with all other counters 0
+  check(abandoned_on_obst_msgerr("s2 executor hit a fail-closed counter (uncovered=0, qcm=0, st6=0, xnl=0, setup=0, "
+                                 "drag=0, obst_msgerr=22: SWAN writes MSGERR/PRINT inside the sweep (Kt^2 + Kr^2 > 1, "
+                                 "swanser.ftn:3427))") &&
+            !abandoned_on_obst_msgerr("s2 executor hit a fail-closed counter (uncovered=1, qcm=0, st6=0, xnl=0, setup=0, "
+                                      "drag=0, obst_msgerr=0: SWAN writes MSGERR/PRINT inside the sweep (Kt^2 + Kr^2 > "
+                                      "1, swanser.ftn:3427))") &&
+            !abandoned_on_obst_msgerr("s2 executor hit a fail-closed counter (uncovered=1, qcm=0, st6=0, xnl=0, setup=0, "
+                                      "drag=0)") &&
+            !abandoned_on_obst_msgerr("uncovered=1, qcm=0, st6=0, xnl=0, setup=0, drag=0, obst_msgerr=3: Kt^2 + Kr^2 > 1") &&
+            !abandoned_on_obst_msgerr("uncovered=0, qcm=0, st6=0, xnl=0, setup=0, drag=0, obst_msgerr=3, obst_msgerr=0"),
+        "V23 A3 abandonment parser rejects obst_msgerr=0 / absent / other counters / duplicated keys");
+
+  S2Case cd, cn, co, cod;
+  check(swg::s2::s2_load_capsule_file(cap_d, &cd, &err), "V23a strict load diffraction capsule: " + err);
+  check(cd.p.idiffr == 1 && cd.p.numobs == 0, "V23a diffraction capsule has IDIFFR = 1, NUMOBS = 0");
+  check(swg::s2::s2_load_capsule_file(cap_n, &cn, &err), "V23a strict load plain capsule: " + err);
+  // one breakwater (constant transmission 0.4 + specular reflection 0.3) across the middle of the 6 x 5 grid
+  auto attach = [&](const std::string& cap, S2Case* c, const char* tag) {
+    check(swg::s2::s2_load_capsule_file_raw(cap, c, &err), std::string("V23a raw load ") + tag + ": " + err);
+    swg::phys::ObstacleDesc ob;
+    ob.trtype = 0;
+    ob.trcoef[0] = 0.4f;
+    ob.rftyp1 = 1;
+    ob.rfcoef[0] = 0.3f;
+    swg::s2::s2_attach_obstacles(c, {ob}, {{125.f, 125.f}}, {{-10.f, 160.f}});
+    check(swg::s2::s2_finalize_host_tables(c, &err) && swg::s2::s2_admissible(*c, &err),
+          std::string("V23a finalize + s2_admissible ") + tag + ": " + err);
+  };
+  attach(cap_n, &co, "obstacle");
+  attach(cap_d, &cod, "obstacle+diffraction");
+  int64_t ncross = 0;
+  for (int32_t v : cod.cross) ncross += (v != 0);
+  check(co.p.numobs == 1 && cod.p.numobs == 1 && cod.p.idiffr == 1 && ncross > 0,
+        "V23a obstacle cases carry NUMOBS = 1 and a populated CROSS (" + std::to_string(ncross) + " crossings)");
+
+  std::string w;
+  check(swg::s2::s2_release_admissible(cd, &w), "V23a release admits DIFFRACTION: " + w);
+  check(swg::s2::s2_release_admissible(co, &w), "V23a release admits OBSTACLE: " + w);
+  check(swg::s2::s2_release_admissible(cod, &w), "V23a release admits OBSTACLE+DIFFRACTION: " + w);
+  w.clear();
+  check(swg::s2::s2_admissible(cn, &err) && !swg::s2::s2_release_admissible(cn, &w) &&
+            w.find("NUMOBS == 0 and IDIFFR == 0") != std::string::npos && w.find("gpu-implemented") != std::string::npos,
+        "V23a leak probe: s2_admissible accepts, s2_release_admissible refuses NUMOBS == 0 && IDIFFR == 0 (" + w + ")");
+  ++*checks_run;
+
+  // V23b: the negative matrix on the OBSTACLE+DIFFRACTION case (one option changed per probe)
+  static const V23Neg kNeg[] = {
+      {"curvilinear", "OPTG != 1", [](S2Case* c) { c->p.optg = 3; }},
+      {"oned", "ONED != 0", [](S2Case* c) { c->p.oned = 1; }},
+      {"repeating_x", "KREPTX != 0", [](S2Case* c) { c->p.kreptx = 1; }},
+      {"spherical", "KSPHER != 0", [](S2Case* c) { c->p.kspher = 1; }},
+      {"nonstat", "NSTATC/NSTATM != 0", [](S2Case* c) { c->p.nstatc = 1; }},
+      {"nonstat_m", "NSTATC/NSTATM != 0", [](S2Case* c) { c->p.nstatm = 1; }},
+      {"hotstart_icond4", "ICOND not in", [](S2Case* c) { c->p.icond = 4; }},
+      {"dyndep", "DYNDEP != 0", [](S2Case* c) { c->p.dyndep = 1; }},
+      {"current", "ICUR != 0", [](S2Case* c) { c->p.icur = 1; }},
+      {"sector", "FULCIR != 1", [](S2Case* c) { c->p.fulcir = 0; }},
+      {"s_and_l", "PROPSC not in", [](S2Case* c) { c->p.propsc = 3; }},
+      {"diffr_sordup", "IDIFFR = 1 with PROPSC != 1", [](S2Case* c) { c->p.propsc = 2; }},
+      {"refrac_off", "IREFR != 1", [](S2Case* c) { c->p.irefr = 0; }},
+      {"fshift_off", "ITFRE != 1", [](S2Case* c) { c->p.itfre = 0; }},
+      {"rescale_off", "BRESCL != 1", [](S2Case* c) { c->p.brescl = 0; }},
+      {"ladds", "LADDS != 0", [](S2Case* c) { c->p.ladds = 1; }},
+      {"underrelax_pnums30", "PNUMS(30)", [](S2Case* c) { c->p.pnums[29] = 0.01f; }},
+      {"wavage", "WAVAGE", [](S2Case* c) { c->p.wavage = 1.f; }},
+      {"gen1", "IGEN != 3", [](S2Case* c) { c->p.igen = 1; }},
+      {"gen2", "IGEN != 3", [](S2Case* c) { c->p.igen = 2; }},
+      {"gen4", "IGEN != 3", [](S2Case* c) { c->p.igen = 4; }},
+      {"gen3_komen", "IWIND not in", [](S2Case* c) { c->p.iwind = 3; c->p.iwcap = 1; }},
+      {"janssen", "IWIND not in", [](S2Case* c) { c->p.iwind = 4; }},
+      {"st6", "IWIND not in", [](S2Case* c) { c->p.iwind = 8; c->p.iwcap = 8; }},
+      {"drag_zijlema", "IDRAG != 1", [](S2Case* c) { c->p.iwind = 5; c->p.iwcap = 7; c->p.idrag = 2; }},
+      {"wcap_komen", "IWCAP not in", [](S2Case* c) { c->p.iwcap = 1; }},
+      {"xnl51", "IQUAD not in", [](S2Case* c) { c->p.iquad = 51; }},
+      {"xnl53", "IQUAD not in", [](S2Case* c) { c->p.iquad = 53; }},
+      {"mdia", "IQUAD not in", [](S2Case* c) { c->p.iquad = 4; }},
+      {"triad_spb", "ITRIAD not in", [](S2Case* c) { c->p.itriad = 2; }},
+      {"triad_lta11", "ITRIAD not in", [](S2Case* c) { c->p.itriad = 11; }},
+      {"biphase", "IBIPH != 1", [](S2Case* c) { c->p.itriad = 5; c->p.ibiph = 2; }},
+      {"surf_tg", "ISURF not in", [](S2Case* c) { c->p.isurf = 4; }},
+      {"surf_salmon", "ISURF not in", [](S2Case* c) { c->p.isurf = 7; }},
+      {"ifrsrf", "IFRSRF != 0", [](S2Case* c) { c->p.ifrsrf = 1; }},
+      {"idisrf", "IDISRF != 0", [](S2Case* c) { c->p.idisrf = 1; }},
+      {"fric_ripples", "IBOT not in", [](S2Case* c) { c->p.ibot = 5; }},
+      {"fric_var", "IBOT not in", [](S2Case* c) { c->p.ibot = 4; }},
+      {"setup", "LSETUP != 0", [](S2Case* c) { c->p.lsetup = 1; }},
+      {"surfbeat", "LSRFB != 0", [](S2Case* c) { c->p.lsrfb = 1; }},
+      {"qcm", "IQCM != 0", [](S2Case* c) { c->p.iqcm = 1; }},
+      {"vegetation", "IVEG != 0", [](S2Case* c) { c->p.iveg = 1; }},
+      {"mud", "IMUD != 0", [](S2Case* c) { c->p.imud = 1; }},
+      {"ice", "IICE != 0", [](S2Case* c) { c->p.iice = 4; }},
+      {"turbulence", "ITURBV != 0", [](S2Case* c) { c->p.iturbv = 1; }},
+      {"bragg", "IBRAG != 0", [](S2Case* c) { c->p.ibrag = 4; }},
+      {"var_mud", "VARNPL/VARMUD", [](S2Case* c) { c->p.varmud = 1; }},
+      {"obst_dam_dang", "TRTYPE not in", [](S2Case* c) { c->obsts[0].trtype = 2; }},
+      {"obst_trans1d", "TRTYPE not in", [](S2Case* c) { c->obsts[0].trtype = 11; }},
+      {"obst_trans2d", "TRTYPE not in", [](S2Case* c) { c->obsts[0].trtype = 12; }},
+      {"idiffr_2", "IDIFFR not in", [](S2Case* c) { c->p.idiffr = 2; }},
+      // critic Pass-1 A1: oracle quirk Q1 (ISURF = 0 with the action limiter on: PHILIM reads the undefined QB)
+      {"q1_off_brea_limiter", "oracle quirk Q1", [](S2Case* c) { c->p.isurf = 0; }},
+      {"q1_westh_off_brea", "oracle quirk Q1",
+       [](S2Case* c) { c->p.isurf = 0; c->p.iwind = 5; c->p.iwcap = 7; c->p.iquad = 2; }},
+      // critic Pass-1 A2: biphase arms without triads, all-dry / non-finite state, unfixtured numerics and fields
+      {"biph3_triads_off", "IBIPH not in {0, 1}", [](S2Case* c) { c->p.itriad = 0; c->p.ibiph = 3; }},
+      {"biph2_triads_off", "IBIPH not in {0, 1}", [](S2Case* c) { c->p.itriad = 0; c->p.ibiph = 2; }},
+      {"all_dry", "no wet grid point", [](S2Case* c) {
+         auto* d = c->compda_init.data() + static_cast<size_t>(c->p.jdp2) * static_cast<size_t>(c->p.mcgrd);
+         for (int32_t k = 0; k < c->p.mcgrd; ++k) d[k] = 0.f;
+       }},
+      {"slot1_wet", "DEP2(1) > DEPMIN", [](S2Case* c) {
+         c->compda_init[static_cast<size_t>(c->p.jdp2) * static_cast<size_t>(c->p.mcgrd)] = 5.f;
+       }},
+      {"dep2_nan", "non-finite COMPDA(:,JDP2)", [](S2Case* c) {
+         c->compda_init[static_cast<size_t>(c->p.jdp2) * static_cast<size_t>(c->p.mcgrd) + 3u] = std::nanf("");
+       }},
+      {"qb_nan", "non-finite COMPDA(:,JQB)", [](S2Case* c) {
+         c->compda_init[static_cast<size_t>(c->p.jqb) * static_cast<size_t>(c->p.mcgrd) + 3u] = std::nanf("");
+       }},
+      {"wx2_inf", "non-finite COMPDA(:,JWX2)", [](S2Case* c) {
+         c->compda_init[static_cast<size_t>(c->p.jwx2) * static_cast<size_t>(c->p.mcgrd) + 2u] = std::numeric_limits<float>::infinity();
+       }},
+      {"wy2_nan", "non-finite COMPDA(:,JWY2)", [](S2Case* c) {
+         c->compda_init[static_cast<size_t>(c->p.jwy2) * static_cast<size_t>(c->p.mcgrd) + 2u] = std::nanf("");
+       }},
+      {"frc2_nan", "non-finite COMPDA(:,JFRC2)", [](S2Case* c) {
+         c->p.jfrc2 = c->p.jzel;
+         c->compda_init[static_cast<size_t>(c->p.jzel) * static_cast<size_t>(c->p.mcgrd) + 4u] = std::nanf("");
+       }},
+      {"wlv2_nan", "non-finite COMPDA(:,JWLV2)", [](S2Case* c) {
+         c->p.jwlv2 = c->p.jzel;
+         c->compda_init[static_cast<size_t>(c->p.jzel) * static_cast<size_t>(c->p.mcgrd) + 4u] = std::nanf("");
+       }},
+      {"alpc_rotated", "ALPC != 0", [](S2Case* c) { c->p.alpc = 0.5235988f; }},
+      {"agrow_swind0", "PWIND(31) > 1e-20", [](S2Case* c) { c->p.pwind[30] = 0.0015f; }},
+      {"accur_pnums21", "PNUMS(21) != 1", [](S2Case* c) { c->p.pnums[20] = 0.f; }},
+      {"refrac_pnums32", "INT(PNUMS(32)) != 1", [](S2Case* c) { c->p.pnums[31] = 0.f; }},
+      {"cas_pnums29", "INT(PNUMS(29|33|35)) != 0", [](S2Case* c) { c->p.pnums[28] = 1.f; }},
+      {"cad_pnums33", "INT(PNUMS(29|33|35)) != 0", [](S2Case* c) { c->p.pnums[32] = 1.f; }},
+      {"frlim_pnums35", "INT(PNUMS(29|33|35)) != 0", [](S2Case* c) { c->p.pnums[34] = -1.f; }},
+      {"var_wlev", "VARWLV != 0", [](S2Case* c) { c->p.varwlv = 1; }},
+      {"var_wind", "VARWI != 0", [](S2Case* c) { c->p.varwi = 1; }},
+      {"var_fric", "VARFR != 0", [](S2Case* c) { c->p.varfr = 1; }},
+      {"var_fric_ibot1", "VARFR != 0", [](S2Case* c) { c->p.ibot = 1; c->p.varfr = 1; }},
+      {"westh_wind_no_wcap", "IWIND = 5 without IWCAP = 7", [](S2Case* c) { c->p.iwind = 5; c->p.iwcap = 0; }},
+  };
+  int nneg = 0;
+  for (const V23Neg& n : kNeg) {
+    S2Case m = cod;
+    n.mut(&m);
+    std::string ws, wa;
+    const bool scope = swg::s2::s2_release_scope(m, &ws);
+    const bool adm = swg::s2::s2_release_admissible(m, &wa);
+    check(!scope && !adm && ws.find(n.why) != std::string::npos && ws.find("gpu-implemented") != std::string::npos,
+          std::string("V23b release refuses ") + n.name + " (scope=" + ws + " | admissible=" + wa + ")");
+    ++nneg;
+  }
+  // A1 on every promoted shape (DIFFRACTION, OBSTACLE, OBSTACLE+DIFFRACTION): GEN3 WESTH + OFF BREA + limiter on is
+  // refused; the same cases with the limiter off (SWAN's OFF QUAD path, PNUMS(20) = 1e20) stay in scope
+  const char* const q1_names[3] = {"DIFFRACTION", "OBSTACLE", "OBSTACLE+DIFFRACTION"};
+  const S2Case* const q1_cases[3] = {&cd, &co, &cod};
+  for (int qi = 0; qi < 3; ++qi) {
+    const char* const q1_name = q1_names[qi];
+    S2Case m = *q1_cases[qi];
+    m.p.isurf = 0;
+    m.p.iwind = 5;
+    m.p.iwcap = 7;
+    m.p.iquad = 2;
+    std::string ws;
+    check(!swg::s2::s2_release_scope(m, &ws) && ws.find("oracle quirk Q1") != std::string::npos,
+          std::string("V23b Q1 refuses GEN3 WESTH + OFF BREA + limiter on ") + q1_name + " (" + ws + ")");
+    m.p.pnums[19] = 1.0e20f;
+    m.p.iquad = 0;
+    ws.clear();
+    check(swg::s2::s2_release_scope(m, &ws), std::string("V23b ISURF = 0 with the limiter off stays in scope ") +
+                                                 q1_name + " (" + ws + ")");
+    ++nneg;
+  }
+  std::printf("{\"v23_release_negatives\":%d}\n", nneg);
+  ++*checks_run;
+
+  // V23c: hosted session in release scope
+  {
+    swg::Capsule cap;
+    check(cap.load(cap_n, &err), "V23c load plain capsule: " + err);
+    swg::CapsuleSource src(cap);
+    const swg::S2SessionStats st0 = swg::S2Session::get().stats();
+    const uint64_t r0 = rebuilds();
+    int owner = 0;
+    std::string why;
+    bool busy = false;
+    const bool ok = swg::S2Session::get().admit(&owner, src, &why, &busy, true);
+    if (ok) swg::S2Session::get().release(&owner);
+    const swg::S2SessionStats st1 = swg::S2Session::get().stats();
+    check(!ok && !busy && why.find("NUMOBS == 0 and IDIFFR == 0") != std::string::npos &&
+              why.find("gpu-implemented") != std::string::npos && st1.admissions == st0.admissions &&
+              st1.generations_built == st0.generations_built &&
+              st1.failed_replacements == st0.failed_replacements && rebuilds() == r0,
+          "V23c release-scope session refuses the plain Stage-2 capsule before touching state (why=" + why + ")");
+  }
+  {
+    S2State fr;
+    check(fresh_public(cap_d, &fr, &err), "V23c fresh public diffraction solve: " + err);
+    swg::Capsule cap;
+    check(cap.load(cap_d, &err), "V23c load diffraction capsule: " + err);
+    swg::CapsuleSource src(cap);
+    int owner = 0;
+    std::string why;
+    bool busy = false;
+    const bool ok = swg::S2Session::get().admit(&owner, src, &why, &busy, true);
+    check(ok && !busy, "V23c release-scope session admits the DIFFRACTION capsule (why=" + why + ")");
+    if (ok) {
+      swg::S2Outcome out;
+      const bool solved = swg::S2Session::get().solve(&owner, 1, &out);
+      std::vector<float> ac2(fr.ac2.size(), -1.f), compda(fr.compda.size(), -1.f);
+      std::string terr;
+      const bool handed = solved && swg::S2Session::get().to_host(&owner, ac2.data(), compda.data(), &terr);
+      check(solved && handed && bits_equal(ac2, fr.ac2) && bits_equal(compda, fr.compda),
+            "V23c release-scope DIFFRACTION solve [" + out.backend + "] == public s2_solve_cpu bit for bit (" +
+                out.why + terr + ")");
+      std::int64_t passes = -1;
+      const size_t at = out.json.find("\"diffrac_passes\":");
+      if (at != std::string::npos) passes = std::strtoll(out.json.c_str() + at + 17, nullptr, 10);
+      check(passes > 0, "V23c diffraction branch taken (diffrac_passes=" + std::to_string(passes) + ")");
+      swg::S2Session::get().release(&owner);
+    }
+  }
+  // V23c hosted negatives (critic Pass-1 A1/A2) through the release-scope session. (1) warm path: the DIFFRACTION
+  // generation is published; a step of the SAME spec whose COMPDA has a non-finite QB keeps the generation key (COMPDA
+  // is step state) and s2_step_admissible, so only the release state scope on the step can refuse it: no replacement
+  // attempted (failed_replacements, generations_built unchanged)
+  {
+    S2Case base;
+    check(swg::s2::s2_load_capsule_file(cap_d, &base, &err), "V23c reload diffraction capsule: " + err);
+    std::vector<float> cq(base.compda_init.begin(), base.compda_init.end());
+    cq[static_cast<size_t>(base.p.jqb) * static_cast<size_t>(base.p.mcgrd) + 3u] = std::nanf("");
+    std::vector<float> dry(base.compda_init.begin(), base.compda_init.end());
+    for (size_t k = 0; k < static_cast<size_t>(base.p.mcgrd); ++k)
+      dry[static_cast<size_t>(base.p.jdp2) * static_cast<size_t>(base.p.mcgrd) + k] = 0.f;
+    struct HNeg {
+      const char* tag;
+      std::string cap;
+      const char* why;
+      bool warm;
+    };
+    const HNeg hn[] = {
+        {"warm_qb_nan", write_v23_diffr("v23_warm_qb_nan", rs, {}, &cq), "non-finite COMPDA(:,JQB)", true},
+        {"all_dry", write_v23_diffr("v23_all_dry", rs, {}, &dry), "no wet grid point", false},
+        {"q1_limiter", write_v23_diffr("v23_q1", rs, {{"ISURF", 0}}), "oracle quirk Q1", false},
+        {"biph3_triads_off", write_v23_diffr("v23_biph3", rs, {{"IBIPH", 3}}), "IBIPH not in {0, 1}", false},
+    };
+    for (const HNeg& h : hn) {
+      swg::Capsule cap;
+      check(cap.load(h.cap, &err), std::string("V23c load ") + h.tag + ": " + err);
+      swg::CapsuleSource src(cap);
+      const swg::S2SessionStats st0 = swg::S2Session::get().stats();
+      int owner = 0;
+      std::string why;
+      bool busy = false;
+      const bool ok = swg::S2Session::get().admit(&owner, src, &why, &busy, true);
+      if (ok) swg::S2Session::get().release(&owner);
+      const swg::S2SessionStats st1 = swg::S2Session::get().stats();
+      const bool warm_ok = !h.warm || (st1.failed_replacements == st0.failed_replacements &&
+                                       st1.generations_built == st0.generations_built && st1.generation == st0.generation);
+      check(!ok && !busy && why.find(h.why) != std::string::npos && why.find("gpu-implemented") != std::string::npos &&
+                st1.admissions == st0.admissions && warm_ok,
+            std::string("V23c release-scope session refuses ") + h.tag + (h.warm ? " on the warm path" : "") +
+                " (why=" + why + ")");
+      std::remove(h.cap.c_str());
+    }
+  }
+  ++*checks_run;
+#if !SWG_S2_SESSION_VALIDATION
+  // V23d: release swg_create of the DIFFRACTION capsule (gate first, then the release-scope S2 slice).
+  // Post-flip (v2.3.0): an uncapped strict release build MUST admit and solve bit-identically; a capped release
+  // build (prod / unvalidated CUDA arch, kValidatedCap == GpuImplemented) MUST refuse at the feature gate.
+  {
+    setenv("SWG_FALLBACK", "none", 1);
+    S2State fr;
+    check(fresh_public(cap_d, &fr, &err), "V23d fresh public diffraction solve: " + err);
+    OwnedSpec s;
+    check(s.load_capsule(cap_d, "v23_release_diffr"), "V23d load spec");
+    const HostRun hr = host_run(s);
+    const bool uncapped = swg::validated_cap() == swg::FeatureStatus::GpuValidated;
+    if (uncapped) {
+      check(hr.admitted && hr.create == SWG_OK && hr.advance == SWG_OK && hr.sync == SWG_OK && bits_equal(hr.ac2, fr.ac2) &&
+                bits_equal(hr.compda, fr.compda),
+            "V23d uncapped release MUST admit the promoted DIFFRACTION case and solve it bit-identically (why=" +
+                hr.why + ")");
+    } else {
+      check(!hr.admitted && hr.create == SWG_OK && hr.why.find("is gpu-implemented") != std::string::npos,
+            "V23d capped release MUST refuse DIFFRACTION at the feature gate (why=" + hr.why + ")");
+    }
+    std::printf("{\"v23_release_create\":\"%s\"}\n", hr.admitted ? "admitted" : "refused_by_gate");
+  }
+  ++*checks_run;
+#endif
+  std::remove(cap_d.c_str());
+  std::remove(cap_n.c_str());
+}
+
+// --release-caps <hosted.swgc> ... (lane v23-s2-obs-diffr gate, tests/s2/test_v23_obs_diffr.py): every real hosted
+// capsule of a v23 deck through the RELEASE-scope session path: s2_release_admissible on the strict public loader,
+// S2Session::admit(release_only = true), solve on the build's default backend, to_host, bit-compared with the public
+// s2_solve_cpu. One JSON line per capsule; a fail-closed counter abandonment is reported, never hidden.
+int v23_release_caps(const std::vector<std::string>& caps) {
+  int bad = 0;
+  for (const std::string& cp : caps) {
+    std::string err, why, rwhy, terr;
+    S2Case c;
+    swg::Capsule cap;
+    const bool loaded = cap.load(cp, &err);
+    swg::CapsuleSource src(cap);
+    const bool strict = loaded && swg::s2::s2_load_capsule(src, &c, &err);
+    const bool rel = strict && swg::s2::s2_release_admissible(c, &rwhy);
+    int owner = 0;
+    bool busy = false;
+    const bool admitted = loaded && swg::S2Session::get().admit(&owner, src, &why, &busy, true);
+    bool solved = false, handed = false, equal = false;
+    std::string backend, swhy;
+    if (admitted) {
+      swg::S2Outcome out;
+      solved = swg::S2Session::get().solve(&owner, 1, &out);
+      backend = out.backend;
+      swhy = out.why;
+      if (solved) {
+        S2State fr;
+        if (fresh_public(cp, &fr, &err)) {
+          std::vector<float> ac2(fr.ac2.size(), -1.f), compda(fr.compda.size(), -1.f);
+          handed = swg::S2Session::get().to_host(&owner, ac2.data(), compda.data(), &terr);
+          equal = handed && bits_equal(ac2, fr.ac2) && bits_equal(compda, fr.compda);
+        }
+      }
+      swg::S2Session::get().release(&owner);
+    }
+    const bool abandoned_msgerr = admitted && !solved && abandoned_on_obst_msgerr(swhy);
+    if (!(rel && admitted && ((solved && equal) || abandoned_msgerr))) ++bad;
+    std::printf("{\"release_cap\":\"%s\",\"release_admissible\":%s,\"admitted\":%s,\"solved\":%s,"
+                "\"backend\":\"%s\",\"bits_equal_public_cpu\":%s,\"abandoned_obst_msgerr\":%s,\"why\":\"%s\"}\n",
+                cp.c_str(), rel ? "true" : "false", admitted ? "true" : "false", solved ? "true" : "false",
+                backend.c_str(), equal ? "true" : "false", abandoned_msgerr ? "true" : "false",
+                json_escape_min(rel ? (admitted ? swhy : why) : rwhy + err).c_str());
+  }
+  std::printf("v23_release_caps: caps=%zu bad=%d\n", caps.size(), bad);
+  return bad == 0 ? 0 : 1;
+}
+
+// --release-refuse-caps <hosted.swgc> ... (lane v23-s2-obs-diffr gate, critic Pass-1 A1/A2): real hosted capsules of
+// decks OUTSIDE the release scope (GEN3 WESTH + OFF BREA + OBSTACLE / DIFFRAC, TRIAD BIPH DEWIT + OFF TRIAD, all-dry,
+// AGROW, rotated grid): the strict loader must accept the capsule, s2_release_admissible must refuse it and the
+// release-scope session must refuse it without solving. One JSON line per capsule (both reasons, for the scorer).
+int v23_release_refuse_caps(const std::vector<std::string>& caps) {
+  int bad = 0;
+  for (const std::string& cp : caps) {
+    std::string err, why, rwhy;
+    S2Case c;
+    swg::Capsule cap;
+    const bool loaded = cap.load(cp, &err);
+    swg::CapsuleSource src(cap);
+    const bool strict = loaded && swg::s2::s2_load_capsule(src, &c, &err);
+    const bool rel = strict && swg::s2::s2_release_admissible(c, &rwhy);
+    int owner = 0;
+    bool busy = false;
+    const bool admitted = loaded && swg::S2Session::get().admit(&owner, src, &why, &busy, true);
+    if (admitted) swg::S2Session::get().release(&owner);
+    if (!strict || rel || admitted || busy) ++bad;
+    std::printf("{\"release_refuse_cap\":\"%s\",\"strict_loaded\":%s,\"release_admissible\":%s,\"admitted\":%s,"
+                "\"scope_why\":\"%s\",\"session_why\":\"%s\"}\n",
+                cp.c_str(), strict ? "true" : "false", rel ? "true" : "false", admitted ? "true" : "false",
+                json_escape_min(strict ? rwhy : err).c_str(), json_escape_min(why).c_str());
+  }
+  std::printf("v23_release_refuse_caps: caps=%zu bad=%d\n", caps.size(), bad);
+  return bad == 0 ? 0 : 1;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -477,14 +947,28 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "cannot create %s\n", g_tmp.c_str());
     return 2;
   }
-  std::vector<std::string> real_caps;
+  std::vector<std::string> real_caps, release_caps, refuse_caps;
   for (int i = 1; i < argc; ++i) {
     if (std::string(argv[i]) == "--caps") {
       while (i + 1 < argc && argv[i + 1][0] != '-') real_caps.push_back(argv[++i]);
+    } else if (std::string(argv[i]) == "--release-caps") {
+      while (i + 1 < argc && argv[i + 1][0] != '-') release_caps.push_back(argv[++i]);
+    } else if (std::string(argv[i]) == "--release-refuse-caps") {
+      while (i + 1 < argc && argv[i + 1][0] != '-') refuse_caps.push_back(argv[++i]);
     } else {
-      std::fprintf(stderr, "usage: %s [--caps <hosted.swgc> ...]\n", argv[0]);
+      std::fprintf(stderr,
+                   "usage: %s [--caps <hosted.swgc> ...] [--release-caps <hosted.swgc> ...] "
+                   "[--release-refuse-caps <hosted.swgc> ...]\n",
+                   argv[0]);
       return 2;
     }
+  }
+  if (!release_caps.empty() || !refuse_caps.empty()) {
+    int rc = 0;
+    if (!release_caps.empty()) rc |= v23_release_caps(release_caps);
+    if (!refuse_caps.empty()) rc |= v23_release_refuse_caps(refuse_caps);
+    rmdir(g_tmp.c_str());
+    return rc;
   }
   const std::string rec_path = g_tmp + "/run.jsonl";
   setenv("SWG_ADMIT", "implemented", 1);
@@ -1207,6 +1691,10 @@ int main(int argc, char** argv) {
     ++checks_run;
   }
 #endif
+
+  // ---------------------------------------------------------------- V23 release scope (both twins; runs last so the
+  // release twin's "S2Session never admitted" checks above keep their meaning)
+  v23_release_scope(&checks_run);
 
   for (const std::string& p : made) std::remove(p.c_str());
   std::remove(rec_path.c_str());

@@ -501,10 +501,12 @@ int32_t swg_create(const swg_spec* spec, swg_handle** out) {
               swg::TransportSession::get().not_on_device(h);
               swg::M1PosSession::get().not_on_device(h);
               swg::S2Session::get().not_on_device(h);
-            } else if (!h->busy && h->admit_implemented &&
-                       swg::S2Session::get().admit(h, SpecSource(spec), &s2why, &h->busy)) {
-              // lane stage2-s2-session-glue (M-S2G): 4th slice, after the unchanged Transport -> M1Pos -> Unstruct;
-              // gated behind h->admit_implemented until formally promoted to gpu-validated (L0363/L0364).
+            } else if (!h->busy &&
+                       swg::S2Session::get().admit(h, SpecSource(spec), &s2why, &h->busy, !h->admit_implemented)) {
+              // lane stage2-s2-session-glue (M-S2G): 4th slice, after the unchanged Transport -> M1Pos -> Unstruct.
+              // lane v23-s2-obs-diffr: without SWG_ADMIT=implemented (release) the session admits ONLY the promoted
+              // OBSTACLE / DIFFRACTION scope (s2_release_admissible, src/s2/s2_case.h); the gate above has already
+              // required every reachable row (obstacles.numobs, diffraction.idiffr, ...) to be gpu-validated.
               h->s2 = true;
               g_active_owner = h;
               swg::TransportSession::get().not_on_device(h);
@@ -517,7 +519,14 @@ int32_t swg_create(const swg_spec* spec, swg_handle** out) {
               std::string pick = h->busy ? (s2why.empty() ? uwhy : s2why)
                                          : (is_unstruct ? (uwhy.empty() ? "unstruct slice is gpu-implemented" : uwhy)
                                                         : (prefer_transport ? why : m1why));
-              if (!h->busy && !is_unstruct && !s2why.empty()) pick += " | s2: " + s2why;
+              // release: the s2 reason is reported only for the cases the release S2 scope considers at all
+              // (OBSTACLE / DIFFRACTION), so every other release refusal reason stays as before
+              const auto it_nobs = h->iopt.find("NUMOBS");
+              const auto it_difr = h->iopt.find("IDIFFR");
+              const bool s2_scope_case = (it_nobs != h->iopt.end() && it_nobs->second > 0) ||
+                                         (it_difr != h->iopt.end() && it_difr->second == 1);
+              if (!h->busy && !is_unstruct && !s2why.empty() && (h->admit_implemented || s2_scope_case))
+                pick += " | s2: " + s2why;
               h->gate.gpu_admitted = false;
               h->gate.blockers.push_back(pick);
               h->gate.reason = pick;

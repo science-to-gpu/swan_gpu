@@ -89,11 +89,11 @@ const StatusRow kRows[] = {
     {"quadruplets.iquad", "51", FeatureStatus::GpuValidated},
     {"quadruplets.iquad", "52", FeatureStatus::GpuValidated},
     {"quadruplets.iquad", "53", FeatureStatus::GpuValidated},
-    // lane m3-nstat-fullphys (SP-B: ICOND=4 hotstart, DYNDEP=1 + ITFRE=1 SWSIP, PROPSC=3 S&L; gpu-implemented only)
-    {"init.icond", "4", FeatureStatus::GpuImplemented},
-    {"depth.dyndep", "1", FeatureStatus::GpuImplemented},
-    {"propagation.scheme", "PROPSC=3", FeatureStatus::GpuImplemented},
-    {"propagation.itfre", "1", FeatureStatus::GpuImplemented},
+    // lane v23-m1pos-nstat-sph / v23-release-flip (SP-B: ICOND=4 hotstart, DYNDEP=1 + ITFRE=1 SWSIP, PROPSC=3 S&L; promoted strict v2.3.0; prod/unval-arch capped by kValidatedCap)
+    {"init.icond", "4", FeatureStatus::GpuValidated},
+    {"depth.dyndep", "1", FeatureStatus::GpuValidated},
+    {"propagation.scheme", "PROPSC=3", FeatureStatus::GpuValidated},
+    {"propagation.itfre", "1", FeatureStatus::GpuValidated},
     // lane stage2-host-abi-wire (M-S2W2): OPTG=5 unstructured mesh + Komen wind/wcap (IWIND=3, IWCAP=1); gpu-implemented only
     {"grid.type", "unstructured", FeatureStatus::GpuImplemented},
     {"wind.iwind", "3", FeatureStatus::GpuImplemented},
@@ -105,9 +105,10 @@ const StatusRow kRows[] = {
     {"grid.repeating_x", "1", FeatureStatus::GpuImplemented},
     {"propagation.irefr", "0", FeatureStatus::GpuImplemented},
     {"propagation.itfre", "0", FeatureStatus::GpuImplemented},
-    {"diffraction.idiffr", "1", FeatureStatus::GpuImplemented},
+    // lane v23-s2-obs-diffr / v23-release-flip (obstacles.numobs=">0" & diffraction.idiffr=1 promoted strict v2.3.0 under s2_release_scope; prod/unval-arch capped by kValidatedCap)
+    {"diffraction.idiffr", "1", FeatureStatus::GpuValidated},
     {"current.icur", "1", FeatureStatus::GpuImplemented},
-    {"obstacles.numobs", ">0", FeatureStatus::GpuImplemented},
+    {"obstacles.numobs", ">0", FeatureStatus::GpuValidated},
     {"generation.igen", "1", FeatureStatus::GpuImplemented},
     {"generation.igen", "2", FeatureStatus::GpuImplemented},
     {"generation.igen", "4", FeatureStatus::GpuImplemented},

@@ -1594,6 +1594,164 @@ bool s2_admissible(const S2Case& c, std::string* err) {
   return true;
 }
 
+// =========================================================================================================
+// Release scope of the hosted S2 slice: OBSTACLE + DIFFRACTION (lane v23-s2-obs-diffr, v2.3.0; s2_case.h).
+// The allowlist is exactly the option space of the pinned serial-oracle decks tests/s2/decks/v23_* (SWAN 41.51
+// bbd80445, 0 IEEE-754 bit diffs CPU + CUDA): regular Cartesian 2-D grid, stationary, GEN3 WESTH or no wind,
+// BSBT / SORDUP, DIA or no quadruplets, DCTA / LTA triads, Battjes-Janssen breaking, JONSWAP / COLLINS / MADSEN
+// friction, obstacles with constant / Goda transmission, specular / diffuse / frequency-dependent reflection and
+// freeboard dependence, and Holthuijsen (2003) diffraction. Everything else keeps its gpu-implemented status.
+// =========================================================================================================
+bool s2_release_scope(const S2Case& c, std::string* why) {
+  auto no = [&](const std::string& w) {
+    if (why) *why = "s2 release scope (outside the promoted OBSTACLE/DIFFRACTION scope, gpu-implemented): " + w;
+    return false;
+  };
+  const S2Params& p = c.p;
+  // the release S2 slice exists ONLY for obstacle / diffraction cases: every other Stage-2 deck (also one whose
+  // feature rows are all gpu-validated but whose combination Transport / M1Pos refuse) never leaks into it
+  if (!(p.numobs > 0 || p.idiffr == 1)) return no("NUMOBS == 0 and IDIFFR == 0 (not an OBSTACLE/DIFFRACTION case)");
+  if (p.numobs < 0) return no("NUMOBS < 0");
+  if (p.idiffr != 0 && p.idiffr != 1) return no("IDIFFR not in {0, 1}");
+  // grid & mode
+  if (p.optg != 1) return no("OPTG != 1 (curvilinear / unstructured grids)");
+  if (p.oned != 0) return no("ONED != 0 (1-D mode)");
+  if (p.kreptx != 0) return no("KREPTX != 0 (repeating grid)");
+  if (p.kspher != 0) return no("KSPHER != 0 (spherical coordinates: no spherical obstacle/diffraction oracle deck)");
+  if (p.ccurv != 0) return no("CCURV != 0");
+  if (p.nstatc != 0 || p.nstatm != 0) return no("NSTATC/NSTATM != 0 (nonstationary mode)");
+  if (p.icond < 0 || p.icond > 3) return no("ICOND not in {0, 1, 2, 3} (ICOND = 4 hotstart continuation)");
+  if (p.dyndep != 0) return no("DYNDEP != 0 (dynamic depth)");
+  if (p.icur != 0) return no("ICUR != 0 (ambient current)");
+  if (p.fulcir != 1) return no("FULCIR != 1 (directional sector)");
+  // numerics
+  if (p.propsc != 1 && p.propsc != 2) return no("PROPSC not in {1, 2} (S&L)");
+  // SWAN forces BSBT whenever diffraction is on (swanmain.ftn:4354-4359 PROPSS = PROPSN = 1): no oracle run can
+  // produce IDIFFR = 1 with SORDUP, so such a spec is outside the proven scope
+  if (p.idiffr == 1 && p.propsc != 1) return no("IDIFFR = 1 with PROPSC != 1 (SWAN forces BSBT with diffraction)");
+  if (p.irefr != 1) return no("IREFR != 1 (refraction off)");
+  if (p.itfre != 1) return no("ITFRE != 1 (frequency shift off)");
+  if (p.brescl != 1) return no("BRESCL != 1 (rescaling off)");
+  if (p.acupda != 1) return no("ACUPDA != 1");
+  if (p.ladds != 0) return no("LADDS != 0");
+  if (p.pnums[29] != real(0.0f)) return no("PNUMS(30) != 0 (under-relaxation)");
+  // numerics flags of the fixtured decks (tcase.cpp / m1pos_case.cpp; Fortran INT() without a float->int cast)
+  if (p.pnums[20] != real(1.0f)) return no("PNUMS(21) != 1 (stopping criterion other than SWSTPC)");
+  if (!(p.pnums[31] >= real(1.0f) && p.pnums[31] < real(2.0f))) return no("INT(PNUMS(32)) != 1 (refraction formulation)");
+  if (!(p.pnums[28] > real(-1.0f) && p.pnums[28] < real(1.0f)) || !(p.pnums[32] > real(-1.0f) && p.pnums[32] < real(1.0f)) ||
+      !(p.pnums[34] > real(-1.0f) && p.pnums[34] < real(1.0f))) {
+    return no("INT(PNUMS(29|33|35)) != 0 (CAS/CAD limiter or frequency-dependent refraction factor)");
+  }
+  if (p.alpc != real(0.0f)) return no("ALPC != 0 (rotated computational grid)");
+  if (p.have_wavage && p.wavage != real(0.0f)) return no("WAVAGE != 0 (anti-GSE diffusion)");
+  if (p.varnpl != 0 || p.varmud != 0 || p.vartur != 0 || p.varaice != 0 || p.varhice != 0) {
+    return no("VARNPL/VARMUD/VARTUR/VARAICE/VARHICE != 0");
+  }
+  // input fields of the fixtured decks are constant: variable water level (WLEV2 feeds SWTRCF), wind and friction
+  // fields have no release oracle deck
+  if (p.varwlv != 0) return no("VARWLV != 0 (variable water level)");
+  if (p.varwi != 0) return no("VARWI != 0 (variable wind field)");
+  if (p.varfr != 0) return no("VARFR != 0 (variable bottom friction)");
+  // source terms
+  if (p.igen != 3) return no("IGEN != 3 (GEN1 / GEN2 / GEN4)");
+  if (p.iwind != 0 && p.iwind != 5) return no("IWIND not in {0, 5} (only GEN3 WESTH wind input)");
+  if (p.iwind != 0 && p.idrag != 1) return no("IDRAG != 1 (only the default Wu drag)");
+  if (p.iwcap != 0 && p.iwcap != 7) return no("IWCAP not in {0, 7} (only GEN3 WESTH whitecapping)");
+  if (p.iwind == 5 && p.iwcap != 7) return no("IWIND = 5 without IWCAP = 7 (WESTH wind input without WESTH whitecapping)");
+  // SWIND0 linear growth (GEN3 ... AGROW, swancom1.ftn:7418)
+  if (p.pwind[30] > real(1.0e-20f)) return no("PWIND(31) > 1e-20 (SWIND0 linear wind growth, AGROW)");
+  if (p.iwccur != 0) return no("IWCCUR != 0");
+  if (p.iquad != 0 && p.iquad != 2) return no("IQUAD not in {0, 2} (MDIA / XNL / other DIA variants)");
+  if (p.itriad != 0 && p.itriad != 1 && p.itriad != 5) return no("ITRIAD not in {0, 1, 5}");
+  if (p.itriad != 0 && p.ibiph != 1) return no("IBIPH != 1 with triads on");
+  // SWAN 41.51 runs SWBIPM whenever IBIPH = 3 (swancom1.ftn:1681), also with triads off (TRIAD BIPH DEWIT followed by
+  // OFF TRIAD / OFF SOURCES), and IBIPH = 2 calls PEREXC (swancom1.ftn:5920): only IBIPH = 0 (default,
+  // swanmain.ftn:1378) and IBIPH = 1 (TRIAD default Eldeberky, swanpre1.ftn:3441) are fixtured
+  if (p.ibiph != 0 && p.ibiph != 1) return no("IBIPH not in {0, 1} (SWBIPM De Wit / Saprykina biphase arms)");
+  if (p.isurf != 0 && p.isurf != 1) return no("ISURF not in {0, 1} (only Battjes-Janssen breaking)");
+  // oracle quirk Q1 (FINDINGS S10/S15; m1pos_case.cpp / coastal_case.cpp): with ISURF = 0 SWAN skips BRKPAR and FRABRE
+  // reads an unassigned KTETA, so QB is undefined; the action limiter PHILIM branches on QB_LOC < PNUMS(28) whenever
+  // PNUMS(20) < 100 (swancom1.ftn:3791, 7990). Without breaking the limiter must be off (SWAN switches it off itself
+  // with OFF QUAD, swanmain.ftn:6916-6920)
+  if (p.isurf == 0 && p.pnums[19] < real(100.0f)) {
+    return no("ISURF = 0 with the action limiter on (PNUMS(20) < 100): PHILIM reads the undefined QB (oracle quirk Q1)");
+  }
+  if (p.ifrsrf != 0) return no("IFRSRF != 0");
+  if (p.idisrf != 0) return no("IDISRF != 0");
+  if (p.ibot < 0 || p.ibot > 3) return no("IBOT not in {0, 1, 2, 3}");
+  if (p.lsetup != 0) return no("LSETUP != 0 (wave set-up)");
+  if (p.lsrfb != 0) return no("LSRFB != 0 (surf beat)");
+  if (p.iqcm != 0) return no("IQCM != 0 (QCM)");
+  if (p.iveg != 0) return no("IVEG != 0 (vegetation)");
+  if (p.imud != 0) return no("IMUD != 0 (mud)");
+  if (p.iice != 0) return no("IICE != 0 (sea ice)");
+  if (p.iturbv != 0) return no("ITURBV != 0 (turbulent viscosity)");
+  if (p.ibrag != 0) return no("IBRAG != 0 (Bragg scattering)");
+  // obstacle variants: TRANSm / DAM GODA with REFL (RSPEC | RDIFF, RFD) and FREEboard [QUAY]; d'Angremond (TRTYPE 2,
+  // PRINT lines inside the sweep) and TRANS1D / TRANS2D (TRTYPE 11 / 12) have no release oracle deck
+  if (p.numobs > 0) {
+    if (c.obsts.size() != static_cast<size_t>(p.numobs)) return no("NUMOBS != obstacle descriptor count");
+    for (const phys::ObstacleDesc& ob : c.obsts) {
+      if (ob.trtype != 0 && ob.trtype != 1) return no("obstacle TRTYPE not in {0, 1} (DAM DANG / TRANS1D / TRANS2D)");
+    }
+  }
+  return s2_release_state_scope(c, c.compda_init.data(), c.compda_init.size(), why);
+}
+
+// The state part of the release scope: the COMPDA a solve starts from (s2_load_hosted copies it into compda_init; a
+// warm session reuse brings a new step COMPDA). Mirrors tcase.cpp:470-476 and m1pos_case.cpp.
+bool s2_release_state_scope(const S2Case& c, const real* compda, size_t ncompda, std::string* why) {
+  auto no = [&](const std::string& w) {
+    if (why) *why = "s2 release scope (outside the promoted OBSTACLE/DIFFRACTION scope, gpu-implemented): " + w;
+    return false;
+  };
+  const S2Params& p = c.p;
+  if (p.mcgrd < 2 || p.mcmvar < 1) return no("invalid MCGRD / MCMVAR");
+  const size_t mc_u = static_cast<size_t>(p.mcgrd);
+  size_t need = 0u;
+  if (!compda || !mul_size_checked(mc_u, static_cast<size_t>(p.mcmvar), &need) || ncompda != need) {
+    return no("COMPDA extent differs from MCGRD * MCMVAR");
+  }
+  auto col = [&](int32_t j) -> const real* {
+    return (j >= 0 && j < p.mcmvar) ? compda + static_cast<size_t>(j) * mc_u : nullptr;
+  };
+  const real* dep2 = col(p.jdp2);
+  if (!dep2) return no("JDP2 outside COMPDA");
+  if (!all_finite_arr(dep2, mc_u)) return no("non-finite COMPDA(:,JDP2)");
+  // slot 1 is SWAN's permanent-dry point: never a task, never wet (swancom1.ftn:3289)
+  if (!(dep2[0] <= p.depmin)) return no("DEP2(1) > DEPMIN (slot 1 is not dry)");
+  int64_t wet = 0;
+  for (size_t k = 1; k < mc_u; ++k) wet += dep2[k] > p.depmin;
+  // SWSTPC divides by the wet count: an all-dry grid prints '******' in PRINT (no release deck)
+  if (wet == 0) return no("no wet grid point (the accuracy ratio of SWSTPC is undefined)");
+  // columns the solve reads: QB with breaking on (PHILIM / FRABRE), and any allocated input field column
+  if (p.isurf == 1) {
+    const real* qb = col(p.jqb);
+    if (!qb) return no("JQB outside COMPDA");
+    if (!all_finite_arr(qb, mc_u)) return no("non-finite COMPDA(:,JQB)");
+  }
+  const struct {
+    int32_t j;
+    const char* name;
+  } fields[] = {{p.jfrc2, "JFRC2"}, {p.jwx2, "JWX2"}, {p.jwy2, "JWY2"}, {p.jwlv2, "JWLV2"}};
+  for (const auto& f : fields) {
+    if (f.j <= 0) continue;  // not allocated (column 1 is SWAN's alias of every unrequested column, FINDINGS S6)
+    const real* a = col(f.j);
+    if (!a) return no(std::string(f.name) + " outside COMPDA");
+    if (!all_finite_arr(a, mc_u)) return no(std::string("non-finite COMPDA(:,") + f.name + ")");
+  }
+  return true;
+}
+
+bool s2_release_step_scope(const S2PreparedCase& pc, const S2StepInput& in, std::string* why) {
+  return s2_release_state_scope(pc.c(), in.compda, in.ncompda, why);
+}
+
+bool s2_release_admissible(const S2Case& c, std::string* why) {
+  if (!s2_admissible(c, why)) return false;
+  return s2_release_scope(c, why);
+}
+
 namespace {
 
 bool s2_populate_derived_tables(S2Case* c, std::string* err) {

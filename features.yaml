@@ -1,9 +1,9 @@
 # features.yaml — feature matrix of SWAN_GPU (design §5). Status: host-io | cpu-only | gpu-implemented | gpu-validated.
 #
 # State of this file: the rows the dispatch gate evaluates today (src/abi/gate.cpp evaluate_gate) with the values a
-# lane has covered: 108 rows = 37 gpu-validated (strict profile, sm_61 + sm_120) + 71 gpu-implemented; a prod build or a CUDA
+# lane has covered: 108 rows = 43 gpu-validated (strict profile, sm_61 + sm_120) + 65 gpu-implemented; a prod build or a CUDA
 # arch outside SWG_VALIDATED_CUDA_ARCHS sees all 108 as gpu-implemented (tests/m1a/check_features.py). The release
-# denominator (128 discrete values of 36 numerical switches: 50 gpu-validated incl. gated-off defaults, 71
+# denominator (128 discrete values of 36 numerical switches: 56 gpu-validated incl. gated-off defaults, 65
 # gpu-implemented, 7 host-io, 0 release-2) is the census docs/FULL_RELEASE_MATRIX.json, not this file. Every
 # (id, value) not listed is cpu-only: the solve takes the whole-solve Fortran path.
 #
@@ -16,13 +16,23 @@
 #    the gate admits a solve only if every reachable row AND the predicate of one slice accept it.
 #  - gpu-validated is PROFILE-SCOPED (`validated_scope` below): the evidence of every gpu-validated row is the
 #    strict FP profile on sm_61 (V3 byte identity with pristine serial SWAN 41.51 bbd80445..., critic-passed
-#    merges #1-#25 + lane m1b-admit-promote gate) and on sm_120 (RTX 5090: the same promotion gate run natively in
-#    the one-shot v2.0.0 release slot, independently reviewed). A prod-profile build (SWG_FP_PROFILE_PROD) caps every
-#    gpu-validated row at gpu-implemented (src/abi/gate.cpp kValidatedCap) until V4-PROD is ratified: release
-#    prod binaries keep refusing, validation prod binaries admit under SWG_ADMIT=implemented only.
+#    merges #1-#25 + lane m1b-admit-promote + v2.2.0 XNL + v2.3.0 M1-POS/S2 promotion gates). On sm_120
+#    (RTX 5090), v2.0.0 rows (34 explicit rows) and v2.2.0 Exact 4-Wave WRT/XNL rows (IQUAD=51/52/53) were
+#    verified natively on hardware [M] and independently reviewed. For the 6 newly promoted v2.3.0 rows
+#    (init.icond=4, depth.dyndep=1, propagation.itfre=1, propagation.scheme=PROPSC=3, obstacles.numobs=>0,
+#    diffraction.idiffr=1) and newly admitted spherical DIA/SORDUP combinations: Strict sm_61 parity against
+#    pristine serial SWAN 41.51 was measured [M]. The sm_120 cubins were compiled and inspected offline [M].
+#    Parity for the newly admitted v2.3.0 combinations on RTX 5090 (sm_120) is inferred [I] under L0613
+#    (no architecture-sensitive device-kernel changes relative to the sealed sm_120 baseline: only the S2
+#    obstacle MSGERR counter in s2_point.h/s2_model.h, strict --fmad=false PTX audited on sm_61 & sm_120, 0 spills).
+#    Native v2.3.0 execution of those newly admitted combinations on RTX 5090 is unmeasured [U].
+#    A prod-profile build (SWG_FP_PROFILE_PROD) caps every gpu-validated row at gpu-implemented
+#    (src/abi/gate.cpp kValidatedCap) until V4-PROD is ratified: release prod binaries keep refusing,
+#    validation prod binaries admit under SWG_ADMIT=implemented only.
 #    Validated CUDA architectures and the promotion rule: docs/site/release-policy.md (section 3).
 #    `arch` is one sm_NN or a flow list [sm_NN, sm_MM] and must equal the CMakeLists.txt SWG_VALIDATED_CUDA_ARCHS
-#    default list exactly (check_features.py); adding an architecture needs native gate evidence and a manager DECISION.
+#    default list exactly (check_features.py); adding a CUDA architecture or changing architecture-sensitive
+#    device kernels still requires native gate evidence and a manager DECISION.
 version: 1
 validated_scope:
   fp_profile: strict
@@ -67,12 +77,13 @@ slices:
       (KSPHER in {0,1}, BSBT/SORDUP, ITEST in {0,1}) combining SBOT (IBOT=1 JONSWAP, IBOT=2 Collins, IBOT=3 Madsen,
       with or without VARFR, promoted strict sm_61 L0302), FRABRE/SSURF (ISURF=1),
       EMAX rescale, PHILIM, SWIND5 (IWIND=5, IDRAG=1, VARWI=T/F, PRECOR all 5 overrides), SWCAP (IWCAP=7,
-      frozen-P), COSLAT/DSPHER, consolidated SWSNL2 (IQUAD=2), hoisted exact 2-Ring WRT/XNL (IQUAD=51/52/53,
+      frozen-P), COSLAT/DSPHER (incl. spherical x IQUAD=2 DIA and spherical x PROPSC=2 SORDUP, promoted in v2.3.0),
+      consolidated SWSNL2 (IQUAD=2), hoisted exact 2-Ring WRT/XNL (IQUAD=51/52/53,
       Cartesian stationary PRECOR, FULCIR != 0, LADDS=0, XNL.IQ_SEARCH=0, XNL.CFG_EXISTS=0, strict Mode 1,
       promoted strict sm_61 + sm_120 in v2.2.0), SWLTA (ITRIAD=1), SWDCTA (ITRIAD=5,
       collinear TCOLL=T, on-the-fly wet-point QTL2), unified non-contracted ADDDIS, Canairy parent->nest,
-      and (as gpu-implemented only, lane m3-nstat-fullphys SP-B) nonstationary NSTATC=1 full physics
-      (AC1/RDTIM BSBT & PROPSC=3 S&L 13-pt), hosted ICOND=4 hotstart, and DYNDEP=1 + ITFRE=1 (SPROSD CAS +
+      and (promoted in v2.3.0, lane v23-m1pos-nstat-sph / v23-release-flip) Cartesian nonstationary NSTATC=1 full
+      physics (AC1/RDTIM BSBT & PROPSC=3 S&L 13-pt), hosted ICOND=4 hotstart, and DYNDEP=1 + ITFRE=1 (SPROSD CAS +
       STRSSI + SWSIP penta-diagonal solver).
       LADDS=1 (ADDDIS output quantities) only for exact (terms, kspher, PROPSC, IBOT, VARFR) tuples of a pinned serial
       ADDDIS fixture: Cartesian SORDUP (IBOT=0/1, VARFR=0) SBOT, SBOT+SURF+QUAD, WIND+WCAP, SURF+QUAD+LTA,
@@ -80,12 +91,13 @@ slices:
       SBOT+SURF+WIND+DCTA (m3_ladds_dissurf: IBOT=1 VARFR=0 and IBOT=2/3 VARFR=1); spherical BSBT SBOT (IBOT=2/3,
       VARFR=1) and SBOT+SURF+WIND+DCTA (IBOT=1, VARFR=0).
     refused_examples: >
-      nonstationary M1b runs, IBOT not in {0,1,2,3}, IBOT=1 with VARFR, IBOT=2 with currents, ISURF not in {0,1}, IWIND not in {0,5}, IWCAP not in {0,7},
+      IBOT not in {0,1,2,3}, IBOT=1 with VARFR, IBOT=2 with currents, ISURF not in {0,1}, IWIND not in {0,5}, IWCAP not in {0,7},
       IDRAG /= 1, IQUAD not in {0,2,51,52,53}, ITRIAD not in {0,1,5}, noncollinear DCTA (TCOLL=F), IBIPH /= 1,
       missing CDCAP/YOFFS/TCOLL host exports, currents, obstacles, ice, mud, vegetation, diffraction;
-      unfixtured arms (review m1b-m1pos-2026-12-07 §3.4): PNUMS(30) /= 0, spherical x IQUAD=2, spherical x IQUAD=51/52/53,
-      spherical x SORDUP, IQUAD=51/52/53 with LADDS=1 / FULCIR=0 / KREPTX/=0 / LPREDT cold-start without PRECOR /
-      XNL.IQ_SEARCH/=0 / XNL.CFG_EXISTS/=0 / SWG_XNL_MODE=fast / SWG_XNL_LAG/=1,
+      unfixtured arms: PNUMS(30) /= 0, spherical x IQUAD=51/52/53, spherical x PROPSC=3 (S&L),
+      spherical x NSTATC /= 0 / DYNDEP /= 0,
+      IQUAD=51/52/53 with NSTATC /= 0 / ICOND=4 / DYNDEP /= 0 / PROPSC=3 / LADDS=1 / FULCIR=0 / KREPTX /= 0 /
+      LPREDT cold-start without PRECOR / XNL.IQ_SEARCH /= 0 / XNL.CFG_EXISTS /= 0 / SWG_XNL_MODE=fast / SWG_XNL_LAG /= 1,
       ITRIAD=5 without exported MSC4D, unexported or negative NBSPEC, BNAUT outside {0,1}, LADDS=1 with any
       other term set or grid kind.
   - slice: stage2-unstruct-exec
@@ -109,17 +121,23 @@ slices:
     gate: tests/s2/run_s2_session_gate.sh
     scope: >
       Stage-2 full-SWAN structured executor (Merge #58 M-S2W1, src/s2/) as the 4th slice of swg_create after
-      Transport -> M1Pos -> Unstruct: regular and curvilinear grids (OPTG in {1,3}), 1-D and repeating x, refraction /
-      frequency shift off, currents, diffraction, obstacles, GEN1/GEN2/GEN4, every SWAN 41.51 wind / drag / whitecapping
-      / quadruplet (DIA variants, ST6, XNL 51-53) / triad / biphase / breaking / friction variant, vegetation, mud,
-      sea ice, turbulence, Bragg, QC scattering, OFF RESCALE, wave set-up (SETUP / SETUP2D), 2-pass surf beat (SOLVE
-      + SRFBEAT stage); prepared-session contract FINDINGS E46 (owned immutable generation, warm reuse with 0 rebuilds,
-      failed replacement keeps the old generation); strictly gpu-implemented (refused by release binaries; admitted only
-      in validation binaries under SWG_ADMIT=implemented; the prod profile carries a refusing session stub).
+      Transport -> M1Pos -> Unstruct. In v2.3.0, obstacles.numobs=">0" and diffraction.idiffr=1 are promoted to
+      gpu-validated within the strict release scope s2_release_scope (stationary regular Cartesian, PROPSC in {1,2}
+      BSBT/SORDUP for obstacles [fixtured v23_obs_trans_refl_sordup] and strictly PROPSC=1 BSBT for diffraction,
+      FULCIR=1, ICOND=0, DYNDEP=0, IREFR=1, BRESCL=1, LADDS=0, validated coastal physics subset, ISURF=0 with
+      PHILIM PNUMS(20)<100 refused; strict sm_61 parity measured [M], sm_120 cubins audited offline [M], sm_120
+      parity inferred [I] under L0613, native sm_120 unmeasured [U]). All other Stage-2 rows (curvilinear OPTG=3,
+      1-D, repeating x, refraction/frequency shift off, currents, GEN1/GEN2/GEN4, extended wind/drag/wcap/quad/
+      triad/biphase/breaking/friction, vegetation, mud, sea ice, turbulence, Bragg, QC scattering, OFF RESCALE,
+      SETUP, SRFBEAT) remain strictly gpu-implemented (admitted only in validation builds under SWG_ADMIT=implemented;
+      the prod profile carries a refusing session stub). Prepared-session contract FINDINGS E46 (owned immutable
+      generation, warm reuse with 0 rebuilds, failed replacement keeps the old generation).
     refused_examples: >
       OPTG = 5 (unstructured slice), PARLL /= 0, NPTST /= 0, ITEST > 1, ITRACE /= 0, QB output with ISURF = 0 (oracle
-      quirk Q1), non-zero SwanQCM disbk0/disbk1 carried from a previous COMPUTE, a host SwanQCM / SwanIEMncalc state that
-      differs bit for bit from its re-derivation, unknown SWG.STAGE, every combination s2_admissible refuses.
+      quirk Q1), release S2 without NUMOBS>0 or IDIFFR=1, release S2 with ISURF=0 and PHILIM PNUMS(20)<100, release S2
+      with spherical / nonstationary / diffraction outside BSBT / LADDS=1 / IBIPH=3, non-zero SwanQCM disbk0/disbk1
+      carried from a previous COMPUTE, a host SwanQCM / SwanIEMncalc state that differs bit for bit from its
+      re-derivation, unknown SWG.STAGE, every combination s2_admissible or s2_release_scope refuses.
 rows:
   # all 22 rows: gpu-validated for the strict profile on sm_61 (validated_scope; first promotion, lane m1b-admit-promote)
   - {id: grid.type, value: regular, status: gpu-validated, slice: m1a-transport, tests: [V0, V2, V3]}
@@ -164,11 +182,11 @@ rows:
   - {id: quadruplets.iquad, value: "51", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M, XNL]}
   - {id: quadruplets.iquad, value: "52", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M, XNL]}
   - {id: quadruplets.iquad, value: "53", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M, XNL]}
-  # lane m3-nstat-fullphys (SP-B): NSTATC=1 full physics, ICOND=4 hotstart, DYNDEP=1 + ITFRE=1 SWSIP, PROPSC=3 S&L; gpu-implemented only
-  - {id: init.icond, value: "4", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
-  - {id: depth.dyndep, value: "1", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
-  - {id: propagation.scheme, value: PROPSC=3, status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
-  - {id: propagation.itfre, value: "1", status: gpu-implemented, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  # lane v23-m1pos-nstat-sph / v23-release-flip (SP-B: NSTATC=1 full physics, ICOND=4 hotstart, DYNDEP=1 + ITFRE=1 SWSIP, PROPSC=3 S&L; promoted strict sm_61 [M], sm_120 cubin [M] / parity [I] L0613 / native [U]; prod/unval-arch capped by kValidatedCap)
+  - {id: init.icond, value: "4", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: depth.dyndep, value: "1", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: propagation.scheme, value: PROPSC=3, status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
+  - {id: propagation.itfre, value: "1", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
   # lane stage2-host-abi-wire (M-S2W2): OPTG=5 unstructured mesh + Komen wind/wcap (IWIND=3, IWCAP=1); gpu-implemented only
   - {id: grid.type, value: unstructured, status: gpu-implemented, slice: stage2-unstruct-exec, tests: [V0U, V2U, V3U]}
   - {id: wind.iwind, value: "3", status: gpu-implemented, slice: stage2-unstruct-exec, tests: [V0U, V2U, V3U]}
@@ -179,9 +197,9 @@ rows:
   - {id: grid.repeating_x, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: propagation.irefr, value: "0", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: propagation.itfre, value: "0", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
-  - {id: diffraction.idiffr, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: diffraction.idiffr, value: "1", status: gpu-validated, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: current.icur, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
-  - {id: obstacles.numobs, value: ">0", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
+  - {id: obstacles.numobs, value: ">0", status: gpu-validated, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: generation.igen, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: generation.igen, value: "2", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: generation.igen, value: "4", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}

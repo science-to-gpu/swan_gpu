@@ -25,19 +25,20 @@ This page is a structured, unambiguous operating reference written specifically 
   its own-host serial reference; never mix a card's speedup with another host's serial wall.
 - Speedup definition used everywhere in the hero data: `serial wall (1 core, full run) / (GPU solve wall / B)`.
 
-## `v2.2.0` Option Accounting (quote exactly)
+## `v2.3.0` Option Accounting (quote exactly)
 
-**`v2.2.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `50` gpu-validated + `71` gpu-implemented + `7` host-io = `128`.
-- **`50` gpu-validated** (`37` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP, `sm_61` and `sm_120`).
-- **`71` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
+**`v2.3.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `56` gpu-validated + `65` gpu-implemented + `7` host-io = `128`.
+- **`56` gpu-validated** (`43` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP: `sm_61` `[M]` for all `56`; `sm_120` `[M]` for the `50` `v2.0`/`v2.2` values, `[I]` inferred / `[U]` native for the `6` newly promoted `v2.3.0` rows).
+- **`65` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
 - **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
-- `gpu-implemented` is **not** `gpu-validated`: never quote `128` as "GPU-validated".
+- `gpu-implemented` is **not** `gpu-validated`: never quote `128` as "GPU-validated". See [Release Policy §3](release-policy.md#3-mandatory-validation-gates-before-any-tag) for `v2.3.0` `sm_61` `[M]` / offline `sm_120` cubin `[M]` / `sm_120` parity `[I]` / native `sm_120` `[U]` scope.
 
 ## 1. Decision Tree — Which Entry Point Should I Call?
 
 | User / Task Goal | Use This Entry Point | Why |
 |---|---|---|
 | Run a single standard SWAN 41.51 `INPUT` directory | `build/cuda/host/swangpu` | Drop-in replacement for `swan.exe`; reads `INPUT`, writes `.mat`/`.tab`/`.spc`/`.hot`/`PRINT` + `swg_run.jsonl`. |
+| Drop-in SWAN `swanrun` or resumable multi-sea-state batch (`v2.3.0`) | `tools/swg-batch {swanrun,run,compare,selftest}` | Stages `<casename>.swn → INPUT`, batches compatible stationary cases through persistent `swg-serve` (`--mode auto\|serve`, `.mat` outputs) or bounded `swangpu` workers (`--mode cli`, all SWAN outputs), forwards `SWG_BACKEND` consistently to `swangpu` + `swg-serve`, and supports `--resume` & bitwise `compare`. |
 | Guarantee GPU execution (never silently fall back to CPU) | `SWG_FALLBACK=none swangpu` | Fails closed with status `-4` + exact refusal reason if any option is not `gpu-validated`. |
 | Run operational multi-time `parent → nest` forecasts | `build/cuda/swg-serve --backend cuda --allow-root <DIR>` | Persistent warm CUDA context, NDJSON `load_p4`/`run_p4`, device-resident nest handoff, atomic MAT-5 outputs (`11.05 s` for `12×` pairs). |
 | Run multi-hour coastal forecasts with varying tides/masks & optional `SPECOUT` (`v2.1.0+`) | `build/cuda/swg-serve` (`load_stage21` / `run_stage21` v4) | Heterogeneous `G=B` batching (`heterogeneous_wlev: true`, fast-rebind template, `max_tile: "auto"`, `prep_threads: 0`, `wind.format: "inpgrid"` when `VARWI` + `wind_inpgrid`), `1..1024` hours/call, SMEM `dsxs_fast` for eligible `DISSURF` decks, and optional GPU `POINTS` + `SPECOUT SPEC2D ABS\|REL` (`VaDens`). |
@@ -93,6 +94,18 @@ This page is a structured, unambiguous operating reference written specifically 
   ```
 - **Exit codes:** `0` success / identical, `1` verification or diff failed, `2` usage / I/O error.
 
+### `tools/swg-batch` (Drop-In `swanrun` & Multi-Sea-State Batch CLI)
+
+- **CLI (`v2.3.0`, pure Python 3 stdlib):**
+  ```bash
+  tools/swg-batch swanrun -input <casename> [--swangpu EXE] [--fallback cpu|none] [--json-receipt PATH]
+  tools/swg-batch run (--cases-dir D | --cases-glob G | --manifest F | --template T --matrix M) \
+    --out-dir OUT [--mode auto|serve|cli] [--jobs N] [--backend cuda|cpu] [--resume] [--dry-run]
+  tools/swg-batch compare <ref_dir> <test_dir> [--files ...] [--allow-ref-extra-vars] [--json report.json]
+  tools/swg-batch selftest
+  ```
+- **Output & backend contract:** `--mode cli` produces all SWAN deck outputs (`.mat`, `.tab`, `.spc`, `.hot`, `PRINT`); `--mode serve` (and served groups in `auto`) emits `swg-serve` `BLOCK` `.mat` outputs only. Both `--backend` and `SWG_BACKEND` env propagate identically to `swangpu`, `swg-serve --backend`, and resume receipts.
+
 ### `swgcmp` (Oracle Parity Comparator)
 
 - **CLI:**
@@ -145,7 +158,7 @@ for d in dispatches:
 Common machine-diagnosable refusals:
 1. **`non-validated rows` contains `grid.type=regular is gpu-implemented`:** You ran either the parked `prod` binary (`libswg_host_prod.so`) or a release build compiled for an unsealed CUDA arch (`SWG_VALIDATED_CUDA_ARCHS`). Switch to strict `swangpu`, or test with `val/host/swangpu` + `SWG_ADMIT=implemented`.
 2. **`reason` mentions `LADDS=1 (ADDDIS output) composed with ...`:** The deck's `BLOCK` requests a dissipation quantity (`DISSURF`, `DISBOT`, `DISWCAP`) on an unfixtured term combination. Either drop that diagnostic column or use `SWG_FALLBACK=cpu`.
-3. **`non-validated rows` contains `current.icur=1`, `grid.type=curvilinear`, `grid.type=unstructured`, `obstacles.numobs`, `setup.lsetup`, `diffraction.idiffr`, `wind.iwind=8`:** Feature is currently `gpu-implemented` (validation builds only); allow `SWG_FALLBACK=cpu` so embedded SWAN 41.51 Fortran computes the exact result seamlessly.
+3. **`non-validated rows` contains `current.icur=1`, `grid.type=curvilinear`, `grid.type=unstructured`, `setup.lsetup`, `wind.iwind=8`:** Feature is currently `gpu-implemented` (validation builds only); allow `SWG_FALLBACK=cpu` so embedded SWAN 41.51 Fortran computes the exact result seamlessly. (For `obstacles.numobs=>0` or `diffraction.idiffr=1` decks refused in `v2.3.0`, inspect `reason` for `s2 release scope` — e.g., `LADDS != 0`, `KSPHER != 0`, `NSTATC != 0`, or `TRTYPE` outside `{0, 1}`.)
 
 ---
 
