@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "abi/gate.h"
 #include "abi/hooks.h"
 #include "abi/swg.h"
 #include "core/policy.h"
@@ -118,7 +119,8 @@ void UnstructSession::release(const void* owner) {
   }
 }
 
-bool UnstructSession::admit(const void* owner, const EntrySource& src, std::string* why, bool* busy) {
+bool UnstructSession::admit(const void* owner, const EntrySource& src, std::string* why, bool* busy,
+                             bool release_only) {
   std::lock_guard<std::mutex> lock(mu_);
   if (busy) *busy = false;
   if (owner_ != nullptr && owner_ != owner) {
@@ -130,13 +132,21 @@ bool UnstructSession::admit(const void* owner, const EntrySource& src, std::stri
     if (why) *why = msg;
     return false;
   };
-  // Defense-in-depth (L0364): UnstructSession is gpu-implemented only until formally promoted; refuse unconditionally
-  // in release builds (no hooks linked) and in validation builds without SWG_ADMIT=implemented.
+  // Defense-in-depth (L0364, lane v24-unstruct-promo): outside SWG_ADMIT=implemented validation (release builds have no
+  // hooks object) the session admits ONLY the promoted release scope (unstruct_release_admissible: load_unstruct_case
+  // AND unstruct_release_scope, src/unstruct/unstruct_case.h); every other OPTG=5 combination stays gpu-implemented.
+  // The caller's release_only flag can only narrow admission. The hosted gate (features.yaml grid.type=unstructured,
+  // gate.cpp) still refuses every OPTG=5 release create while that row is gpu-implemented; this is the second lock.
+  bool release = release_only;
   {
     ValidationHooks vh;
-    if (!validation_hooks(&vh) || !vh.admit_implemented) {
-      return refuse("unstruct session is gpu-implemented (release requires gpu-validated)");
-    }
+    if (!validation_hooks(&vh) || !vh.admit_implemented) release = true;
+  }
+  // a release create is admitted only by the strict FP profile on a validated CUDA architecture (gate.cpp
+  // kValidatedCap == GpuValidated); prod / unvalidated-arch builds keep refusing here as well as at the gate
+  if (release && validated_cap() != FeatureStatus::GpuValidated) {
+    return refuse("unstruct session is gpu-implemented (release requires gpu-validated; fp_profile=" +
+                  std::string(ActiveFpProfile::name()) + " or CUDA arch not validated)");
   }
 
   // Refuse non-solve stages (e.g. SwanIEMsrfbeat dispatch seam).
@@ -177,6 +187,12 @@ bool UnstructSession::admit(const void* owner, const EntrySource& src, std::stri
   // Load case, validate all options, cross-check UNS.SWPMASK, build & verify RAW+WAR DAG, and build host tables.
   unstruct::UnstructCase uc;
   if (!unstruct::load_unstruct_case(src, &uc, why)) {
+    return false;
+  }
+  // release: the promoted scope on the loaded case (options + the state this create starts from). UnstructSession has
+  // no warm generation reuse: every create (every nonstationary step) reloads the spec, so the state scope always runs
+  // on the COMPDA / AC2 the solve actually reads.
+  if (release && !unstruct::unstruct_release_scope(uc, why)) {
     return false;
   }
 

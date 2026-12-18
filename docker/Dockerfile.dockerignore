@@ -1,0 +1,25 @@
+# Build context allow-list of docker/Dockerfile (BuildKit / podman read <Dockerfile>.dockerignore next to the Dockerfile).
+# Only what the builder stage needs; never VCS metadata, project records, build trees or local caches.
+*
+!CMakeLists.txt
+!CMakePresets.json
+!LICENSE
+!NOTICE
+!VERSION
+!features.yaml
+!cmake/
+!src/
+!host/
+!tools/
+!tests/
+!python/
+!scripts/
+!oracle/SHA256SUMS
+!oracle/patches/
+!docker/
+!external/dl/swan4151.tar.gz
+scripts/agent/
+scripts/host.local.sh
+**/__pycache__/
+**/*.pyc
+**/build/

@@ -56,10 +56,12 @@ namespace phys {
 
 // Compile-time execution variant of M1PosPointFn (enum class : int32_t -> NEVER produces ELb1E in mangling!).
 enum class M1FastVariant : int32_t {
-  kGeneric = 0,      // Global-slot fallback (also used for kM1ModeAdddis / kM1ModeWcapProd)
-  kSmemDia = 1,      // SMEM-resident modular kM1ModeFast WITH SWSNL2 (IQUAD=2)
-  kSmemNoDia = 2,    // SMEM-resident modular kM1ModeFast WITHOUT SWSNL2 (IQUAD=0, 0 DIA code/regs)
-  kSmemMemnl4 = 3,   // ADR-0008 SMEM-resident kM1ModeFast WITH hoisted FILNL3-only XNL (IQUAD=51/52/53)
+  kGeneric = 0,          // Global-slot fallback (also used for kM1ModeAdddis / kM1ModeWcapProd / S&L / DYNDEP+ITFRE)
+  kSmemDia = 1,          // SMEM-resident modular kM1ModeFast WITH SWSNL2 (IQUAD=2, WESTH)
+  kSmemNoDia = 2,        // SMEM-resident modular kM1ModeFast WITHOUT SWSNL2 (IQUAD=0, WESTH, 0 DIA code/regs)
+  kSmemMemnl4 = 3,       // ADR-0008 SMEM-resident kM1ModeFast WITH hoisted FILNL3-only XNL (IQUAD=51/52/53)
+  kSmemKomenDia = 4,     // SMEM-resident modular kM1ModeFast WITH GEN3 KOMEN (IWIND=3, IWCAP=1) + SWSNL2 (IQUAD=2)
+  kSmemKomenNoDia = 5,   // SMEM-resident modular kM1ModeFast WITH GEN3 KOMEN (IWIND=3, IWCAP=1) WITHOUT SWSNL2 (IQUAD=0)
 };
 
 // Extended views for M1PosPointFn (inherits M1PosViews so generic/ADDDIS/WcapProd paths stay untouched).
@@ -734,8 +736,8 @@ SWG_FN void run_sintgrl(const M1PosFastViews* __restrict__ v, int32_t slot, int3
   lane.barrier();
 }
 
-// ---- Helper 2: Phase 2b (WNDPAR iter 1 + SWCAP IWCAP=7 with precomputed s_ef & single-leader c_k) -----
-template <class LayoutPolicy, class FpProfile, class M, bool kMutants, class Lane>
+// ---- Helper 2: Phase 2b (WNDPAR iter 1 + SWCAP IWCAP=7 Westhuysen OR kIsKomen IWCAP=1 Komen 1984) -----
+template <class LayoutPolicy, class FpProfile, class M, bool kMutants, class Lane, bool kIsKomen = false>
 SWG_FN void run_wind_wcap(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask, real* smem) {
   Lane lane;
   const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
@@ -780,6 +782,61 @@ SWG_FN void run_wind_wcap(const M1PosFastViews* __restrict__ v, int32_t slot, in
   }
   if (lead && iwind >= 1) lane.count_add_u64(cs.counters, kM1CntWindTasks, 1ull);
 
+  if constexpr (kIsKomen) {
+    (void)s_ef;
+    if (iwcap == 1) {
+      // SWAN 41.51 swancom2.ftn:2468-2493, 2611-2614 SWCAP (IWCAP=1 Komen 1984)
+      const real etot = scal[kFS_Etot];
+      WMoments mw{};
+      mw.actot = scal[kFS_Actot];
+      mw.edrktot = scal[kFS_Edrktot];
+      mw.etot2 = scal[kFS_Etot2];
+      mw.etot4 = scal[kFS_Etot4];
+      mw.km_wam = scal[kFS_KmWam];
+      mw.sigm_10 = scal[kFS_Sigm10];
+      const bool drop_guard = kMutants && mp.mutant == kM1MutWcapGuard;
+      const bool wcap_on = swcap7_active(etot, mw, drop_guard);
+      if (lead) {
+        lane.count_add_u64(cs.counters, wcap_on ? kM1CntWcapActive : kM1CntWcapSkipped, 1ull);
+        if (wcap_on) lane.count_add_u64(cs.counters, kM1CntWcapKomen, 1ull);
+        scal[kFS_WcapOn] = wcap_on ? real(1) : real(0);
+        if (wcap_on) {
+          const real stp_ov = math::detail::mul_f(mw.km_wam, sqrt_r(etot));
+          const real stp_pm = sqrt_r(mp.pwcap2);
+          const real n2 = math::detail::mul_f(real(2.0f), mp.pwcap9);
+          real s_term;
+          if constexpr (FpProfile::is_prod) {
+            s_term = m1f_prod_pow_pos(stp_ov / stp_pm, n2);
+          } else {
+            s_term = M::powf(math::detail::div_f(stp_ov, stp_pm), n2);
+          }
+          if constexpr (kMutants) {
+            if (mp.mutant == kM1MutSwcapKomen) s_term = math::detail::mul_f(s_term, real(1.0001f));
+          }
+          scal[kFS_WcapCk] = s_term;
+        }
+      }
+      lane.barrier();
+      if (wcap_on) {
+        const real s_term = scal[kFS_WcapCk];
+        const real pw1 = mp.pwcap1;
+        const real pw10 = mp.pwcap10;
+        const real n1 = mp.pwcap11;
+        const real km_wam = mw.km_wam;
+        const real sigm_10 = mw.sigm_10;
+        const real om_pw10 = math::detail::sub_f(real(1.0f), pw10);
+        lane.for_bins(msc, [=](int32_t is) {
+          const real k = ldg_ro(&kw1[is]);
+          const real k_ratio = math::detail::div_f(k, km_wam);
+          const real k_pow = FpProfile::is_prod ? m1f_prod_pow_pos(k_ratio, n1) : M::powf(k_ratio, n1);
+          const real k_term = math::detail::add_f(om_pw10, math::detail::mul_f(pw10, k_pow));
+          const real c_k = math::detail::mul_f(math::detail::mul_f(pw1, k_term), s_term);
+          s_wcap[is] = math::detail::mul_f(math::detail::mul_f(c_k, sigm_10), k_ratio);
+        });
+        lane.barrier();
+      }
+    }
+  } else {
   if (iwcap == 7) {
     const real etot = scal[kFS_Etot];
     WMoments mw{};
@@ -863,6 +920,7 @@ SWG_FN void run_wind_wcap(const M1PosFastViews* __restrict__ v, int32_t slot, in
       lane.barrier();
     }
   }
+  }  // else (!kIsKomen)
 }
 
 // ---- Helper 3: Phase 3a-1 (Triads: SMEM-resident DCTA ITRIAD=5 with stored or OTF QTL2, or LTA ITRIAD=1) ----
@@ -1252,7 +1310,7 @@ SWG_FN void run_snl2(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t
 // ---- Helper 5a: Phase 3b-SOURCE (zero-div is-inner SOURCE -> SMEM s_p0=s_ra, s_p1=s_da) ----
 // Exact same (dk, is) mapping as run_action -> ZERO barrier between run_source and run_action!
 // Layout [dk * msc + is] keeps all 1D spectral tables coalesced, all direction predicates warp-uniform, & 0 bank conflicts!
-template <class LayoutPolicy, class FpProfile, bool kMutants, bool kHasDia, class Lane>
+template <class LayoutPolicy, class FpProfile, bool kMutants, bool kHasDia, class Lane, bool kIsKomen = false>
 SWG_FN void run_source(const M1PosFastViews* __restrict__ v, int32_t slot, int32_t itask, const real* w, real* smem) {
   Lane lane;
   const int64_t d_tk = static_cast<int64_t>(slot) * v->depth_task_stride;
@@ -1281,6 +1339,9 @@ SWG_FN void run_source(const M1PosFastViews* __restrict__ v, int32_t slot, int32
   const int32_t triad_kind = static_cast<int32_t>(scal[kFS_TriadKind]);
   const bool snl2_on = kHasDia && (scal[kFS_Snl2Active] != real(0));
   const int32_t iwind = mp.iwind;
+  if constexpr (kIsKomen) {
+    if (lane.leader() && iwind == 3 && v->wpt) lane.count_add_u64(cs.counters, kM1CntSwind3, 1ull);
+  }
 
   uint32_t src_cnt[2] = {0u, 0u};  // [0]=nonfinite, [1]=snl2_floor
   const int32_t sec_bins = ndir * msc;
@@ -1321,7 +1382,49 @@ SWG_FN void run_source(const M1PosFastViews* __restrict__ v, int32_t slot, int32
       }
     }
 
-    // 3. WIND (IWIND=5 SWIND5 or IWIND=2 WNDPAR)
+    // 3. WIND (kIsKomen: IWIND=3 SWIND3 or IWIND=2 WNDPAR; WESTH: IWIND=5 SWIND5 or IWIND=2 WNDPAR)
+    if constexpr (kIsKomen) {
+      if (iwind == 3 && v->wpt) {
+        // SWAN 41.51 swancom3.ftn:2066-2095 SWIND3 (AICELOC=0, IDRAG=1 Wu, PWIND(31)=0)
+        const int64_t f_pt_off = static_cast<int64_t>(slot) * v->forcing_pt_stride;
+        const M1PosWPoint* const wpt = v->wpt + f_pt_off + kown;
+        if (w_in_range(id, ldg_ro(&wpt->idwmin), ldg_ro(&wpt->idwmax), mdc)) {
+          const real temp1 = math::detail::mul_f(real(0.25f), mp.pwind9);
+          real fac28 = real(28.0f);
+          if constexpr (kMutants) {
+            if (mp.mutant == kM1MutSwind3) fac28 = math::detail::mul_f(fac28, real(1.0001f));
+          }
+          const real temp2 = math::detail::mul_f(fac28, scal[kFS_Ufric]);
+          const real cinv = math::detail::div_f(ldg_ro(&v->kwave[dkown * msc + is]), sig_is);
+          const real temp3 = math::detail::mul_f(temp2, cinv);
+          const real cosdif = math::detail::add_f(
+              math::detail::mul_f(ldg_ro(&v->ecos[id]), ldg_ro(&wpt->ctw)),
+              math::detail::mul_f(ldg_ro(&v->esin[id]), ldg_ro(&wpt->stw)));
+          const real s0 = math::detail::mul_f(temp1, math::detail::sub_f(math::detail::mul_f(temp3, cosdif), real(1.0f)));
+          const real pr = math::detail::mul_f(s0, sig_is);
+          const real swineb = pr > real(0.0f) ? pr : real(0.0f);
+          s_ra = math::detail::add_f(s_ra, math::detail::mul_f(swineb, ac2cen));
+        }
+      } else if (iwind == 2 && v->wpt) {
+        const int64_t f_pt_off = static_cast<int64_t>(slot) * v->forcing_pt_stride;
+        const M1PosWPoint* const wpt = v->wpt + f_pt_off + kown;
+        const real cosdif = ldg_ro(&v->ecos[id]) * ldg_ro(&wpt->ctw) + ldg_ro(&v->esin[id]) * ldg_ro(&wpt->stw);
+        real alimw = real(0);
+        bool groww = false;
+        if (w_in_range(id, ldg_ro(&wpt->idwmin), ldg_ro(&wpt->idwmax), mdc)) {
+          const real* const dirdis = v->dirdis ? (v->dirdis + (f_pt_off + kown) * mdc) : nullptr;
+          const real dd = (mp.dirdis_pow != 0 && dirdis) ? ldg_ro(&dirdis[id]) : (real(2) / mp.pi) * (cosdif * cosdif);
+          alimw = smem[kFS_Count + msc + is] * dd;
+          groww = ac2cen <= alimw;
+        }
+        const real twopi = real(2) * mp.pi;
+        const real facta = mp.pwind1 * mp.pi * (mp.pwind9 * mp.pwind9) * (mp.pwind11 * mp.pwind11) / (mp.grav * mp.grav);
+        const WndparBin r = wndpar_bin(groww, ac2cen, alimw, cosdif, sig_is, ldg_ro(&wpt->sigpkd), ldg_ro(&wpt->wind10[mp.wvar]),
+                                       ldg_ro(&v->kwave[dkown * msc + is]), facta, twopi, mp.pwind2, mp.pwind3, mp.pwind4, mp.pwind9, mp.grav);
+        s_ra = s_ra + r.exp_;
+        s_da = s_da + r.imp_;
+      }
+    } else {
     if (iwind == 5 && v->wpt) {
       const int64_t f_pt_off = static_cast<int64_t>(slot) * v->forcing_pt_stride;
       const M1PosWPoint* const wpt = v->wpt + f_pt_off + kown;
@@ -1350,8 +1453,9 @@ SWG_FN void run_source(const M1PosFastViews* __restrict__ v, int32_t slot, int32
       s_ra = s_ra + r.exp_;
       s_da = s_da + r.imp_;
     }
+    }  // else (!kIsKomen)
 
-    // 4. SWCAP (IWCAP=7)
+    // 4. SWCAP (IWCAP=7 or IWCAP=1)
     if (wcap_on) s_da = s_da + smem[kFS_Count + is];
 
     // 5. TRIADS (DCTA in SMEM s_tri_san/s_tri_sap; or LTA in worker slot)

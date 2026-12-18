@@ -412,7 +412,8 @@ struct M1PosPointFn {
   static constexpr bool kHasAdddis = (kMode != kM1ModeFast);
   static constexpr bool kHasCoastalNl = (kMode != kM1ModeWcapProd);
   static constexpr bool kIsSmemFast = (kMode == kM1ModeFast) && (kVar != M1FastVariant::kGeneric);
-  static constexpr bool kHasDia = (kVar != M1FastVariant::kSmemNoDia);
+  static constexpr bool kHasDia = (kVar != M1FastVariant::kSmemNoDia) && (kVar != M1FastVariant::kSmemKomenNoDia);
+  static constexpr bool kIsKomen = (kVar == M1FastVariant::kSmemKomenDia) || (kVar == M1FastVariant::kSmemKomenNoDia);
   using Layout = LayoutPolicy;
   using Fp = FpProfile;
   using WorkspaceView = M1PosWorkspace<LayoutPolicy>;
@@ -473,7 +474,7 @@ struct M1PosPointFn {
   }
   template <class Lane>
   SWG_M1F_NOINLINE static void phase_wind_wcap(const M1PosFastViews* __restrict__ vp, int32_t slot, int32_t itask, real* smem) {
-    m1fast_impl::run_wind_wcap<LayoutPolicy, FpProfile, M, kMutants, Lane>(vp, slot, itask, smem);
+    m1fast_impl::run_wind_wcap<LayoutPolicy, FpProfile, M, kMutants, Lane, kIsKomen>(vp, slot, itask, smem);
   }
   template <class Lane>
   SWG_M1F_NOINLINE static void phase_triad(const M1PosFastViews* __restrict__ vp, int32_t slot, int32_t itask, real* w, real* smem) {
@@ -486,7 +487,7 @@ struct M1PosPointFn {
   template <class Lane>
   SWG_M1F_NOINLINE static void phase_source(const M1PosFastViews* __restrict__ vp, int32_t slot, int32_t itask, const real* w,
                                             real* smem) {
-    m1fast_impl::run_source<LayoutPolicy, FpProfile, kMutants, kHasDia, Lane>(vp, slot, itask, w, smem);
+    m1fast_impl::run_source<LayoutPolicy, FpProfile, kMutants, kHasDia, Lane, kIsKomen>(vp, slot, itask, w, smem);
   }
   template <class Lane>
   SWG_M1F_NOINLINE static void phase_action(const M1PosFastViews* __restrict__ vp, int32_t slot, int32_t itask, real* smem) {
@@ -550,7 +551,7 @@ struct M1PosPointFn {
       real* const smem = mws.smem;
       if (ldg_ro(&cs.predictor)) phase_spredt<Lane>(vp, slot, itask);
       phase_sintgrl<Lane>(vp, slot, itask, smem);
-      if (ldg_ro(&cs.mp.iwind) >= 1 || ldg_ro(&cs.mp.iwcap) == 7) phase_wind_wcap<Lane>(vp, slot, itask, smem);
+      if (ldg_ro(&cs.mp.iwind) >= 1 || ldg_ro(&cs.mp.iwcap) >= 1) phase_wind_wcap<Lane>(vp, slot, itask, smem);
       {
         const int32_t itriad = ldg_ro(&cs.mp.itriad);
         if (itriad > 0 && (ldg_ro(&cs.mp.icur) == 0 || ldg_ro(&cs.iter) > 1)) {
@@ -979,6 +980,7 @@ struct M1PosPointFn {
       lane.barrier();
     }
     if (lead && iwind >= 1) lane.count_add_u64(cs.counters, kM1CntWindTasks, 1ull);
+    if (lead && iwind == 3 && wpt) lane.count_add_u64(cs.counters, kM1CntSwind3, 1ull);
 
     bool wcap_on = false;
     if (iwcap == 7) {
@@ -1010,6 +1012,46 @@ struct M1PosPointFn {
         lane.for_bins(msc, [=](int32_t is) {
           wcap[is] = swcap7_wcap<M>(own_c, is, mdc, spcsig[is], kw1[is], cg1[is], uf, etot, mw, mp.pi2, mp.ddir, mp.grav, mp.pwcap1,
                                     mp.brkd, frozen, frozen ? fz_h[is] : real(0), frozen ? fz_p[is] : real(0), frozen ? fz_f[is] : real(0));
+        });
+        lane.barrier();
+      }
+    } else if (iwcap == 1) {
+      // SWAN 41.51 swancom2.ftn:2468-2493, 2611-2614 SWCAP (IWCAP=1 Komen 1984)
+      WMoments mw{};
+      mw.actot = scal[kMS_Actot];
+      mw.edrktot = scal[kMS_Edrktot];
+      mw.etot2 = scal[kMS_Etot2];
+      mw.etot4 = scal[kMS_Etot4];
+      mw.km_wam = scal[kMS_KmWam];
+      mw.sigm_10 = scal[kMS_Sigm10];
+      const real etot = scal[kMS_Etot];
+      const bool drop_guard = kMutants && mp.mutant == kM1MutWcapGuard;
+      wcap_on = swcap7_active(etot, mw, drop_guard);
+      if (lead) {
+        lane.count_add_u64(cs.counters, wcap_on ? kM1CntWcapActive : kM1CntWcapSkipped, 1ull);
+        if (wcap_on) lane.count_add_u64(cs.counters, kM1CntWcapKomen, 1ull);
+      }
+      if (wcap_on) {
+        real* const wcap = w + o.wcap;
+        const real stp_ov = math::detail::mul_f(mw.km_wam, sqrt_r(etot));
+        const real stp_pm = sqrt_r(mp.pwcap2);
+        const real n2 = math::detail::mul_f(real(2.0f), mp.pwcap9);
+        real s_term = M::powf(math::detail::div_f(stp_ov, stp_pm), n2);
+        if constexpr (kMutants) {
+          if (mp.mutant == kM1MutSwcapKomen) s_term = math::detail::mul_f(s_term, real(1.0001f));
+        }
+        const real pw1 = mp.pwcap1;
+        const real pw10 = mp.pwcap10;
+        const real n1 = mp.pwcap11;
+        const real km_wam = mw.km_wam;
+        const real sigm_10 = mw.sigm_10;
+        const real om_pw10 = math::detail::sub_f(real(1.0f), pw10);
+        lane.for_bins(msc, [=](int32_t is) {
+          const real k_ratio = math::detail::div_f(kw1[is], km_wam);
+          const real k_pow = M::powf(k_ratio, n1);
+          const real k_term = math::detail::add_f(om_pw10, math::detail::mul_f(pw10, k_pow));
+          const real c_k = math::detail::mul_f(math::detail::mul_f(pw1, k_term), s_term);
+          wcap[is] = math::detail::mul_f(math::detail::mul_f(c_k, sigm_10), k_ratio);
         });
         lane.barrier();
       }
@@ -1139,6 +1181,25 @@ struct M1PosPointFn {
               s_da = s_da + r.imp_;
               g0 = g0 + r.exp_;
               g1 = g1 - r.imp_;
+            }
+          } else if (iwind == 3) {
+            // SWAN 41.51 swancom3.ftn:2066-2095 SWIND3 (AICELOC=0, IDRAG=1 Wu, PWIND(31)=0)
+            if (insec && w_in_range(id, idwmin, idwmax, mdc)) {
+              const real temp1 = math::detail::mul_f(real(0.25f), mp.pwind9);
+              real fac28 = real(28.0f);
+              if constexpr (kMutants) {
+                if (mp.mutant == kM1MutSwind3) fac28 = math::detail::mul_f(fac28, real(1.0001f));
+              }
+              const real temp2 = math::detail::mul_f(fac28, ufric);
+              const real cinv = math::detail::div_f(kw1[is], spcsig[is]);
+              const real temp3 = math::detail::mul_f(temp2, cinv);
+              const real cosdif = math::detail::add_f(math::detail::mul_f(ecos[id], ctw), math::detail::mul_f(esin[id], stw));
+              const real s0 = math::detail::mul_f(temp1, math::detail::sub_f(math::detail::mul_f(temp3, cosdif), real(1.0f)));
+              const real pr = math::detail::mul_f(s0, spcsig[is]);
+              const real swineb = pr > real(0.0f) ? pr : real(0.0f);
+              const real wterm = math::detail::mul_f(swineb, ac2cen);
+              s_ra = math::detail::add_f(s_ra, wterm);
+              g0 = math::detail::add_f(g0, wterm);
             }
           } else if (iwind == 5) {
             if (insec && w_in_range(id, idwmin, idwmax, mdc)) {

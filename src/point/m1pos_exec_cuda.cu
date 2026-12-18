@@ -132,6 +132,16 @@ class CudaM1PosExec final : public M1PosExec {
       std::conditional_t<kMode == kM1ModeFast,
                          CudaExecutor<XnlPointFn, M1PosFastViews, L, ActiveFpProfile, XnlPointFn, XnlPointFn>,
                          CudaExecutor<PointFn, M1PosFastViews, L, ActiveFpProfile, SmemPointFn, SplitBPointFn>>;
+  using KomenSmemDiaFn =
+      std::conditional_t<kMode == kM1ModeFast,
+                         M1PosPointFn<L, ActiveFpProfile, math::DefaultProfile, kMutants, kMode, M1FastVariant::kSmemKomenDia>, PointFn>;
+  using KomenSmemNoDiaFn =
+      std::conditional_t<kMode == kM1ModeFast,
+                         M1PosPointFn<L, ActiveFpProfile, math::DefaultProfile, kMutants, kMode, M1FastVariant::kSmemKomenNoDia>, PointFn>;
+  using KomenExecT =
+      std::conditional_t<kMode == kM1ModeFast,
+                         CudaExecutor<PointFn, M1PosFastViews, L, ActiveFpProfile, KomenSmemDiaFn, KomenSmemNoDiaFn>,
+                         CudaExecutor<PointFn, M1PosFastViews, L, ActiveFpProfile, SmemPointFn, SplitBPointFn>>;
 
   ~CudaM1PosExec() override { destroy(); }
   const char* name() const override { return "cuda"; }
@@ -341,9 +351,15 @@ class CudaM1PosExec final : public M1PosExec {
         cttmp_hdr_off_ = has_dspher ? (phys::kFS_Count + 2 * msc_) : -1;
         want_smem = base_need;
 
-        // Compile-time IQUAD=0 / XNL specialization when neither base nor PRECOR-restored uses DIA!
+        // Compile-time IQUAD=0 / XNL / KOMEN specialization when neither base nor PRECOR-restored uses DIA!
         no_dia_active_ = tab.has_xnl || ((tab.base.iquad == 0) && (tab.precor_saved.iquad == 0));
         xnl_active_ = tab.has_xnl;
+        komen_active_ = (kMode == kM1ModeFast) && !xnl_active_ &&
+                        (tab.base.iwind == 3 || tab.precor_saved.iwind == 3 || tab.base.iwcap == 1 || tab.precor_saved.iwcap == 1);
+        if (komen_active_) {
+          komen_exec_ = std::make_unique<KomenExecT>();
+          komen_exec_->set_stream(stream_);
+        }
 
         // Compact global worker slot: ONLY nl_tmp (DIA / OTF DCTA) + optional LTA buffer (0 B when unused!)
         int64_t compact_reals = 0;
@@ -401,6 +417,17 @@ class CudaM1PosExec final : public M1PosExec {
       if (eff_slot_reals_ > 0 && max_w > 0 && xnl_exec_->nslots() < max_w) {
         const std::string msg = "cuda: m1pos xnl worker count (" + std::to_string(max_w) +
                                 ") exceeds allocated task slots (" + std::to_string(xnl_exec_->nslots()) + ")";
+        return fail(err, msg.c_str());
+      }
+    } else if (komen_active_) {
+      if (!komen_exec_->plan_and_reserve(cap_, t.exec_sched, ucfg, eff_slot_reals_, eff_slot_guard, smem_reals_, 0, &arena_, err,
+                                         no_dia_active_, reserve_sched_max, reserve_sched_max ? np_ : 0))
+        return false;
+      const int32_t max_w =
+          komen_exec_->workers_primary() > komen_exec_->workers_split() ? komen_exec_->workers_primary() : komen_exec_->workers_split();
+      if (eff_slot_reals_ > 0 && max_w > 0 && komen_exec_->nslots() < max_w) {
+        const std::string msg = "cuda: m1pos komen worker count (" + std::to_string(max_w) +
+                                ") exceeds allocated task slots (" + std::to_string(komen_exec_->nslots()) + ")";
         return fail(err, msg.c_str());
       }
     } else {
@@ -725,6 +752,8 @@ class CudaM1PosExec final : public M1PosExec {
     }
     if (xnl_active_) {
       if (!xnl_exec_->upload_and_finalize(nullptr, kTCanaryBits, [this](int s) { return this->views(s); }, err)) return false;
+    } else if (komen_active_) {
+      if (!komen_exec_->upload_and_finalize(nullptr, kTCanaryBits, [this](int s) { return this->views(s); }, err)) return false;
     } else {
       if (!exec_.upload_and_finalize(nullptr, kTCanaryBits, [this](int s) { return this->views(s); }, err)) return false;
     }
@@ -743,7 +772,8 @@ class CudaM1PosExec final : public M1PosExec {
     if (!created_) return fail(err, "not created");
     if (exec_is_fatal()) return fail(err, exec_fatal_error().c_str());
     const TTables& t = tab.t;
-    if (tab.mode != kMode || tab.base.iwind != tab_->base.iwind || tab.forcing.frozen_p_ok != tab_->forcing.frozen_p_ok ||
+    if (tab.mode != kMode || tab.base.iwind != tab_->base.iwind || tab.base.iwcap != tab_->base.iwcap ||
+        tab.forcing.frozen_p_ok != tab_->forcing.frozen_p_ok ||
         tab.base.ibot != tab_->base.ibot || tab.base.itriad != tab_->base.itriad || tab.base.iquad != tab_->base.iquad ||
         tab.base.triad.msc4d != tab_->base.triad.msc4d || tab.base.dsxs_fast != tab_->base.dsxs_fast || tab.has_dyndep_itfre || tab.has_sl ||
         tab.coslat.size() != tab_->coslat.size())
@@ -877,7 +907,8 @@ class CudaM1PosExec final : public M1PosExec {
     const TTables& t = tab.t;
     if (t.npoint != np_ || t.mdc != mdc_ || t.msc != msc_ || tab.base.ncols_dev != ncols_ || tab.mode != kMode)
       return fail(err, "rebind grid/mode mismatch");
-    if (tab.base.iwind != tab_->base.iwind || tab.forcing.frozen_p_ok != tab_->forcing.frozen_p_ok || tab.base.ibot != tab_->base.ibot ||
+    if (tab.base.iwind != tab_->base.iwind || tab.base.iwcap != tab_->base.iwcap ||
+        tab.forcing.frozen_p_ok != tab_->forcing.frozen_p_ok || tab.base.ibot != tab_->base.ibot ||
         tab.base.itriad != tab_->base.itriad || tab.base.iquad != tab_->base.iquad || tab.base.triad.msc4d != tab_->base.triad.msc4d ||
         tab.has_dyndep_itfre != tab_->has_dyndep_itfre || tab.has_sl != tab_->has_sl || tab.sbot.size() != tab_->sbot.size() ||
         tab.lta_qtl2.size() != tab_->lta_qtl2.size() || tab.cas.size() != tab_->cas.size() || tab.cgo_dep1.size() != tab_->cgo_dep1.size())
@@ -887,6 +918,10 @@ class CudaM1PosExec final : public M1PosExec {
       return fail(err, "rebind IQUAD/DIA specialization mismatch");
     if (tab.has_xnl != xnl_active_)
       return fail(err, "rebind XNL specialization mismatch");
+    const bool want_komen = (kMode == kM1ModeFast) && smem_tile_ && !tab.has_xnl &&
+                            (tab.base.iwind == 3 || tab.precor_saved.iwind == 3 || tab.base.iwcap == 1 || tab.precor_saved.iwcap == 1);
+    if (want_komen != komen_active_)
+      return fail(err, "rebind KOMEN specialization mismatch");
     if (smem_tile_ && t.max_sector_dirs > smem_ndir_) return fail(err, "rebind max_sector_dirs exceeds SMEM tile");
     for (int s = 0; s < 4; ++s) {
       if (t.level_geom[s].size() * sizeof(TTaskGeom) > arena_.bytes(r_geom_[s]) ||
@@ -1010,6 +1045,8 @@ class CudaM1PosExec final : public M1PosExec {
     } else {
       if (xnl_active_) {
         if (!xnl_exec_->rebind_schedules(t.exec_sched, [this](int s) { return this->views(s); }, err)) return false;
+      } else if (komen_active_) {
+        if (!komen_exec_->rebind_schedules(t.exec_sched, [this](int s) { return this->views(s); }, err)) return false;
       } else {
         if (!exec_.rebind_schedules(t.exec_sched, [this](int s) { return this->views(s); }, err)) return false;
       }
@@ -1219,6 +1256,8 @@ class CudaM1PosExec final : public M1PosExec {
     const int32_t prev = exec_nactive();
     if (xnl_active_) {
       if (!xnl_exec_->set_active(slots, n, [this](int s) { return this->views(s); }, err, logical_ids)) return false;
+    } else if (komen_active_) {
+      if (!komen_exec_->set_active(slots, n, [this](int s) { return this->views(s); }, err, logical_ids)) return false;
     } else {
       if (!exec_.set_active(slots, n, [this](int s) { return this->views(s); }, err, logical_ids)) return false;
     }
@@ -1316,7 +1355,11 @@ class CudaM1PosExec final : public M1PosExec {
     }
     const M1PosFastViews v = views(s);
     UnifiedSweepStats st;
-    if (!exec_.run_sweep(s, v, false, &st, err, false, no_dia_active_)) return false;
+    if (komen_active_) {
+      if (!komen_exec_->run_sweep(s, v, false, &st, err, false, no_dia_active_)) return false;
+    } else {
+      if (!exec_.run_sweep(s, v, false, &st, err, false, no_dia_active_)) return false;
+    }
     rep_.launches += static_cast<uint64_t>(st.launches);
     return true;
   }
@@ -1568,15 +1611,19 @@ class CudaM1PosExec final : public M1PosExec {
   }
   void destroy() override {
     if (xnl_exec_) xnl_exec_->destroy_graphs();
+    if (komen_exec_) komen_exec_->destroy_graphs();
     exec_.destroy_graphs();
     if (stream_) {
       cudaStreamSynchronize(stream_);
       if (xnl_exec_) xnl_exec_->set_stream(nullptr);
+      if (komen_exec_) komen_exec_->set_stream(nullptr);
       exec_.set_stream(nullptr);
     }
     xnl_state_.reset();
     xnl_exec_.reset();
     xnl_active_ = false;
+    komen_exec_.reset();
+    komen_active_ = false;
     host_active_cases_.clear();
     arena_.release();
     if (stream_) {
@@ -1590,19 +1637,33 @@ class CudaM1PosExec final : public M1PosExec {
   }
 
  private:
-  int32_t exec_nactive() const { return xnl_active_ ? xnl_exec_->nactive() : exec_.nactive(); }
-  const int32_t* exec_case_list_dev() const { return xnl_active_ ? xnl_exec_->case_list_dev() : exec_.case_list_dev(); }
-  bool exec_is_fatal() const { return xnl_active_ ? xnl_exec_->is_fatal() : exec_.is_fatal(); }
-  const std::string& exec_fatal_error() const { return xnl_active_ ? xnl_exec_->fatal_error() : exec_.fatal_error(); }
+  int32_t exec_nactive() const { return xnl_active_ ? xnl_exec_->nactive() : (komen_active_ ? komen_exec_->nactive() : exec_.nactive()); }
+  const int32_t* exec_case_list_dev() const {
+    return xnl_active_ ? xnl_exec_->case_list_dev() : (komen_active_ ? komen_exec_->case_list_dev() : exec_.case_list_dev());
+  }
+  bool exec_is_fatal() const { return xnl_active_ ? xnl_exec_->is_fatal() : (komen_active_ ? komen_exec_->is_fatal() : exec_.is_fatal()); }
+  const std::string& exec_fatal_error() const {
+    return xnl_active_ ? xnl_exec_->fatal_error() : (komen_active_ ? komen_exec_->fatal_error() : exec_.fatal_error());
+  }
   void exec_latch_fatal(const std::string& m) {
     if (xnl_active_) xnl_exec_->latch_fatal(m);
+    else if (komen_active_) komen_exec_->latch_fatal(m);
     else exec_.latch_fatal(m);
   }
-  const DeviceCaps& exec_caps() const { return xnl_active_ ? xnl_exec_->caps() : exec_.caps(); }
-  int32_t exec_helper_threads() const { return xnl_active_ ? xnl_exec_->helper_threads() : exec_.helper_threads(); }
-  const UnifiedExecMetrics& exec_metrics() const { return xnl_active_ ? xnl_exec_->metrics() : exec_.metrics(); }
-  bool exec_queue_verify(std::string* err) { return xnl_active_ ? xnl_exec_->queue_verify(err) : exec_.queue_verify(err); }
-  bool exec_download_xstats(std::string* err) { return xnl_active_ ? xnl_exec_->download_xstats(err) : exec_.download_xstats(err); }
+  const DeviceCaps& exec_caps() const { return xnl_active_ ? xnl_exec_->caps() : (komen_active_ ? komen_exec_->caps() : exec_.caps()); }
+  int32_t exec_helper_threads() const {
+    return xnl_active_ ? xnl_exec_->helper_threads() : (komen_active_ ? komen_exec_->helper_threads() : exec_.helper_threads());
+  }
+  const UnifiedExecMetrics& exec_metrics() const {
+    return xnl_active_ ? xnl_exec_->metrics() : (komen_active_ ? komen_exec_->metrics() : exec_.metrics());
+  }
+  bool exec_queue_verify(std::string* err) {
+    return xnl_active_ ? xnl_exec_->queue_verify(err) : (komen_active_ ? komen_exec_->queue_verify(err) : exec_.queue_verify(err));
+  }
+  bool exec_download_xstats(std::string* err) {
+    return xnl_active_ ? xnl_exec_->download_xstats(err)
+                       : (komen_active_ ? komen_exec_->download_xstats(err) : exec_.download_xstats(err));
+  }
   static bool fail(std::string* err, const char* m) {
     if (err) *err = std::string("m1pos cuda executor: ") + m;
     return false;
@@ -1713,7 +1774,7 @@ class CudaM1PosExec final : public M1PosExec {
     v.cas = (r_cas_ >= 0) ? static_cast<const real*>(arena_.ptr(r_cas_)) : nullptr;
     v.cgo_dep1 = (r_cgo1_ >= 0) ? static_cast<const real*>(arena_.ptr(r_cgo1_)) : (tab_->has_sl ? v.cgo : nullptr);
     v.sl_task = (r_sl_[s] >= 0) ? static_cast<const M1PosSlTask*>(arena_.ptr(r_sl_[s])) : nullptr;
-    v.slots = xnl_active_ ? xnl_exec_->slots_ptr() : exec_.slots_ptr();
+    v.slots = xnl_active_ ? xnl_exec_->slots_ptr() : (komen_active_ ? komen_exec_->slots_ptr() : exec_.slots_ptr());
     v.npoint = np_;
     v.mdc = mdc_;
     v.msc = msc_;
@@ -1721,8 +1782,8 @@ class CudaM1PosExec final : public M1PosExec {
     v.ntasks = (ndepth_ > 1) ? base_ntasks_[s] : static_cast<int32_t>(tab_->t.level_geom[s].size());
     v.sweep = s;
     v.ncols_dev = ncols_;
-    v.slot_stride = xnl_active_ ? xnl_exec_->slot_stride() : exec_.slot_stride();
-    v.slot_guard = xnl_active_ ? xnl_exec_->slot_guard() : exec_.slot_guard();
+    v.slot_stride = xnl_active_ ? xnl_exec_->slot_stride() : (komen_active_ ? komen_exec_->slot_stride() : exec_.slot_stride());
+    v.slot_guard = xnl_active_ ? xnl_exec_->slot_guard() : (komen_active_ ? komen_exec_->slot_guard() : exec_.slot_guard());
     v.smem_reals = smem_reals_;
     // Extended fast-path views
     v.cloc = (r_cloc_ >= 0) ? static_cast<const real*>(arena_.ptr(r_cloc_)) : nullptr;
@@ -1762,7 +1823,7 @@ class CudaM1PosExec final : public M1PosExec {
   size_t conv_smem_per_warp_ = 0;
   bool use_conv_smem_ = false;
   bool created_ = false, synced_ = false, stored_qtl2_ = false, no_dia_active_ = false, smem_tile_ = false, rebind_reserved_ = false,
-       xnl_active_ = false;
+       xnl_active_ = false, komen_active_ = false;
   M1PosParams last_mp_{};
   int32_t last_iter_ = 1;
   std::vector<int32_t> host_active_cases_;
@@ -1774,6 +1835,7 @@ class CudaM1PosExec final : public M1PosExec {
   Arena arena_;
   CudaExecutor<PointFn, M1PosFastViews, L, ActiveFpProfile, SmemPointFn, SplitBPointFn> exec_;
   std::unique_ptr<XnlExecT> xnl_exec_;
+  std::unique_ptr<KomenExecT> komen_exec_;
   std::unique_ptr<M1PosXnlCudaState> xnl_state_;
   int r_ac2_ = -1, r_ac1_ = -1, r_memnl4_ = -1, r_cols_ = -1, r_cases_ = -1, r_convhist_ = -1, r_convsum_ = -1, r_convmask_ = -1;
   int r_dep_ = -1, r_kwave_ = -1, r_cgo_ = -1, r_sinh2_ = -1, r_cloc_ = -1, r_ca_ = -1, r_spec_ = -1;

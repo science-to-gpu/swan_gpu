@@ -134,7 +134,7 @@ DECKS = {
     "ds_nest": dict(src=("m2fp", "nest_ds0"), expect="cuda", rows="admit", m1pos="admit", terms=SPH, ladds=1, kspher=1,
                     prod=True, timeout=2400),
     # ---- refused by the strict release host (Fortran path), byte-identical to serial
-    "shoal02": dict(src=("case", "shoal02"), expect="fortran", rows="refuse", reason="grid.type=unstructured is gpu-implemented"),
+    "shoal02": dict(src=("case", "shoal02"), expect="fortran", rows="refuse", reason="propagation.irefr=0 is gpu-implemented"),
     "slancur": dict(src=("case", "slancur"), expect="fortran", rows="refuse", reason="current.icur=1 is gpu-implemented"),
     "m1b_sbot_obstacle": dict(src=("variant", "m1b_sbot", _edit(["OBSTACLE TRANSM 0.5 LINE 2000. 1000. 2000. 2000."])),
                               expect="fortran", rows="admit", reason="LADDS != 0"),
@@ -254,8 +254,8 @@ LADDS_ARMS = (
     ("Cartesian LADDS=1 nl_triad set with NBSPEC < 0", "NBSPEC"), ("spherical LADDS=1 registered set with BNAUT=2", "BNAUT"),
 )
 # feature-gate probes (gate_shape / gate_refuse / gate_impl records): (kind, label, reason substring or None)
-# v2.3.0 (lane v23-release-flip): 6 newly promoted values moved from gate_impl to gate_shape
-# (PROPSC=3, ICOND=4, DYNDEP=1, DYNDEP=1+ITFRE=1, NUMOBS=1, IDIFFR=1); exact print order of tests/m1pos/m1pos_admit.cpp
+# v2.4.0 (lane v24-flip-code): 3 newly promoted values moved from gate_impl to gate_shape
+# (OPTG=5 unstructured, IWCAP=1 Komen, IWIND=3 Komen); exact print order of tests/m1pos/m1pos_admit.cpp
 PROBES = tuple(
     [("gate_shape", x, None) for x in (
         "refrac / transport SORDUP stationary", "transport BSBT nonstationary (m1a_nonstat2)", "transport BSBT nonstationary step 2 (m1a_nonstat2 ICOND=4)", "coastal SBOT+SURF+QUAD (m1b_surf)", "haringvliet01 (SBOT+SURF+WIND+QUAD+DCTA)", "canairy parent/nest (spherical BSBT SBOT+SURF+WIND+DCTA)", "m1b_nl_triad_lta (SURF+QUAD+LTA)",)]
@@ -269,11 +269,9 @@ PROBES = tuple(
     )]
     + [("gate_shape", x, None) for x in (
         "IBOT=2 Collins (promoted strict sm_61)", "IBOT=3 Madsen (promoted strict sm_61)", "IBOT=2 + VARFR (promoted strict sm_61)", "IBOT=3 + VARFR (m3_ibot3_sph_varfr shape, promoted strict sm_61)", "VARFR alone (IBOT=1 + VARFR=1 row gate, promoted strict sm_61)",
-        "S&L (PROPSC=3)", "Hotstart stationary (ICOND=4, NSTATC=0)", "Dynamic depth (DYNDEP=1)", "Dynamic depth + ITFRE=1 (DYNDEP=1, ITFRE=1)", "obstacles (NUMOBS=1)", "diffraction (IDIFFR=1)",)]
+        "S&L (PROPSC=3)", "Hotstart stationary (ICOND=4, NSTATC=0)", "Dynamic depth (DYNDEP=1)", "Dynamic depth + ITFRE=1 (DYNDEP=1, ITFRE=1)", "obstacles (NUMOBS=1)", "diffraction (IDIFFR=1)",
+        "unstructured grid (OPTG=5)", "Komen whitecapping (IWCAP=1)", "wind IWIND=3",)]
     + [("gate_impl", a, b) for a, b in (
-        ("unstructured grid (shoal02)", "grid.type=unstructured is gpu-implemented"),
-        ("Komen whitecapping (IWCAP=1)", "whitecapping.iwcap=1 is gpu-implemented"),
-        ("wind IWIND=3", "wind.iwind=3 is gpu-implemented"),
         ("curvilinear grid", "grid.type=curvilinear is gpu-implemented"),
         ("1-D grid", "grid.oned=1 is gpu-implemented"),
         ("repeating x", "grid.repeating_x=1 is gpu-implemented"),
@@ -300,8 +298,8 @@ PROBES = tuple(
     )])
 GATE_PROBES = len(PROBES)          # 50 (m1pos_admit.cpp: check(gate_probes == 50))
 assert (len(ADMIT_ARMS), len(LADDS_ARMS), GATE_PROBES) == (24, 18, 50)
-assert [k for k, _, _ in PROBES].count("gate_shape") == 18 and [k for k, _, _ in PROBES].count("gate_refuse") == 6
-assert [k for k, _, _ in PROBES].count("gate_impl") == 26
+assert [k for k, _, _ in PROBES].count("gate_shape") == 21 and [k for k, _, _ in PROBES].count("gate_refuse") == 6
+assert [k for k, _, _ in PROBES].count("gate_impl") == 23
 # admission binaries: (check key, build, binary, final fp_profile, validated_archs_ok, validated_cap, capped)
 ADMIT_BINS = (("strict", "cuda", "m1pos_admit", "strict", True, "gpu-validated", False),
               ("prod", "cuda", "m1pos_admit_prod", "prod", True, "gpu-implemented", True),
@@ -1211,20 +1209,20 @@ def step_admit_unit(t):
     for k, build, exe, prof, archs_ok, cap, capped in ADMIT_BINS:
         rc, o = sh([t.p("build", build, exe)], env={"SWG_RUN_RECORD": "off"}, timeout=600)
         ok, why = judge_admit_unit(rc, o, prof, archs_ok, cap, capped)
-        if k == "unval_arch":  # the CTest pass line of §6e: every one of the 43 promoted rows reached, capped
-            line = "arch_scope: validated_cuda_archs_ok=0 fp_profile=strict cap=gpu-implemented rows_reached=43"
+        if k == "unval_arch":  # the CTest pass line of §6e: every one of the 46 promoted rows reached, capped
+            line = "arch_scope: validated_cuda_archs_ok=0 fp_profile=strict cap=gpu-implemented rows_reached=46"
             if o.splitlines().count(line) != 1:
                 ok, why = False, why + ["arch_scope line"]
-        elif o.count("rows_reached=43\n") != 1:
-            ok, why = False, why + ["rows_reached=43 line"]
+        elif o.count("rows_reached=46\n") != 1:
+            ok, why = False, why + ["rows_reached=46 line"]
         t.check(f"{k}.all_arms_probes_pass", ok, {"why": why, "tail": tail(o, 1500) if not ok else ""})
 
 
-# pre-registered row census of v2.3.0 (lane v23-release-flip: 43 strict gpu-validated + 65 gpu-implemented = 108 rows;
+# pre-registered row census of v2.4.0 (lane v24-flip-code: 46 strict gpu-validated + 62 gpu-implemented = 108 rows;
 # prod and a CUDA arch outside SWG_VALIDATED_CUDA_ARCHS cap all 108 at gpu-implemented; the validated arch list is ["61", "120"]
 # (v2.0.0 sm_120 promotion, lane sm120-v2-promote: CMakeLists.txt + features.yaml + this constant flipped together)
-FEATURES_STATUS_WANT = {"gpu-validated": 43, "gpu-implemented": 65}
-FEATURES_EFF_WANT = {"strict": {"gpu-validated": 43, "gpu-implemented": 65}, "prod": {"gpu-implemented": 108},
+FEATURES_STATUS_WANT = {"gpu-validated": 46, "gpu-implemented": 62}
+FEATURES_EFF_WANT = {"strict": {"gpu-validated": 46, "gpu-implemented": 62}, "prod": {"gpu-implemented": 108},
                      "strict_unvalidated_arch": {"gpu-implemented": 108}}
 FEATURES_ARCHS_WANT = ["61", "120"]   # S1: a promotion commit sets this AND CMakeLists.txt AND features.yaml (selftest: archs_want_is_configured)
 UNVALIDATED_PROBE_ARCH = "90"  # an arch outside every validated list: the must-fail / extra-arch mutant of the selftest (S1)
@@ -1266,7 +1264,7 @@ def step_features(t):
         d = {"parse_error": "not an object"}
     ok = (rc == 0 and d.get("ok") is True and features_counts_ok(d)
           and d.get("scope_errors") == [] and (d.get("validated_scope") or {}).get("fp_profile") == "strict")
-    t.check("rows_scope_cap_43_65_strict", ok, d)
+    t.check("rows_scope_cap_46_62_strict", ok, d)
     rc2, o2 = sh([sys.executable, "-I", t.p("tests", "m1a", "check_features.py"), "--selftest"], timeout=600)
     try:
         d2 = loads_strict(o2.strip().splitlines()[-1])
@@ -1453,7 +1451,7 @@ EXPECTED_STEPS = (["selftest", "oracle_serial"] + BUILD_STEPS + ["ap_prod_host",
 
 def expected_ap():
     e = ["prod_host.release_prod_host_links_libswg_host_prod"]
-    e += ["features.rows_scope_cap_43_65_strict", "features.multi_arch_selftest"]
+    e += ["features.rows_scope_cap_46_62_strict", "features.multi_arch_selftest"]
     e += [f"admit_unit.{k[0]}.all_arms_probes_pass" for k in ADMIT_BINS]
     e += [f"hotfix_unit.m1pos_unit_{k}.10e_10f" for k in ("strict", "prod")]
     e += ["hotfix_m1a_admit.capsule"] + [f"hotfix_m1a_admit.m1a_admit_{b}.kscip_covered_swpsel_sector_refused"
@@ -1499,10 +1497,11 @@ CTEST_REQUIRED_COMMON = ("abi", "arena", "batch_unit", "capsule", "exec_dag", "e
                          "test_inverse_fast", "test_inverse_fast_archcap", "test_inverse_fast_prodcap",
                          "test_inverse_fast_prodcap_val", "test_inverse_fast_val", "tmpl_meta",
                          "tsession_release_no_env_swgcore", "tsession_release_no_env_swgcore_prod", "unstruct_busy",
-                         "unstruct_dag", "unstruct_exec_smoke", "xnl_2ring_cpu", "xnl_cpu_self", "xnl_hoist_unit",
+                         "unstruct_dag", "unstruct_exec_smoke", "unstruct_session", "unstruct_session_release",
+                         "xnl_2ring_cpu", "xnl_cpu_self", "xnl_hoist_unit",
                          "xnl_hoist_unit_prod", "xnl_hoist_unit_val")
 CTEST_REQUIRED = {"ctest_cpu": CTEST_REQUIRED_COMMON, "ctest_cuda": CTEST_REQUIRED_COMMON + ("m1pos_speed_a1",)}
-CTEST_MIN = {"ctest_cpu": 47, "ctest_cuda": 48}
+CTEST_MIN = {"ctest_cpu": 49, "ctest_cuda": 50}
 assert all(len(v) == CTEST_MIN[k] == len(set(v)) for k, v in CTEST_REQUIRED.items())
 
 
@@ -1872,7 +1871,7 @@ def selftest():
         w4 = os.path.join(tmp, "s4")
         ns = argparse.Namespace(root=root, work=w4, serial="", step="features", sha=sha, key=K)
         t4 = T(ns)
-        t4.check("rows_scope_cap_43_65_strict", True, {})
+        t4.check("rows_scope_cap_46_62_strict", True, {})
         ctrl = t4.finish() and done_valid(w4, "features", sha, K) and not done_valid(w4, "features", sha, K120)
         good_c, good_d = open(checks_path(w4, "features")).read(), open(os.path.join(w4, "features.done")).read()
         acc = []
@@ -1883,13 +1882,13 @@ def selftest():
                                 "done_dup": (good_c, good_d.rstrip()[:-1] + ', "ok": true}'),
                                 "done_other_key": (good_c, good_d.replace(K, K120)),
                                 "done_no_key": (good_c, dumps({k: v for k, v in loads_strict(good_d).items() if k != "key"})),
-                                "done_check_renamed": (good_c, good_d.replace("rows_scope_cap_43_65_strict", "rows_scope_cap_22_strict"))}.items():
+                                "done_check_renamed": (good_c, good_d.replace("rows_scope_cap_46_62_strict", "rows_scope_cap_22_strict"))}.items():
             wr(checks_path(w4, "features"), ctxt)
             wr(os.path.join(w4, "features.done"), dtxt)
             if done_valid(w4, "features", sha, K):
                 acc.append(k)
         t4n = T(argparse.Namespace(root=root, work=os.path.join(tmp, "s4n"), serial="", step="features", sha=sha, key=None))
-        t4n.check("rows_scope_cap_43_65_strict", True, {})
+        t4n.check("rows_scope_cap_46_62_strict", True, {})
         t4n.finish()
         nokey = os.path.exists(os.path.join(tmp, "s4n", "features.done"))
         probe("check_records_and_done_strict_and_keyed", ctrl is True and not acc and not nokey,
@@ -2180,7 +2179,7 @@ def selftest():
         wr(os.path.join(w10, "steps.jsonl"), dumps({"step": "selftest", "sha": sha, "key": idt["key_src"]["digest"], "rc": 0}) + "\n")
         wr(os.path.join(w10, "selftest.step_ok"), dumps({"step": "selftest", "sha": sha, "key": idt["key_src"]["digest"], "rc": 0}))
         t10 = T(argparse.Namespace(root=root, work=w10, serial="", step="features", sha=sha, key=K))
-        t10.check("rows_scope_cap_43_65_strict", True, {})
+        t10.check("rows_scope_cap_46_62_strict", True, {})
         t10.check("bogus_extra", True, {})
         t10.finish()
         nos = os.path.join(tmp, "noserial")
@@ -2223,11 +2222,12 @@ def selftest():
             return f"Test project /x\n{body}\n{summ}\n\nTotal Test time (real) =   1.00 sec\n"
         cpu_n, cuda_n = list(CTEST_REQUIRED["ctest_cpu"]), list(CTEST_REQUIRED["ctest_cuda"])
         nc, nu = len(cpu_n), len(cuda_n)
-        cs_good = {"cpu_47": ("ctest_cpu", cs_log(cpu_n)), "cuda_48": ("ctest_cuda", cs_log(cuda_n)),
+        cs_good = {"cpu_49": ("ctest_cpu", cs_log(cpu_n)), "cuda_50": ("ctest_cuda", cs_log(cuda_n)),
                    "cpu_shuffled": ("ctest_cpu", cs_log(cpu_n[::-1])),
                    "cuda_zero_failed_form": ("ctest_cuda", cs_log(cuda_n, summary=f"100% tests passed, 0 tests failed out of {nu}"))}
         cs_rej = {"old_20": ("ctest_cpu", cs_log(cpu_n[:20])), "stale_26": ("ctest_cpu", cs_log(cpu_n[:26])),
                   "stale_27": ("ctest_cuda", cs_log(cuda_n[:27])),
+                  "stale_47": ("ctest_cpu", cs_log(cpu_n[:47])),
                   "cpu_grown_unregistered": ("ctest_cpu", cs_log(cpu_n + ["new_test"])),
                   "cuda_grown_unregistered": ("ctest_cuda", cs_log(cuda_n + ["new_test"])),
                   "renamed": ("ctest_cpu", cs_log(cpu_n[:-1] + [cpu_n[-1] + "_x"])),
@@ -2239,6 +2239,8 @@ def selftest():
                   "missing_tsession": ("ctest_cuda", cs_log([n for n in cuda_n if n != "tsession_release_no_env_swgcore"] + ["x"])),
                   "missing_s2_session": ("ctest_cuda", cs_log([n for n in cuda_n if n != "s2_session"] + ["x"])),
                   "missing_s2_session_release": ("ctest_cpu", cs_log([n for n in cpu_n if n != "s2_session_release"] + ["x"])),
+                  "missing_unstruct_session": ("ctest_cuda", cs_log([n for n in cuda_n if n != "unstruct_session"] + ["x"])),
+                  "missing_unstruct_session_release": ("ctest_cpu", cs_log([n for n in cpu_n if n != "unstruct_session_release"] + ["x"])),
                   "duplicate_name": ("ctest_cpu", cs_log(cpu_n[:-1] + [cpu_n[0]])),
                   "summary_only": ("ctest_cpu", f"100% tests passed out of {nc}\n"),
                   "fewer_results_than_total": ("ctest_cpu", cs_log(cpu_n, total=nc + 1, summary=f"100% tests passed out of {nc + 1}")),
@@ -2253,7 +2255,7 @@ def selftest():
                   "unknown_step": ("ctest_hip", cs_log(cuda_n))}
         cs_bad = [k for k, (st, txt) in cs_rej.items() if ctest_summary(txt, st)[0] is not False]
         cs_nok = [k for k, (st, txt) in cs_good.items() if ctest_summary(txt, st)[0] is not True]
-        probe("ctest_inventory_exact_names", not cs_bad and not cs_nok and (nc, nu) == (47, 48),
+        probe("ctest_inventory_exact_names", not cs_bad and not cs_nok and (nc, nu) == (49, 50),
               {"accepted": cs_bad, "rejected_good": cs_nok})
         # 11. audit_release.json: ok true AND failures == [] (A3)
         aacc = []
@@ -2277,11 +2279,11 @@ def selftest():
                 pass
         wr(os.path.join(tmp, "kv.txt"), "# c\nexe_sha256: abc\n")
         probe("kv_file_strict", not kacc and kv_file(os.path.join(tmp, "kv.txt")) == {"exe_sha256": "abc"}, {"accepted": kacc})
-        # 13. step_features: 43 + 65 rows, three exact profiles incl. strict_unvalidated_arch, real ints, 108 == 108 rows,
+        # 13. step_features: 46 + 62 rows, three exact profiles incl. strict_unvalidated_arch, real ints, 108 == 108 rows,
         #     validated arch list exactly FEATURES_ARCHS_WANT (the configured list), cmake_checked is True
-        fgood = {"status_counts": {"gpu-validated": 43, "gpu-implemented": 65}, "cmake_checked": True, "yaml_rows": 108,
+        fgood = {"status_counts": {"gpu-validated": 46, "gpu-implemented": 62}, "cmake_checked": True, "yaml_rows": 108,
                  "code_rows": 108, "validated_cuda_archs": list(FEATURES_ARCHS_WANT),
-                 "effective_status_counts": {"strict": {"gpu-validated": 43, "gpu-implemented": 65}, "prod": {"gpu-implemented": 108},
+                 "effective_status_counts": {"strict": {"gpu-validated": 46, "gpu-implemented": 62}, "prod": {"gpu-implemented": 108},
                                              "strict_unvalidated_arch": {"gpu-implemented": 108}}}
 
         def eff(**kw):
@@ -2292,19 +2294,20 @@ def selftest():
                 else:
                     e[k] = v
             return dict(fgood, effective_status_counts=e)
-        facc = [k for k, d in {"float": dict(fgood, status_counts={"gpu-validated": 43.0, "gpu-implemented": 65}),
+        facc = [k for k, d in {"float": dict(fgood, status_counts={"gpu-validated": 46.0, "gpu-implemented": 62}),
                                "stale_22": dict(fgood, status_counts={"gpu-validated": 22}),
                                "stale_37": dict(fgood, status_counts={"gpu-validated": 37, "gpu-implemented": 71}),
+                               "stale_43": dict(fgood, status_counts={"gpu-validated": 43, "gpu-implemented": 65}),
                                "eff_stale_22": eff(strict={"gpu-validated": 22}, prod={"gpu-implemented": 22},
                                                    strict_unvalidated_arch={"gpu-implemented": 22}),
-                               "eff_float": eff(strict={"gpu-validated": 43.0, "gpu-implemented": 65}),
+                               "eff_float": eff(strict={"gpu-validated": 46.0, "gpu-implemented": 62}),
                                "eff_prod_float": eff(prod={"gpu-implemented": 108.0}),
-                               "eff_prod_leak": eff(prod={"gpu-validated": 43, "gpu-implemented": 65}),
-                               "bool": dict(fgood, status_counts={"gpu-validated": True, "gpu-implemented": 65}),
-                               "42": dict(fgood, status_counts={"gpu-validated": 42, "gpu-implemented": 66}),
+                               "eff_prod_leak": eff(prod={"gpu-validated": 46, "gpu-implemented": 62}),
+                               "bool": dict(fgood, status_counts={"gpu-validated": True, "gpu-implemented": 62}),
+                               "45": dict(fgood, status_counts={"gpu-validated": 45, "gpu-implemented": 63}),
                                "eff_missing": {k: v for k, v in fgood.items() if k != "effective_status_counts"},
                                "unval_arch_missing": eff(strict_unvalidated_arch=None),
-                               "unval_arch_validated": eff(strict_unvalidated_arch={"gpu-validated": 43, "gpu-implemented": 65}),
+                               "unval_arch_validated": eff(strict_unvalidated_arch={"gpu-validated": 46, "gpu-implemented": 62}),
                                "unval_arch_107": eff(strict_unvalidated_arch={"gpu-implemented": 107}),
                                "unval_arch_float": eff(strict_unvalidated_arch={"gpu-implemented": 108.0}),
                                "unval_arch_bool": eff(strict_unvalidated_arch={"gpu-implemented": True}),

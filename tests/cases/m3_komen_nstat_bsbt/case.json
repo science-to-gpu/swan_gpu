@@ -1,0 +1,79 @@
+{
+ "case": "m3_komen_nstat_bsbt",
+ "title": "Cartesian MODE NONSTAT GEN3 KOMEN (IWIND=3, IWCAP=1, IDRAG=1 Wu, NO AGROW) + BSBT (PROPSC=1) + ICOND=4 hotstart (4 dispatches)",
+ "kind": "structured",
+ "source": "lane v24-m1pos-komen synthetic compact plain-KOMEN deck (no AGROW, IDRAG=1 Wu), no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "86b205614b6e5f002dd4dd034f5ee14da2890a340ab2f71e2a86809babaf2138",
+ "inputs": [
+  {
+   "name": "m3_komen_nstat.bot",
+   "src": "tests/cases/m3_komen_nstat_bsbt/m3_komen_nstat.bot",
+   "sha256": "78f0167521bb9d05d217169d27f496c62dfd9bdc4c9a2523a06dc9250caf980c"
+  },
+  {
+   "name": "m3_komen_nstat.tpar",
+   "src": "tests/cases/m3_komen_nstat_bsbt/m3_komen_nstat.tpar",
+   "sha256": "a8ede71b78188634cd16515ec1ce79e1fdea657b071151a1deada60c1022cde9"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m3_komen_nstat_bsbt.mat",
+  "m3_komen_nstat_bsbt.spc",
+  "m3_komen_nstat_bsbt.tab"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "grid": {
+  "mxc": 25,
+  "myc": 17,
+  "mcgrd": 426,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "v24_komen": {
+  "branches_targeted": [
+   "Dispatch 1: NSTATC=0 STAT PRECOR + BSBT + GEN3 KOMEN",
+   "Dispatches 2..4: NSTATC=1 + ICOND=4 hotstart + AC1/RDTIM + BSBT + GEN3 KOMEN",
+   "kSmemKomenDia across stationary and nonstationary dispatches"
+  ],
+  "effective_hint": {
+   "NSTATC": 1,
+   "KSPHER": 0,
+   "PROPSC": 1,
+   "DYNDEP": 0,
+   "ICOND": 4,
+   "IWIND": 3,
+   "IWCAP": 1,
+   "IDRAG": 1,
+   "IQUAD": 2,
+   "IBOT": 1,
+   "ISURF": 1,
+   "ITRIAD": 5,
+   "MTC": 3,
+   "DISPATCHES": 4
+  }
+ },
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "label": "[M] single run, nice 19, taskset 2,3,8,9, shared host (not a benchmark timing)",
+  "utc": "2026-12-17T19:49:27Z",
+  "host": {
+   "node": "fedora"
+  },
+  "outputs": {
+   "swg_final.hot": "4485cd18a25438dd9d156110c950f39267930484e636fd7a3e7c833bb865bf1e",
+   "m3_komen_nstat_bsbt.mat": "a472cb66d060737b19e07e0548c8bbc318ff90a6cb757b843f321116b932d279",
+   "m3_komen_nstat_bsbt.spc": "82cf349407cdba1973729ebfac7956eef96e0dbcb498c7fda1bfe1bb6d0523d3",
+   "m3_komen_nstat_bsbt.tab": "8dd104c98e5fc6ab8a26c24f9dd74ad5816f4ef8508a6a0668c2bec14df02792"
+  }
+ }
+}

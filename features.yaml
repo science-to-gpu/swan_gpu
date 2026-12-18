@@ -1,9 +1,9 @@
 # features.yaml — feature matrix of SWAN_GPU (design §5). Status: host-io | cpu-only | gpu-implemented | gpu-validated.
 #
 # State of this file: the rows the dispatch gate evaluates today (src/abi/gate.cpp evaluate_gate) with the values a
-# lane has covered: 108 rows = 43 gpu-validated (strict profile, sm_61 + sm_120) + 65 gpu-implemented; a prod build or a CUDA
+# lane has covered: 108 rows = 46 gpu-validated (strict profile, sm_61 + sm_120) + 62 gpu-implemented; a prod build or a CUDA
 # arch outside SWG_VALIDATED_CUDA_ARCHS sees all 108 as gpu-implemented (tests/m1a/check_features.py). The release
-# denominator (128 discrete values of 36 numerical switches: 56 gpu-validated incl. gated-off defaults, 65
+# denominator (128 discrete values of 36 numerical switches: 59 gpu-validated incl. gated-off defaults, 62
 # gpu-implemented, 7 host-io, 0 release-2) is the census docs/FULL_RELEASE_MATRIX.json, not this file. Every
 # (id, value) not listed is cpu-only: the solve takes the whole-solve Fortran path.
 #
@@ -77,7 +77,8 @@ slices:
       (KSPHER in {0,1}, BSBT/SORDUP, ITEST in {0,1}) combining SBOT (IBOT=1 JONSWAP, IBOT=2 Collins, IBOT=3 Madsen,
       with or without VARFR, promoted strict sm_61 L0302), FRABRE/SSURF (ISURF=1),
       EMAX rescale, PHILIM, SWIND5 (IWIND=5, IDRAG=1, VARWI=T/F, PRECOR all 5 overrides), SWCAP (IWCAP=7,
-      frozen-P), COSLAT/DSPHER (incl. spherical x IQUAD=2 DIA and spherical x PROPSC=2 SORDUP, promoted in v2.3.0),
+      frozen-P), GEN3 KOMEN (IWIND=3, IWCAP=1, IDRAG=1 Wu, IQUAD=2 DIA, no AGROW, LADDS=0, promoted in v2.4.0),
+      COSLAT/DSPHER (incl. spherical x IQUAD=2 DIA and spherical x PROPSC=2 SORDUP, promoted in v2.3.0),
       consolidated SWSNL2 (IQUAD=2), hoisted exact 2-Ring WRT/XNL (IQUAD=51/52/53,
       Cartesian stationary PRECOR, FULCIR != 0, LADDS=0, XNL.IQ_SEARCH=0, XNL.CFG_EXISTS=0, strict Mode 1,
       promoted strict sm_61 + sm_120 in v2.2.0), SWLTA (ITRIAD=1), SWDCTA (ITRIAD=5,
@@ -91,7 +92,9 @@ slices:
       SBOT+SURF+WIND+DCTA (m3_ladds_dissurf: IBOT=1 VARFR=0 and IBOT=2/3 VARFR=1); spherical BSBT SBOT (IBOT=2/3,
       VARFR=1) and SBOT+SURF+WIND+DCTA (IBOT=1, VARFR=0).
     refused_examples: >
-      IBOT not in {0,1,2,3}, IBOT=1 with VARFR, IBOT=2 with currents, ISURF not in {0,1}, IWIND not in {0,5}, IWCAP not in {0,7},
+      IBOT not in {0,1,2,3}, IBOT=1 with VARFR, IBOT=2 with currents, ISURF not in {0,1}, IWIND not in {0,3,5}, IWCAP not in {0,1,7},
+      IWIND=3 without IWCAP=1 or vice versa, IWIND=3 with IQUAD=0 (refused by SWAN 41.51 swanmain.ftn:6856-6860),
+      IWIND=3/IWCAP=1 with IQUAD=51/52/53 XNL or LADDS=1, SWIND0/AGROW (PWIND(31) > 1e-20),
       IDRAG /= 1, IQUAD not in {0,2,51,52,53}, ITRIAD not in {0,1,5}, noncollinear DCTA (TCOLL=F), IBIPH /= 1,
       missing CDCAP/YOFFS/TCOLL host exports, currents, obstacles, ice, mud, vegetation, diffraction;
       unfixtured arms: PNUMS(30) /= 0, spherical x IQUAD=51/52/53, spherical x PROPSC=3 (S&L),
@@ -103,14 +106,16 @@ slices:
   - slice: stage2-unstruct-exec
     lane: stage2-host-abi-wire
     predicate: src/unstruct/unstruct_case.cpp load_unstruct_case
-    gate: tests/unstruct/test_unstruct_hosted.sh
+    gate: scripts/gate_v24_unstruct_promo.sh
     scope: >
       OPTG=5 unstructured triangular mesh executor (ADR-0007 exact RAW+WAR level schedule) supporting
       Cartesian and spherical grids (KSPHER in {0,1}), pure propagation, SBOT (IBOT in {0,1,2,3}, with/without
       VARFR), SURF (ISURF=1, IFRSRF=IDISRF=0), WIND (IWIND in {0,1,2,3,5}, IDRAG in {1,2}), WCAP (IWCAP in
       {0,1,2,7}), QUAD (IQUAD in {0,2}), TRIAD (ITRIAD in {0,1,5}, TCOLL=T, IBIPH=1), stationary and
-      nonstationary (NSTATC in {0,1}), ITEST in {0,1}, ITRACE=0, WAVAGE=0; strictly gpu-implemented only
-      (refused by release binaries; admitted only in val/host/swangpu under SWG_ADMIT=implemented).
+      nonstationary (NSTATC in {0,1}), ITEST in {0,1}, ITRACE=0, WAVAGE=0. Promoted to gpu-validated in v2.4.0
+      (lane v24-unstruct-promo / v24-flip-code) strictly within unstruct_release_scope (src/unstruct/unstruct_case.h:
+      FULCIR=1, IREFR=1, ITFRE=1, BRESCL=1, ACUPDA=1, IGEN=3, IDRAG=1, VARFR=0, VARWI=0, VARWLV=0, ALPC=0,
+      no AGROW, PNUMS(21)=1, ISURF=0 with PHILIM/OUTREQ.QB refused); out-of-scope OPTG=5 options stay gpu-implemented.
     refused_examples: >
       missing, negative, non-finite, or positive WAVAGE (anti-GSE SwanGSECorr), currents (ICUR /= 0),
       dynamic depth (DYNDEP /= 0), LADDS /= 0, obstacles, diffraction, wave setup, surfbeat, vegetation,
@@ -187,10 +192,10 @@ rows:
   - {id: depth.dyndep, value: "1", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
   - {id: propagation.scheme, value: PROPSC=3, status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
   - {id: propagation.itfre, value: "1", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}
-  # lane stage2-host-abi-wire (M-S2W2): OPTG=5 unstructured mesh + Komen wind/wcap (IWIND=3, IWCAP=1); gpu-implemented only
-  - {id: grid.type, value: unstructured, status: gpu-implemented, slice: stage2-unstruct-exec, tests: [V0U, V2U, V3U]}
-  - {id: wind.iwind, value: "3", status: gpu-implemented, slice: stage2-unstruct-exec, tests: [V0U, V2U, V3U]}
-  - {id: whitecapping.iwcap, value: "1", status: gpu-implemented, slice: stage2-unstruct-exec, tests: [V0U, V2U, V3U]}
+  # lane v24-unstruct-promo / v24-m1pos-komen / v24-flip-code: OPTG=5 unstructured mesh + GEN3 KOMEN (IWIND=3, IWCAP=1); promoted strict v2.4.0 (prod/unval-arch capped by kValidatedCap)
+  - {id: grid.type, value: unstructured, status: gpu-validated, slice: stage2-unstruct-exec, tests: [V0U, V2U, V3U]}
+  - {id: wind.iwind, value: "3", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M, V0U, V2U, V3U]}
+  - {id: whitecapping.iwcap, value: "1", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M, V0U, V2U, V3U]}
   # lane stage2-s2-session-glue (M-S2G): the 64 remaining Stage-2 structured values (Merge #58 executor via S2Session); gpu-implemented only
   - {id: grid.type, value: curvilinear, status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
   - {id: grid.oned, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}
@@ -269,7 +274,7 @@ tests:
   BRIDGE: m1a_nonstat2 through swangpu (device SNEXTI handoff, audit, forced fallback)
   V0U: tests/unstruct/test_unstruct_ref (verbatim oracle .o single-routine CPU+CUDA 0-bit-diff parity for OPTG=5)
   V2U: tests/unstruct/test_unstruct_exec (OPTG=5 capsule + permuted-within-level + live mutants, CPU+CUDA 0 bit diffs)
-  V3U: tests/unstruct/test_unstruct_hosted.sh (live hosted val/host/swangpu OPTG=5 3/3 decks 0 bit diffs vs bbd80445; release refusal; WAVAGE>0 refusal)
+  V3U: scripts/gate_v24_unstruct_promo.sh (live hosted release host/swangpu OPTG=5 8/8 decks incl. f32harin 0 bit diffs vs bbd80445 on sm_61 & 013bcd2f on sm_120; out-of-scope & WAVAGE>0 refusals)
   V0S: tests/s2/test_s2_exec (verbatim-oracle point / table parity, capsule + permuted-within-level + live mutants, CPU+CUDA 0 bit diffs; Merge #58)
   V2S: tests/s2/test_s2_session (prepared-session contract E46: caller mutation, failed replacement, warm == fresh with 0 rebuilds, SWG_ERR_BUSY + token expiry across 4 slices, release refusal)
   V3S: tests/s2/run_s2_session_gate.sh (live hosted val/host/swangpu Stage-2 families 0 bit diffs vs bbd80445 on CPU and CUDA sm_61; release refusal -4 / byte-identical Fortran fallback)

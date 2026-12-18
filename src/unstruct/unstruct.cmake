@@ -37,3 +37,22 @@ target_compile_definitions(test_unstruct_exec PRIVATE SWG_UNSTRUCT_MUTANTS=0)
 target_compile_definitions(test_unstruct_exec_val PRIVATE SWG_UNSTRUCT_MUTANTS=1)
 
 add_test(NAME unstruct_exec_smoke COMMAND test_unstruct_exec --smoke)
+
+# lane v24-unstruct-promo (SWAN_GPU v2.4.0): OPTG=5 release scope (unstruct_release_scope + UnstructSession release_only).
+#   test_unstruct_session          validation core (SWG_ADMIT hooks): V24a-c + validation-path narrowing check
+#   test_unstruct_session_release  release core (no hooks): V24a-c + V24d release swg_create (gate first)
+if(TARGET swgcore_val)
+  add_executable(test_unstruct_session ${CMAKE_SOURCE_DIR}/tests/unstruct/test_unstruct_session.cpp
+                 ${CMAKE_SOURCE_DIR}/src/abi/hooks_validation.cpp)
+  target_compile_options(test_unstruct_session PRIVATE ${SWG_CXX_FLAGS})
+  target_compile_definitions(test_unstruct_session PRIVATE SWG_UNSTRUCT_SESSION_VALIDATION=1)
+  target_link_libraries(test_unstruct_session PRIVATE swgcore_val)
+  set_target_properties(test_unstruct_session PROPERTIES LINKER_LANGUAGE CXX)
+  add_test(NAME unstruct_session COMMAND test_unstruct_session)
+endif()
+add_executable(test_unstruct_session_release ${CMAKE_SOURCE_DIR}/tests/unstruct/test_unstruct_session.cpp)
+target_compile_options(test_unstruct_session_release PRIVATE ${SWG_CXX_FLAGS})
+target_compile_definitions(test_unstruct_session_release PRIVATE SWG_UNSTRUCT_SESSION_VALIDATION=0)
+target_link_libraries(test_unstruct_session_release PRIVATE swgcore)
+set_target_properties(test_unstruct_session_release PROPERTIES LINKER_LANGUAGE CXX)
+add_test(NAME unstruct_session_release COMMAND test_unstruct_session_release)

@@ -21,7 +21,7 @@ SWAN solves the spectral action balance equation with an implicit upwind 4-sweep
 Naive Jacobi parallelization changes convergence trajectories and alters wave heights. Instead, SWAN_GPU computes the **exact dependency DAG** of each sweep so every read sees the **exact serial oracle version**:
 
 - **Structured Wavefronts (`OPTG=1`):** For `BSBT` (upwind slots 2/3) and `SORDUP` (upwind slots 2/3/6/7), anti-diagonal wavefront levels expose massive parallelism across grid points and across batched cases (`B`) while strictly preserving serial read versions.
-- **Unstructured Exact Upwind DAG (`OPTG=5`, `gpu-implemented`):** Captures the exact 1-ring `flist` vertex RAW + WAR conflict graph (proven on `497/497` tests where naive OpenMP fronts exhibit same-front WAR races).
+- **Unstructured Exact Upwind DAG (`OPTG=5`, `gpu-validated` in `v2.4.0` within `unstruct_release_scope`):** Captures the exact 1-ring `flist` vertex RAW + WAR conflict graph (proven on `497/497` tests where naive OpenMP fronts exhibit same-front WAR races, plus `8/8` hosted `OPTG=5` decks including TU Delft `f32harin` with `0` bit diffs on both `sm_61` and `sm_120`).
 - **Four Pluggable GPU Executors (`src/core/executor_cuda.cuh`):**
   - `levels`: Host-driven level-by-level kernel launches.
   - `graph`: CUDA Graph capture/replay eliminating host launch latency (used by `11.05 s` Operational P4!).
@@ -61,5 +61,5 @@ No GPU routine is ever promoted to `gpu-validated` without climbing the full bot
 | **`V1` Point-Phase** | Full single-point phase sequence (`swg-replay --dump-phases`) | Bit-exact intermediate state after every phase (`SPREDT`, `SINTGRL`, `SOURCE`, `ACTION`, `SOLMAT`, `EMAX`, `PHILIM`). |
 | **`V2` Sweep Lockstep** | Whole-grid multi-sweep / multi-iteration solver | Bit-exact `AC2` and `COMPDA` after every sweep in both free-running and resynchronized modes, across `levels`/`graph`/`coop`/`queue`, `cta`/`warp`, permuted within-level orderings, and `B=1`/`B=8`/`B=65`. |
 | **`V3` Hosted End-to-End** | Drop-in `swangpu` vs pristine `swan.exe` | Every output file (`.mat`, `.tab`, `.spc`, `.hot`, and `PRINT` sans `SWG:` line) byte-identical (`swgcmp --mode strict`), plus `compute-sanitizer` `memcheck`/`racecheck` (`0` errors) and fail-closed refusal tests. |
-| **`V4` Relaxed-FP Envelope** | Optional fast-math `prod` profile *(currently parked)* | Pre-registered per-observable physical tolerance bands. Parked since `v2.0.0` (and in `v2.3.0`) because strict kernels already run within `6%–14%` of `prod`. |
+| **`V4` Relaxed-FP Envelope** | Optional fast-math `prod` profile *(currently parked)* | Pre-registered per-observable physical tolerance bands. Parked since `v2.0.0` (and in `v2.4.0`) because strict kernels already run within `6%–14%` of `prod`. |
 | **`V5` Operational & Inverse Gates** | Persistent `swg-serve` P4 & `FullPhysEngine` inverse workflows | `24/24` MAT-5s `0` bit diffs (`≤ 15 s`), `5/5` Tenerife profiles bit-exact, `B=64–100` inverse workflows with `0/30` anchor diffs, `2/2` cold finalists identical, and `0` loop allocations. |

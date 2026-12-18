@@ -327,6 +327,31 @@ int run_smoke() {
 
 }  // namespace
 
+// Schedule statistics of the loaded case (lane v24-unstruct-promo timing receipt): active vertices, levels and tasks of
+// every sweep schedule (n = nsweep) and of the full-circle n = 1 schedule, mean level width = tasks / levels.
+static std::string sched_json(const UnstructCase& c) {
+  int64_t active = 0;
+  for (uint8_t a : c.active) active += a;
+  std::string lv = "[", tk = "[";
+  int64_t sum_l = 0, sum_t = 0;
+  for (size_t s = 0; s < c.sweep_scheds.size(); ++s) {
+    const int32_t nl = c.sweep_scheds[s].nlevels();
+    const int64_t nt = static_cast<int64_t>(c.sweep_scheds[s].level_verts.size());
+    lv += (s ? "," : "") + std::to_string(nl);
+    tk += (s ? "," : "") + std::to_string(nt);
+    sum_l += nl;
+    sum_t += nt;
+  }
+  lv += "]";
+  tk += "]";
+  char b[160];
+  std::snprintf(b, sizeof b, "%.3f", sum_l > 0 ? static_cast<double>(sum_t) / static_cast<double>(sum_l) : 0.0);
+  return "\"active_verts\":" + std::to_string(active) + ",\"sweep_levels\":" + lv + ",\"sweep_tasks\":" + tk +
+         ",\"sweep1_levels\":" + std::to_string(c.sweep1_sched.nlevels()) + ",\"sweep1_tasks\":" +
+         std::to_string(c.sweep1_sched.level_verts.size()) + ",\"mean_level_width\":" + b +
+         ",\"max_level_width\":" + std::to_string(c.max_level_width);
+}
+
 int main(int argc, char** argv) {
   bool smoke = false;
   bool use_cuda = false;
@@ -536,7 +561,7 @@ int main(int argc, char** argv) {
                  "\"cpu_ran_ok\":%s,\"cpu_iters\":%d,\"cpu_wall_ms\":%.3f,\"cpu_ac2_bit_diffs\":%lld,\"cpu_max_abs\":%.9e,\"cpu_max_ulp\":%u,"
                  "\"cpu_last_accur\":%.2f,\"cuda_tested\":%s,\"cuda_ran_ok\":%s,\"cuda_wall_ms\":%.3f,"
                  "\"cuda_ac2_vs_hot_bit_diffs\":%lld,\"cuda_ac2_vs_cpu_bit_diffs\":%lld,\"cuda_compda_vs_cpu_bit_diffs\":%lld,"
-                 "\"perm_cpu_diffs\":%lld,\"perm_gpu_diffs\":%lld,\"pass\":%s}\n",
+                 "\"perm_cpu_diffs\":%lld,\"perm_gpu_diffs\":%lld,\"cuda_iters\":%d,%s,\"pass\":%s}\n",
                  cap_path.c_str(), c.p.nverts, c.p.ncells, c.p.mdc, c.p.msc,
                  static_cast<long long>(c.swpmask_mismatches), mutant, perm_seeds,
                  cpu_ran_ok ? "true" : "false", stat_cpu.iterations, stat_cpu.wall_ms,
@@ -547,7 +572,7 @@ int main(int argc, char** argv) {
                  static_cast<long long>(d_gpu_cpu_ac2.bit_diffs),
                  static_cast<long long>(d_gpu_cpu_cda.bit_diffs),
                  static_cast<long long>(perm_cpu_diffs), static_cast<long long>(perm_gpu_diffs),
-                 all_ok ? "true" : "false");
+                 stat_gpu.iterations, sched_json(c).c_str(), all_ok ? "true" : "false");
     std::fclose(jf);
   }
 

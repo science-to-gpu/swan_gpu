@@ -1,0 +1,74 @@
+{
+ "case": "m3_komen_sph_sordup",
+ "title": "Spherical KSPHER=1 stationary GEN3 KOMEN (IWIND=3, IWCAP=1, IDRAG=1 Wu, NO AGROW) + custom WCAP KOMEN PWCAP + DIA + COLLINS + SORDUP",
+ "kind": "structured",
+ "source": "lane v24-m1pos-komen synthetic compact plain-KOMEN deck (no AGROW, IDRAG=1 Wu), no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "042e0798c425ea4075baaedd9fd2572a725b4baf250a91c3596638ac61b24304",
+ "inputs": [
+  {
+   "name": "m3_komen_sph.bot",
+   "src": "tests/cases/m3_komen_sph_sordup/m3_komen_sph.bot",
+   "sha256": "fecf25728df9247a622c2f77ffcdd12ba0185f42480cc8fee16c96c63ffb8566"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m3_komen_sph_sordup.mat",
+  "m3_komen_sph_sordup.spc",
+  "m3_komen_sph_sordup.tab"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "grid": {
+  "mxc": 25,
+  "myc": 17,
+  "mcgrd": 426,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "v24_komen": {
+  "branches_targeted": [
+   "KSPHER=1 (COSLAT + DSPHER) + PROPSC=2 SORDUP",
+   "IWIND=3 (SWIND3, IDRAG=1 Wu, no AGROW) + PRECOR",
+   "IWCAP=1 non-default PWCAP (CDS2=2.5E-5, STPM=3.1E-3, POWST=2.0, DELTA=0.8, POWK=1.2)",
+   "kSmemKomenDia + IBOT=2 Collins + ISURF=1 + IQUAD=2 DIA"
+  ],
+  "effective_hint": {
+   "NSTATC": 0,
+   "KSPHER": 1,
+   "PROPSC": 2,
+   "DYNDEP": 0,
+   "ICOND": 0,
+   "IWIND": 3,
+   "IWCAP": 1,
+   "IDRAG": 1,
+   "IQUAD": 2,
+   "IBOT": 2,
+   "ISURF": 1,
+   "ITRIAD": 0,
+   "ITERMX": 10
+  }
+ },
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "label": "[M] single run, nice 19, taskset 2,3,8,9, shared host (not a benchmark timing)",
+  "utc": "2026-12-17T19:49:27Z",
+  "host": {
+   "node": "fedora"
+  },
+  "outputs": {
+   "swg_final.hot": "4d5f4fccb2d8db44d62524652bdb2c77ecdbc7d7d105d0b57ab4b3ef123ac2b4",
+   "m3_komen_sph_sordup.mat": "348709f64cfd131a1ec313c7a9b04702e68a1db65a843bfe7b2d7c9ec9d662f9",
+   "m3_komen_sph_sordup.spc": "cb13ddfd3c98019be0a011212d84f682359eecc5a7d6981f76d30dd296100eb8",
+   "m3_komen_sph_sordup.tab": "d7e8483276dec04631e9b281defc26d0b318e17bcdbaa075fe3ffe3bca45c74d"
+  }
+ }
+}

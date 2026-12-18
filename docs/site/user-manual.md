@@ -147,8 +147,28 @@ Key fields to check in automated pipelines:
 - `gpu_admitted`: `true` or `false`
 - `advance_status`: `0` (`SWG_OK`), `1` (`SWG_CPU_PATH` fallback), or negative error code (`-4` = `SWG_ERR_NO_FALLBACK`, `-5` = `SWG_ERR_ADMISSION`, `-8` = `SWG_ERR_BUSY`)
 - `reason`: human-readable admission or refusal explanation
+- `error`: `null` on success/clean fallback, or error diagnostic string
+- `binary` / `admission` / `fp_profile`: `"release"`|`validation`, `"gpu-validated"`|`"gpu-implemented"`, `"strict"`|`"prod"`
+- `solve`: structured solver receipt object (iterations, slice, counters) when admitted, or `null` when refused/fallback
 - `gate_rows`: exact `(id, value, status)` list evaluated by `src/abi/gate.cpp`
 - `blockers`: structural blockers (e.g. distributed MPI host, non-zero dry slot 1)
+
+### `v2.x` Public Stability Contracts (`swg_run.jsonl` & `swg-serve/1`) {#v2-stability-contracts}
+
+Downstream orchestrators, wrappers, and AI agents may rely on SWAN_GPU's **additive-only `v2.x` stability contracts**, pinned and regression-tested by [`tests/contracts/test_v2_contracts.py`](https://github.com/science-to-gpu/swan_gpu/blob/main/tests/contracts/test_v2_contracts.py) (`819/819` unit/mutation probes + live release CPU & CUDA binary verification):
+
+- **Additive-only across `v2.x`:** New fields may be added in minor/patch releases, but pinned keys are **never removed, renamed, or retyped**, and status-code meanings never change.
+- **`swg_run.jsonl` pinned outcomes:**
+  1. **Admitted:** `advance_status == 0`, `gpu_admitted == true`, `backend == "cuda"` (or `"cpu"` on CPU build), `admission == "gpu-validated"`, `binary == "release"`, `fp_profile == "strict"`, `error == null`, `solve` object present, `norm_end` written.
+  2. **Clean Fortran fallback (`SWG_FALLBACK=cpu`):** `advance_status == 1`, `gpu_admitted == false`, `backend == "fortran"`, `error == null`, non-empty `reason`, `gate_rows` naming the non-validated row(s), byte-identical SWAN outputs.
+  3. **Fail-closed refusal (`SWG_FALLBACK=none`):** `advance_status == -4`, `gpu_admitted == false`, non-empty `reason`, no `norm_end`, `0` scored outputs written, `PRINT` carries ` SWG: solve backend=none ...`.
+- **`swg-serve/1` NDJSON pinned envelope:** Every reply line carries `{"id", "ok", "us", ...}`; core commands (`hello`, `stats`, `load_stage21`, `run_stage21`, `unload_stage21`, `shutdown`) and transactional error/failure envelopes (`error`, `failure{code, advance_status, ...}` with `outputs_written: 0`) are pinned and verified live.
+
+Verify contracts locally at any time:
+
+```bash
+python3 -I -B -W error tests/contracts/test_v2_contracts.py --selftest
+```
 
 ---
 
@@ -206,6 +226,15 @@ Capture a capsule from `swangpu` (`SWG_CAPSULE=/tmp/cap swangpu`) and replay it 
 - **Execution modes (`--mode auto|serve|cli`):** `--mode cli` runs each case via a bounded `swangpu` worker pool (`--jobs`, default `1`) and emits every SWAN output declared by the deck (`.mat`, `.tab`, `.spc`, `.hot`, `PRINT`). `--mode serve` (and eligible groups under `--mode auto`) keeps one persistent `swg-serve` process alive via `load_stage21`/`run_stage21` and emits the served `BLOCK` `.mat` outputs only (cases that need non-`.mat` outputs such as `.hot`/`.tab`/`.spc` or differ in grid/options run in `cli` mode under `auto` or are refused under `serve`).
 - **`SWG_BACKEND` compatibility:** Both `--backend cuda|cpu` and the `SWG_BACKEND` environment variable are forwarded consistently to `swangpu`, `swg-serve --backend <eff>`, and the recorded `--resume` receipt (`backend_effective`).
 
+### Choosing the Right Caller Interface (Decision Guide) {#caller-decision-guide}
+
+| Caller Interface | Stability Tier | Recommended For |
+|---|---|---|
+| **`swangpu` + `swg_run.jsonl`** | **Public `v2.x` stable** *(contract-tested)* | Single drop-in SWAN `INPUT` runs, full SWAN output fidelity (`.mat`/`.tab`/`.spc`/`.hot`/`PRINT`), and custom orchestrators reading `swg_run.jsonl`. |
+| **`tools/swg-batch`** | **Recommended public batch CLI** *(55/55 unit tests in `tools/swg_batch/test_swg_batch.py`)* | **Recommended** for `.swn` directory sweeps, CSV/JSON manifests, and wave-energy matrices (e.g., automated or AI-agent sweep workflows like `swan-agent`): drop-in `swanrun`, auto-batching onto `swg-serve` or bounded `swangpu` workers, `--resume`, and bitwise `compare`. |
+| **`swg-serve` (`swg-serve/1` NDJSON)** | **Public `v2.x` stable** *(contract-tested)* | Persistent single-grid multi-sea-state & multi-hour operational daemons (`load_stage21`/`run_stage21`, `load_p4`/`run_p4`) avoiding cold-start & grid-table rebuilds across hundreds of hours. |
+| **`python/swg_batch` & C++ `FullPhysEngine`** | **Operational / internal** *(may evolve with engine)* | Tight in-memory inverse bathymetry/friction optimization (`BatchEngine`, `RoiPlan`, `DeviceArray`, zero-copy DLPack) and operational coastal hourly helper layers; prefer `tools/swg-batch` or `swg-serve/1` when you want a pinned `v2.x` wire/CLI contract. |
+
 ### `swg_viz` — 3D & Game-Engine Visualization Bridge (`SWG-VIZ/1`)
 
 Convert regular, axis-aligned Cartesian SWAN 41.51 or `swangpu` `BLOCK` (`LAYOUT 3`) `.mat` outputs (plus optional `SPECOUT SPEC2D`, `INPUT`, and bathymetry) into strict `SWG-VIZ/1` JSON and north-up 16-bit/8-bit PNG texture packs for Unreal Engine 5, Blender, WebGPU, Unity, and Godot (pure Python 3 stdlib; bundled in tagged `v2.3.0`, originally added post-`v2.2.0`):
@@ -224,7 +253,7 @@ See [3D Visualization Bridge](3d-visualization.md) for full schema, channel-pack
 | Symptom / Message | Cause | Resolution |
 |---|---|---|
 | `status -4: no gpu-validated path and fallback=none` | You set `SWG_FALLBACK=none` and the deck uses an option or combination not yet `gpu-validated`. | Read the exact `reason=` string in `PRINT`/`Errfile` or `gate_rows` in `swg_run.jsonl`. Check [Feature Matrix](feature-matrix.md), or remove `SWG_FALLBACK=none` to let SWAN's embedded Fortran solver handle it cleanly. |
-| `12 of 12 reachable feature rows are not gpu-validated` on another GPU (e.g. `sm_80`, `sm_86`, `sm_89`, `sm_90`) | Release binary was compiled for a CUDA architecture outside `SWG_VALIDATED_CUDA_ARCHS` (default `"61;120"` in `v2.3.0`) or linked against the parked `prod` DSO (`libswg_host_prod.so`). | Use the strict `swangpu` binary (`libswg_host.so`). On unsealed architectures, verify with `val/host/swangpu` under `SWG_ADMIT=implemented` or pass `-DSWG_VALIDATED_CUDA_ARCHS="61;120;<your_sm>"` after running oracle parity tests on your GPU. |
+| `12 of 12 reachable feature rows are not gpu-validated` on another GPU (e.g. `sm_80`, `sm_86`, `sm_89`, `sm_90`) | Release binary was compiled for a CUDA architecture outside `SWG_VALIDATED_CUDA_ARCHS` (default `"61;120"` in `v2.4.0`) or linked against the parked `prod` DSO (`libswg_host_prod.so`). | Use the strict `swangpu` binary (`libswg_host.so`). On unsealed architectures, verify with `val/host/swangpu` under `SWG_ADMIT=implemented` or pass `-DSWG_VALIDATED_CUDA_ARCHS="61;120;<your_sm>"` after running oracle parity tests on your GPU. |
 | `m1pos: LADDS=1 (ADDDIS output) composed with ... has no oracle fixture` | `BLOCK` requested an energy dissipation output (`DISSURF`, `DISBOT`, `DISWCAP`, `DSPR` etc. setting `LADDS=1`) with a physics combination not yet registered in `kLaddsFixtures`. | Remove the unfixtured dissipation output column if not needed, or allow `SWG_FALLBACK=cpu`. |
 | `distributed host (reference is the serial build)` | MPI parallel host (`NPROC > 1`) is not admitted by the serial-exact GPU core. | Run single-process `swangpu` (one GPU already outperforms 16-rank CPU MPI by `13.2×` on operational P4). |
 | `permanent-dry slot 1 is not all +0 at solve entry` | Non-standard deck modified SWAN's compressed exception slot 1. | Runs safely on embedded Fortran fallback; verify input grid exception handling. |

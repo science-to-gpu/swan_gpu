@@ -403,7 +403,8 @@ class CpuM1PosExec final : public M1PosExec {
     const TTables& t = tab.t;
     if (t.npoint != np_ || t.mdc != mdc_ || t.msc != msc_ || tab.base.ncols_dev != ncols_ || tab.mode != kMode)
       return fail(err, "upload_depth_slot grid/mode mismatch");
-    if (tab.base.iwind != tab_->base.iwind || tab.forcing.frozen_p_ok != tab_->forcing.frozen_p_ok || tab.base.ibot != tab_->base.ibot ||
+    if (tab.base.iwind != tab_->base.iwind || tab.base.iwcap != tab_->base.iwcap ||
+        tab.forcing.frozen_p_ok != tab_->forcing.frozen_p_ok || tab.base.ibot != tab_->base.ibot ||
         tab.base.itriad != tab_->base.itriad || tab.base.iquad != tab_->base.iquad || tab.base.triad.msc4d != tab_->base.triad.msc4d ||
         tab.base.dsxs_fast != tab_->base.dsxs_fast || tab.has_dyndep_itfre || tab.has_sl || tab.sbot.size() != tab_->sbot.size() ||
         tab.frcoef.size() != tab_->frcoef.size() || tab.lta_qtl2.size() != tab_->lta_qtl2.size() ||

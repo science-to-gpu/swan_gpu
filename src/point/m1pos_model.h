@@ -112,6 +112,9 @@ enum : int32_t {
   kM1CntSwsipNoConv,                  // SWSIP ICONV == 0 (AC2 restored from AC2OLD, INOCNV += 1)
   kM1CntSandlTasks,                   // PROPSC=3 PROPSL==3 13-point SANDL tasks executed
   kM1CntSandlDowngrade,               // PROPSC=3 downgraded to PROPSL==1 BSBT tasks
+  // lane v24-m1pos-komen: GEN3 KOMEN (IWIND=3 SWIND3 + IWCAP=1 Komen 1984)
+  kM1CntSwind3,                       // IWIND=3 SWIND3 tasks executed
+  kM1CntWcapKomen,                    // IWCAP=1 Komen 1984 whitecapping active
   kM1NumCounters
 };
 
@@ -125,6 +128,7 @@ inline const char* m1pos_counter_name(int32_t id) {
       "windp3_clamp",   "non_finite",    "nl_uncovered",  "emax_negzero",  "sbot_cf",       "sbot_newton",
       "sbot_fw03",      "sbot_akn_default", "sbot_noconv", "sbot_dev_uncovered",
       "nstat_time",     "dyndep_cas",    "swsip_iter",   "swsip_noconv",  "sandl_tasks",   "sandl_downgrade",
+      "swind3",         "wcap_komen",
   };
   return (id >= kTNumCounters && id < kM1NumCounters) ? kNames[id - kTNumCounters] : "unknown";
 }
@@ -168,6 +172,9 @@ enum : int32_t {
   kM1MutDsxsPostSolveAold = 19,    // uses post-RESCALE act1 instead of aold in c_dis2 d0s
   kM1MutDsxsIdOuterOrder = 20,     // folds c_dis2 in (id outer, is inner) instead of SWAN (is outer, id inner)
   kM1MutJdissDropDis13 = 21,       // drops dis1 (WCAP) and dis3 (SBOT) from JDISS = SUM(ADISSIP)
+  // lane v24-m1pos-komen: GEN3 KOMEN (IWIND=3 SWIND3 + IWCAP=1 Komen 1984) validation-only mutants
+  kM1MutSwind3 = 22,               // SWIND3 factor 28.0 *= 1.0001 (0x3f800347, absent in release)
+  kM1MutSwcapKomen = 23,           // SWCAP IWCAP=1 s_term *= 1.0001 (0x3f800347, absent in release)
 };
 
 // Extra 13-point stencil indices for PROPSC=3 S&L (SWAN 41.51 swancom1.ftn:3063-3142 SWOMPU).
@@ -383,7 +390,7 @@ struct M1PosParams {
   real wavage = real(0);     // WAVAGE anti-GSE wave age (PROPSC=3; default 0)
   real pn20 = real(1000), pn28 = real(0), pn30 = real(0);
   real pwind1 = 0, pwind2 = 0, pwind3 = 0, pwind4 = 0, pwind5 = 0, pwind6abs = 0, pwind9 = 0, pwind10 = 0, pwind11 = 0;
-  real pwcap1 = 0, brkd = 0;
+  real pwcap1 = 0, pwcap2 = 0, pwcap9 = 0, pwcap10 = 0, pwcap11 = 0, brkd = 0;
   real pbot4 = 0;            // PBOT(4) Madsen Mf (IBOT = 3)
   real frc_const = 0;        // VARFR = .FALSE.: PBOT(2) Collins cfw (IBOT = 2) / PBOT(5) Madsen kn (IBOT = 3)
   real pwtail4 = 0, pwtail5 = 0, pwtail6 = 0, pwtail7 = 0, pwtail8 = 0;

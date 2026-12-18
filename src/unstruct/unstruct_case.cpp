@@ -288,10 +288,10 @@ bool load_unstruct_case(const EntrySource& src, UnstructCase* out, std::string* 
   r.getf("RHO", &p.rho);
   r.getf("PI", &p.pi);
   r.getf("REARTH", &p.rearth);
-  r.getf("YOFFS", &p.yoffs, false);
+  const bool have_yoffs = r.getf("YOFFS", &p.yoffs, false);
   r.getf("U10", &p.u10);
   r.getf("WDIC", &p.wdic);
-  r.getf("CDCAP", &p.cdcap, false);
+  const bool have_cdcap = r.getf("CDCAP", &p.cdcap, false);
   r.getf("ICEWIND", &p.icewind, false);
   p.have_wavage = r.getf("WAVAGE", &p.wavage, false);
   r.getf("UNS.ASORT", &p.asort);
@@ -299,6 +299,58 @@ bool load_unstruct_case(const EntrySource& src, UnstructCase* out, std::string* 
 
   if (!r.ok) return false;
   if (mcgrd != p.nverts) return r.fail("MCGRD != NVERTS");
+  // A scalar the solve reads is refused when missing, never defaulted (critic v24 A2.4; m1pos_case.cpp:312, 331):
+  // YOFFS shifts the latitude of every vertex on a spherical mesh (COSLAT / TANLAT below), CDCAP caps the WINDP1 drag.
+  if (p.kspher > 0 && !have_yoffs) return r.fail("KSPHER > 0 without YOFFS (latitude offset not exported)");
+  if (p.iwind > 0 && !have_cdcap) return r.fail("IWIND > 0 without CDCAP (drag cap not exported)");
+  // Positive physical scalars (getf already refused non-finite ones; mirrors s2_admissible)
+  {
+    const struct {
+      real v;
+      const char* name;
+    } pos[] = {{p.depmin, "DEPMIN"}, {p.grav, "GRAV"},     {p.rho, "RHO"}, {p.ddir, "DDIR"},
+               {p.frintf, "FRINTF"}, {p.frinth, "FRINTH"}, {p.pi, "PI"},   {p.rearth, "REARTH"}};
+    for (const auto& x : pos) {
+      if (!(x.v > real(0.0f))) return r.fail(std::string(x.name) + " <= 0");
+    }
+  }
+
+  // Host-only release-scope scalars (lane v24-unstruct-promo): optional here, refused by unstruct_release_scope when
+  // missing. Reading them never changes admission of the validation path.
+  {
+    UnstructScope& s = c.scope;
+    s.have_yoffs = have_yoffs;
+    s.have_cdcap = have_cdcap;
+    s.parll = parll;
+    s.oned = oned;
+    s.nptst = nptst;
+    s.numobs = numobs;
+    s.idiffr = idiffr;
+    s.lsetup = lsetup;
+    auto opt_i = [&](const char* name, int32_t* v) {
+      int32_t t = 0;
+      if (r.geti(name, &t, false)) *v = t;
+    };
+    opt_i("LSRFB", &s.lsrfb);
+    opt_i("KREPTX", &s.kreptx);
+    opt_i("ITEST", &s.itest);
+    opt_i("ITRACE", &s.itrace);
+    opt_i("NSTATM", &s.nstatm);
+    opt_i("VARWLV", &s.varwlv);
+    opt_i("OUTREQ.QB", &s.outreq_qb);
+    opt_i("JWLV2", &s.jwlv2);
+    opt_i("JFRC2", &s.jfrc2);
+    opt_i("JWX2", &s.jwx2);
+    opt_i("JWY2", &s.jwy2);
+    // ALPC: read without the finite requirement of getf (a non-finite ALPC must reach the scope check, not abort here)
+    EntryMeta m;
+    const void* pa = src.find("ALPC", &m);
+    uint64_t cnt = 0, nb = 0;
+    if (pa && entry_extent(m, &cnt, &nb, nullptr) && cnt == 1 && m.dtype == SWG_F32) {
+      std::memcpy(&s.alpc, pa, 4);
+      s.have_alpc = true;
+    }
+  }
 
   p.nb = p.mdc * p.msc;
   p.pi2 = 2.0f * p.pi;
@@ -326,6 +378,34 @@ bool load_unstruct_case(const EntrySource& src, UnstructCase* out, std::string* 
   load_p("PQUAD", p.pquad, 10, 5);
   load_p("PWTAIL", p.pwtail, 8, 8);
   if (!r.ok) return false;
+  // Every SWAN parameter must be finite before any float->int cast (PNUMS(21) below and in check_admissible, PTRIAD(10)
+  // in nl_admissible, PNUMS(29|32|33|35) in the solve) or table derivation (FAC4WW from PQUAD(1)); a NaN parameter would
+  // otherwise slip through ordered comparisons (critic v24 A2, mirrors s2_admissible).
+  {
+    const struct {
+      const real* a;
+      int32_t n;
+      const char* name;
+    } arrs[] = {{p.pnums, 36, "PNUMS"}, {p.pwind, 40, "PWIND"},   {p.pwcap, 15, "PWCAP"}, {p.pbot, 10, "PBOT"},
+                {p.psurf, 10, "PSURF"}, {p.ptriad, 10, "PTRIAD"}, {p.pquad, 10, "PQUAD"}, {p.pwtail, 8, "PWTAIL"}};
+    for (const auto& x : arrs) {
+      for (int32_t i = 0; i < x.n; ++i) {
+        if (!std::isfinite(x.a[i]))
+          return r.fail(std::string("non-finite SWAN parameter ") + x.name + "(" + std::to_string(i + 1) + ")");
+      }
+    }
+    // float -> int32 casts of PNUMS(21|29|32|33|35) (here, check_admissible, unstruct_geom.h): in-range values only
+    for (int32_t k : {20, 28, 31, 32, 34}) {
+      if (!(std::fabs(p.pnums[k]) <= real(1.0e7f)))
+        return r.fail("PNUMS(" + std::to_string(k + 1) + ") outside the safe integer range");
+    }
+    // SWAN 41.51 swancom4.ftn:245-252 FAC4WW: LAMBDA = PQUAD(1) must lie in (0, 0.414) for ACOS / ASIN / LOG(1-LAMBDA)
+    if (p.iquad > 0 && !(p.pquad[0] > real(0.0f) && p.pquad[0] < real(0.414f)))
+      return r.fail("IQUAD > 0 with PQUAD(1) (DIA lambda) outside (0, 0.414)");
+    // TCOEF transfer function INT(PTRIAD(10)) (swancom4.ftn:2999) is cast before nl_admissible checks 1..4
+    if (p.itriad == 1 && !(p.ptriad[9] >= real(1.0f) && p.ptriad[9] < real(5.0f)))
+      return r.fail("ITRIAD = 1 with PTRIAD(10) (TCOEF transfer) outside [1, 5)");
+  }
 
   p.stop_mode = static_cast<int32_t>(p.pnums[20]);
   if (!check_admissible(p, parll, numobs, idiffr, lsetup, iveg, iturbv, ibrag, iqcm, iice, varaice, nptst, oned, err))
@@ -364,6 +444,18 @@ bool load_unstruct_case(const EntrySource& src, UnstructCase* out, std::string* 
   const float* fp_dir = r.arr_f32("SPCDIR", 2, sh_dir);
   const float* fp_spw = r.arr_f32("SIGPOW", 2, sh_spw);
   if (!r.ok) return false;
+  // Spectral grid domain (mirrors s2_admissible): SPCSIG finite, > 0, strictly increasing (FAC4WW XIS = SIG(MSC2) /
+  // SIG(MSC1) and LOG(XIS)); SPCDIR / SIGPOW finite.
+  for (int32_t is = 0; is < p.msc; ++is) {
+    if (!std::isfinite(fp_sig[is]) || !(fp_sig[is] > 0.0f)) return r.fail("SPCSIG non-finite or <= 0");
+    if (is > 0 && !(fp_sig[is] > fp_sig[is - 1])) return r.fail("SPCSIG not strictly increasing");
+  }
+  for (int64_t k = 0; k < 6 * static_cast<int64_t>(p.mdc); ++k) {
+    if (!std::isfinite(fp_dir[k])) return r.fail("non-finite SPCDIR");
+  }
+  for (int64_t k = 0; k < 6 * static_cast<int64_t>(p.msc); ++k) {
+    if (!std::isfinite(fp_spw[k])) return r.fail("non-finite SIGPOW");
+  }
 
   c.spcsig.assign(fp_sig, fp_sig + p.msc);
   c.spcdir_th.assign(fp_dir, fp_dir + p.mdc);
@@ -401,6 +493,7 @@ bool load_unstruct_case(const EntrySource& src, UnstructCase* out, std::string* 
   c.vmarker.resize(static_cast<size_t>(p.nverts));
   c.vbc.resize(static_cast<size_t>(p.nverts));
   for (int32_t i = 0; i < p.nverts; ++i) {
+    if (!std::isfinite(fp_xy[2 * i + 0]) || !std::isfinite(fp_xy[2 * i + 1])) return r.fail("non-finite UNS.VERTXY");
     c.vert_x[static_cast<size_t>(i)] = fp_xy[2 * i + 0];
     c.vert_y[static_cast<size_t>(i)] = fp_xy[2 * i + 1];
     c.vmarker[static_cast<size_t>(i)] = ip_va[2 * i + 0];
@@ -648,6 +741,192 @@ bool load_unstruct_capsule_file(const std::string& path, UnstructCase* out, std:
   if (!cap.load(path, err)) return false;
   CapsuleSource src(cap);
   return load_unstruct_case(src, out, err);
+}
+
+// =====================================================================================================================
+// Release scope of the hosted OPTG=5 slice (lane v24-unstruct-promo, SWAN_GPU v2.4.0; unstruct_case.h).
+// The allowlist is exactly the option space of the pinned serial-oracle OPTG=5 decks (SWAN 41.51 bbd80445, 0 IEEE-754
+// bit diffs CPU + CUDA): the official TU Delft Haringvliet mesh f32harin (GEN3 WESTH, DCTA triads, JONSWAP friction,
+// Battjes-Janssen breaking, DIA) and its GEN3 KOMEN twin, the three synthetic m4_unstruct_* meshes (pure propagation,
+// spherical KOMEN without whitecapping, Cartesian KOMEN full physics), and the v24 spherical / nonstationary decks
+// (tests/unstruct/decks/v24_manifest.json). Every other combination keeps its gpu-implemented status.
+// =====================================================================================================================
+namespace {
+
+bool unstruct_all_finite(const real* a, size_t n) {
+  for (size_t i = 0; i < n; ++i) {
+    if (!std::isfinite(a[i])) return false;
+  }
+  return true;
+}
+
+// Fortran INT(x) == k for a REAL x and k in {0, 1} (truncation toward zero, no float->int cast of an out-of-range
+// or non-finite value; NaN compares false and is refused)
+bool fortran_int_is(real x, int32_t k) {
+  if (k == 0) return x > real(-1.0f) && x < real(1.0f);
+  return x >= real(1.0f) && x < real(2.0f);  // k == 1 (the only other value the scope asks for)
+}
+
+}  // namespace
+
+bool unstruct_release_scope(const UnstructCase& c, std::string* why) {
+  auto no = [&](const std::string& w) {
+    if (why) *why = "unstruct release scope (outside the promoted OPTG=5 scope, gpu-implemented): " + w;
+    return false;
+  };
+  const UnstructParams& p = c.p;
+  const UnstructScope& s = c.scope;
+  auto missing = [](int32_t v) { return v == kUnsScopeMissing; };
+  // ---- host / mode scalars (every one must be exported; a missing scalar is refused, never defaulted)
+  if (missing(s.parll) || s.parll != 0) return no("PARLL != 0 (MPI; reference is serial SWAN 41.51)");
+  if (missing(s.oned) || s.oned != 0) return no("ONED != 0");
+  if (missing(s.nptst) || s.nptst != 0) return no("NPTST != 0 (test-point output)");
+  if (missing(s.itest) || s.itest < 0 || s.itest > 1) return no("ITEST not in {0, 1} (or not exported)");
+  if (missing(s.itrace) || s.itrace != 0) return no("ITRACE != 0 (or not exported)");
+  if (missing(s.kreptx) || s.kreptx != 0) return no("KREPTX != 0 (or not exported)");
+  if (missing(s.lsrfb) || s.lsrfb != 0) return no("LSRFB != 0 (surf beat, or not exported)");
+  if (missing(s.numobs) || s.numobs != 0) return no("NUMOBS != 0 (obstacles on an unstructured mesh)");
+  if (missing(s.idiffr) || s.idiffr != 0) return no("IDIFFR != 0 (diffraction on an unstructured mesh)");
+  if (missing(s.lsetup) || s.lsetup != 0) return no("LSETUP != 0 (wave set-up)");
+  if (missing(s.varwlv) || s.varwlv != 0) return no("VARWLV != 0 (variable water level field, or not exported)");
+  if (!s.have_alpc || !(s.alpc == 0.0f)) return no("ALPC != 0 (or not exported)");
+  if (!p.have_wavage || !(p.wavage == real(0.0f))) return no("WAVAGE != 0 (anti-GSE SwanGSECorr)");
+  // the hosted front end always exports both (swghost.f90 PUT_CASE): a capsule without them is not a release capsule
+  if (!s.have_yoffs) return no("YOFFS not exported");
+  if (!s.have_cdcap) return no("CDCAP not exported");
+  // ---- mode
+  if (p.nstatc != 0 && p.nstatc != 1) return no("NSTATC not in {0, 1}");
+  if (missing(s.nstatm) || s.nstatm != p.nstatc) return no("NSTATM != NSTATC (or not exported)");
+  if (p.kspher != 0 && p.kspher != 1) return no("KSPHER not in {0, 1}");
+  // ICOND at solve time (measured on the fixture capsules): 0 on every stationary deck and on the first step of a
+  // nonstationary run (SWAN resets ICOND = 1 to 0 after SWINCO, swanmain.ftn:614-625); 4 on every later nonstationary
+  // step (swanmain.ftn:775). INIT PAR (2), INIT ZERO (3) and a stationary HOTSTART (4: first guess off,
+  // SwanCompUnstruc.ftn90:665) have no release deck; a second stationary COMPUTE aborts pristine SWAN 41.51 on an
+  // unstructured mesh (SwanVertlist.f90:222 'nfront' already allocated), so it cannot be fixtured at all.
+  if (!(p.icond == 0 || (p.nstatc == 1 && p.icond == 4))) {
+    return no("ICOND not 0 (stationary / first step) or 4 with NSTATC = 1 (INIT PAR / INIT ZERO / stationary HOTSTART)");
+  }
+  if (p.dyndep != 0) return no("DYNDEP != 0 (dynamic depth)");
+  if (p.icur != 0) return no("ICUR != 0 (ambient current)");
+  if (p.iwccur != 0) return no("IWCCUR != 0");
+  if (p.fulcir != 1) return no("FULCIR != 1 (directional sector)");
+  // ---- numerics
+  if (p.irefr != 1) return no("IREFR != 1 (refraction off)");
+  if (p.itfre != 1) return no("ITFRE != 1 (frequency shift off)");
+  if (p.brescl != 1) return no("BRESCL != 1 (rescaling off)");
+  if (p.acupda != 1) return no("ACUPDA != 1");
+  if (p.ladds != 0) return no("LADDS != 0 (dissipation output budgets)");
+  if (p.offsrc != 0) return no("OFFSRC != 0 (OFF SOURCES)");
+  if (p.pnums[29] != real(0.0f)) return no("PNUMS(30) != 0 (under-relaxation)");
+  if (p.pnums[20] != real(1.0f)) return no("PNUMS(21) != 1 (stopping criterion other than SwanConvStopc)");
+  if (!fortran_int_is(p.pnums[31], 1)) return no("INT(PNUMS(32)) != 1 (refraction formulation)");
+  if (!fortran_int_is(p.pnums[28], 0) || !fortran_int_is(p.pnums[32], 0) || !fortran_int_is(p.pnums[34], 0)) {
+    return no("INT(PNUMS(29|33|35)) != 0 (CAS/CAD limiter or frequency-dependent refraction factor)");
+  }
+  // input fields of the fixtured decks are constant: variable wind / friction fields have no release oracle deck
+  if (p.varwi != 0) return no("VARWI != 0 (variable wind field)");
+  if (p.varfr != 0) return no("VARFR != 0 (variable bottom friction)");
+  // ---- source terms
+  if (p.igen != 3) return no("IGEN != 3 (GEN1 / GEN2 / GEN4)");
+  // (IWIND, IWCAP) pairs of the fixtured decks (measured on their capsules; SWAN sets IWIND only with a WIND command,
+  // swanpre1.ftn:3044): (0,0) m4_unstruct_prop / m4_unstruct_coastal (GEN3 KOMEN + OFF WCAP without WIND); (0,7)
+  // v24_uns_swell_westh (default GEN3 WESTH whitecapping, no wind); (3,1) GEN3 KOMEN with wind; (5,7) GEN3 WESTH with
+  // wind. IWIND 1/2/4 (GEN1 / GEN2 / JANSSEN) and every other pairing have no release deck.
+  {
+    const int32_t w = p.iwind, k = p.iwcap;
+    const bool pair_ok = (w == 0 && (k == 0 || k == 7)) || (w == 3 && k == 1) || (w == 5 && k == 7);
+    if (w != 0 && w != 3 && w != 5) return no("IWIND not in {0, 3, 5} (GEN1 / GEN2 / JANSSEN wind input)");
+    if (k != 0 && k != 1 && k != 7) return no("IWCAP not in {0, 1, 7}");
+    if (!pair_ok) return no("(IWIND, IWCAP) not in {(0,0), (0,7), (3,1), (5,7)} (unfixtured wind/whitecapping pair)");
+  }
+  if (p.iwind != 0 && p.idrag != 1) return no("IDRAG != 1 (only the default Wu drag)");
+  // SWIND0 linear growth (GEN3 ... AGROW, swancom1.ftn:7418)
+  if (!(p.pwind[30] <= real(1.0e-20f))) return no("PWIND(31) > 1e-20 (SWIND0 linear wind growth, AGROW)");
+  if (p.iquad != 0 && p.iquad != 2) return no("IQUAD not in {0, 2} (MDIA / XNL / other DIA variants)");
+  if (p.iquad == 2 && (p.msc < 4 || !(p.ptriad[2] > real(0.0f)))) return no("IQUAD = 2 with MSC < 4 or PTRIAD(3) <= 0");
+  if (p.itriad != 0 && p.itriad != 1 && p.itriad != 5) return no("ITRIAD not in {0, 1, 5}");
+  if (p.itriad == 5 && p.tcoll == 0) return no("ITRIAD = 5 without TCOLL (non-collinear DCTA)");
+  if (p.itriad != 0 && p.ibiph != 1) return no("IBIPH != 1 with triads on");
+  // SWAN 41.51 runs SWBIPM whenever IBIPH = 3 (swancom1.ftn:1681), also with triads off (TRIAD BIPH DEWIT followed by
+  // OFF TRIAD / OFF SOURCES), and IBIPH = 2 calls PEREXC: only IBIPH = 0 / 1 are fixtured (critic v23 A2.1)
+  if (p.ibiph != 0 && p.ibiph != 1) return no("IBIPH not in {0, 1} (SWBIPM De Wit / Saprykina biphase arms)");
+  if (p.isurf != 0 && p.isurf != 1) return no("ISURF not in {0, 1} (only Battjes-Janssen breaking)");
+  // oracle quirk Q1 (FINDINGS S10/S15): with ISURF = 0 SWAN skips BRKPAR and FRABRE reads an unassigned KTETA, so QB is
+  // undefined; the action limiter PHILIM branches on QB < PNUMS(28) whenever PNUMS(20) < 100 (swancom1.ftn:3791,
+  // 7990; SwanCompUnstruc.ftn90 PHILIM call). Without breaking the limiter must be off (OFF QUAD switches it off).
+  if (p.isurf == 0 && !(p.pnums[19] >= real(100.0f))) {
+    return no("ISURF = 0 with the action limiter on (PNUMS(20) < 100): PHILIM reads the undefined QB (oracle quirk Q1)");
+  }
+  // ... and any QB output request with ISURF = 0 prints SWAN's undefined QB (s2_session.cpp OUTREQ.QB rule)
+  if (missing(s.outreq_qb) || (p.isurf == 0 && s.outreq_qb != 0)) {
+    return no("QB output requested with ISURF = 0 (oracle quirk Q1), or OUTREQ.QB not exported");
+  }
+  if (p.ifrsrf != 0) return no("IFRSRF != 0");
+  if (p.idisrf != 0) return no("IDISRF != 0");
+  if (p.isurf == 1 && !(p.psurf[1] > real(0.0f))) return no("ISURF = 1 with PSURF(2) <= 0 (breaker index)");
+  if (p.ibot < 0 || p.ibot > 3) return no("IBOT not in {0, 1, 2, 3}");
+  if (p.imud != 0) return no("IMUD != 0 (mud)");
+  return unstruct_release_state_scope(c, c.init_compda.data(), c.init_compda.size(), c.init_ac2.data(),
+                                      c.init_ac2.size(), c.init_ac1.data(), c.init_ac1.size(), why);
+}
+
+// The state part of the release scope: the COMPDA / AC2 a solve starts from. OPTG=5 has NO permanent-dry slot 1
+// (MCGRD == NVERTS, every vertex is a real mesh vertex; gate.cpp skips SLOT1.ZERO for OPTG = 5), so the structured
+// DEP2(1) <= DEPMIN rule of s2_release_state_scope does not apply; the wet-vertex count replaces it.
+bool unstruct_release_state_scope(const UnstructCase& c, const real* compda, size_t ncompda, const real* ac2,
+                                  size_t nac2, const real* ac1, size_t nac1, std::string* why) {
+  auto no = [&](const std::string& w) {
+    if (why) *why = "unstruct release scope (outside the promoted OPTG=5 scope, gpu-implemented): " + w;
+    return false;
+  };
+  const UnstructParams& p = c.p;
+  if (p.nverts < 3 || p.mcmvar < 1 || p.nb < 1) return no("invalid NVERTS / MCMVAR / MDC*MSC");
+  const size_t nv = static_cast<size_t>(p.nverts);
+  if (!compda || ncompda != nv * static_cast<size_t>(p.mcmvar)) return no("COMPDA extent differs from NVERTS * MCMVAR");
+  if (!ac2 || nac2 != nv * static_cast<size_t>(p.nb)) return no("AC2 extent differs from MDC * MSC * NVERTS");
+  auto col = [&](int32_t j0) -> const real* {
+    return (j0 >= 0 && j0 < p.mcmvar) ? compda + static_cast<size_t>(j0) * nv : nullptr;
+  };
+  const real* dep2 = col(p.jdp2);
+  if (!dep2) return no("JDP2 outside COMPDA");
+  if (!unstruct_all_finite(dep2, nv)) return no("non-finite COMPDA(:,JDP2)");
+  size_t wet = 0;
+  for (size_t k = 0; k < nv; ++k) wet += (dep2[k] > p.depmin) ? 1u : 0u;
+  // SwanConvStopc divides by the wet count: an all-dry mesh has an undefined accuracy ratio (no release deck)
+  if (wet == 0) return no("no wet vertex (the accuracy ratio of SwanConvStopc is undefined)");
+  if (!unstruct_all_finite(ac2, nac2)) return no("non-finite AC2 (initial / boundary action density)");
+  // AC1 = action density of the previous time level: SwanTranspX reads it at every wet vertex of a nonstationary step
+  // with ITERMX > 1 (SwanTranspAc.ftn90:72,129; unstruct_geom.h unstruct_transp_x), critic v24 A1
+  if (p.nstatc == 1 && p.itermx > 1) {
+    if (!ac1 || nac1 != nac2) return no("AC1 extent differs from MDC * MSC * NVERTS (NSTATC = 1, ITERMX > 1)");
+    if (!unstruct_all_finite(ac1, nac1)) return no("non-finite AC1 (previous time level, NSTATC = 1, ITERMX > 1)");
+  }
+  if (p.isurf == 1) {
+    const real* qb = col(p.jqb);
+    if (!qb) return no("JQB outside COMPDA");
+    if (!unstruct_all_finite(qb, nv)) return no("non-finite COMPDA(:,JQB)");
+  }
+  const UnstructScope& s = c.scope;
+  const struct {
+    int32_t j1;
+    const char* name;
+  } fields[] = {{s.jfrc2, "JFRC2"}, {s.jwx2, "JWX2"}, {s.jwy2, "JWY2"}, {s.jwlv2, "JWLV2"}};
+  for (const auto& f : fields) {
+    if (f.j1 == kUnsScopeMissing) return no(std::string(f.name) + " not exported");
+    if (f.j1 <= 1) continue;  // not allocated (column 1 is SWAN's alias of every unrequested column, FINDINGS S6)
+    const real* a = col(f.j1 - 1);
+    if (!a) return no(std::string(f.name) + " outside COMPDA");
+    if (!unstruct_all_finite(a, nv)) return no(std::string("non-finite COMPDA(:,") + f.name + ")");
+  }
+  return true;
+}
+
+bool unstruct_release_admissible(const EntrySource& src, UnstructCase* out, std::string* why) {
+  UnstructCase c;
+  if (!load_unstruct_case(src, &c, why)) return false;
+  if (!unstruct_release_scope(c, why)) return false;
+  if (out) *out = std::move(c);
+  return true;
 }
 
 UnstructState make_initial_state(const UnstructCase& c) {

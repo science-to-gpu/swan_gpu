@@ -77,6 +77,8 @@ int32_t parse_mutant(const std::string& m, bool* known) {
   if (m == "nstat-rdtim") return swg::kM1MutNstatRdtim;
   if (m == "dyndep-cas") return swg::kM1MutDyndepCas;
   if (m == "sandl") return swg::kM1MutSandlCoef;
+  if (m == "swind3") return swg::kM1MutSwind3;
+  if (m == "swcap-komen") return swg::kM1MutSwcapKomen;
   *known = false;
   return swg::kM1MutNone;
 }

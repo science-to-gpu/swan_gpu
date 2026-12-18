@@ -1,0 +1,85 @@
+{
+ "case": "m3_komen_nstat_sl",
+ "title": "Cartesian MODE NONSTAT GEN3 KOMEN (IWIND=3, IWCAP=1, IDRAG=1 Wu, NO AGROW) + PROPSC=3 S&L + DYNDEP=1 + ITFRE=1 (4 dispatches)",
+ "kind": "structured",
+ "source": "lane v24-m1pos-komen synthetic compact plain-KOMEN deck (no AGROW, IDRAG=1 Wu), no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "67559dc758fefb9c9d989ac14aaceb816a675a7d4d1f6872e85c7dec8660013b",
+ "inputs": [
+  {
+   "name": "m3_komen_sl.bot",
+   "src": "tests/cases/m3_komen_nstat_sl/m3_komen_sl.bot",
+   "sha256": "78f0167521bb9d05d217169d27f496c62dfd9bdc4c9a2523a06dc9250caf980c"
+  },
+  {
+   "name": "m3_komen_sl.tpar",
+   "src": "tests/cases/m3_komen_nstat_sl/m3_komen_sl.tpar",
+   "sha256": "b9efd4e027af73a25590fe545b8c3961cf0dbe6dcbaec823e62cf894a7788f7b"
+  },
+  {
+   "name": "m3_komen_sl_wlev.dat",
+   "src": "tests/cases/m3_komen_nstat_sl/m3_komen_sl_wlev.dat",
+   "sha256": "ac417e719e702963c519d8eb956eee2da2d0de8617f57e1860b0ad5c864cea09"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m3_komen_nstat_sl.mat",
+  "m3_komen_nstat_sl.spc",
+  "m3_komen_nstat_sl.tab"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "grid": {
+  "mxc": 25,
+  "myc": 17,
+  "mcgrd": 426,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "v24_komen": {
+  "branches_targeted": [
+   "Dispatch 1: NSTATC=0 STAT PRECOR + SORDUP + GEN3 KOMEN",
+   "Dispatches 2..4: NSTATC=1 + PROPSC=3 S&L 13-pt + DYNDEP=1 + ITFRE=1 SWSIP + ICOND=4 + GEN3 KOMEN",
+   "kGeneric CUDA/CPU path for IWIND=3 + IWCAP=1 with S&L + DYNDEP+ITFRE"
+  ],
+  "effective_hint": {
+   "NSTATC": 1,
+   "KSPHER": 0,
+   "PROPSC": 3,
+   "DYNDEP": 1,
+   "ITFRE": 1,
+   "ICOND": 4,
+   "IWIND": 3,
+   "IWCAP": 1,
+   "IDRAG": 1,
+   "IQUAD": 2,
+   "IBOT": 1,
+   "ISURF": 1,
+   "ITRIAD": 5,
+   "MTC": 3,
+   "DISPATCHES": 4
+  }
+ },
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "label": "[M] single run, nice 19, taskset 2,3,8,9, shared host (not a benchmark timing)",
+  "utc": "2026-12-17T19:49:27Z",
+  "host": {
+   "node": "fedora"
+  },
+  "outputs": {
+   "swg_final.hot": "899ac4362440ffc62c8baa20d58a27d9288b9d2ae40285627dff81f38112066e",
+   "m3_komen_nstat_sl.mat": "d008bef7314398320c8ff4f01a9c05d2df9c9261fa4da6cefdaa6edca48e86a2",
+   "m3_komen_nstat_sl.spc": "f1e26b5c691ed1e24be0e64f253de888d74a580166d77f1675c77886d97b3cce",
+   "m3_komen_nstat_sl.tab": "ce1316c1b94d66906c5b2d3f0f56b266f39b45206fb5b7a77074708cf4b53ee7"
+  }
+ }
+}

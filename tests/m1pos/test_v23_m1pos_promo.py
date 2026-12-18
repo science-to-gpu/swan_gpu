@@ -451,6 +451,18 @@ def judge_refusal_run(recs, *, norm_end_exists, outputs_present, print_text, exp
     }
 
 
+def judge_stat_first_dyndep(recs):
+    """Opus v23 Pass-2 P2.6 #1: the sph_dyndep1 refusal must happen at dispatch 1 with NSTATC=0, DYNDEP=1, KSPHER=1
+    (effective options of the run record), so it reaches the spherical arm through DYNDEP alone."""
+    disps = [r for r in recs if type(r) is dict and r.get("type") == "dispatch"]
+    opts = disps[0].get("options") if disps and type(disps[0].get("options")) is dict else {}
+    got = {k: opts.get(k) for k in ("NSTATC", "DYNDEP", "KSPHER")}
+    # DYNDEP is a Fortran LOGICAL in the capsule: the run record writes it as JSON true/false
+    ok = (len(disps) == 1 and disps[0].get("n") == 1 and E.is_exact_int(got["NSTATC"]) and got["NSTATC"] == 0
+          and got["DYNDEP"] is True and E.is_exact_int(got["KSPHER"]) and got["KSPHER"] == 1)
+    return {"options": got, "ok": ok}
+
+
 def parse_cuobjdump_resources(text):
     """Parse `cuobjdump --dump-resource-usage` output into structured kernel resource stats."""
     kernels = []
@@ -745,8 +757,14 @@ def apply_unpromoted_edit(variant_name, deck_text):
             + "\nREADINP WLEV 1. 'sph_wlev.dat' 1 0 FREE",
             1,
         )
-        out = out.replace("NUM STOPC 0.005 0.01 0.005 99.5 STAT 10", "PROP BSBT\nNUM STOPC NONSTAT 4\nINITIAL ZERO", 1)
-        out = out.replace("\nCOMPUTE\n", "\nCOMPUTE NONSTAT 20000101.000000 1 MIN 20000101.000100\n", 1)
+        # STAT-first (Opus v23 Pass-2 P2.6 #1, lane v24-contracts-docker): COMPUTE STAT, then COMPUTE NONSTAT, with the
+        # nonstationary WLEV grid making DYNDEP=1 already at dispatch 1 (NSTATC=0). Dispatch 1 therefore reaches the
+        # spherical refusal through DYNDEP alone (a mutant deleting `|| t.dyndep != 0` would admit it). SWAN 41.51 rejects
+        # STAT and NONSTAT on one NUM line (FINDINGS E52c): two NUM lines.
+        out = out.replace("NUM STOPC 0.005 0.01 0.005 99.5 STAT 10",
+                          "PROP BSBT\nNUM STOPC 0.005 0.01 0.005 99.5 STAT 10\nNUM STOPC NONSTAT 4", 1)
+        out = out.replace("\nCOMPUTE\n", "\nCOMPUTE STAT 20000101.000000"
+                          "\nCOMPUTE NONSTAT 20000101.000000 1 MIN 20000101.000100\n", 1)
         return out
     if variant_name == "pnums30_alfa":
         needle = "NUM STOPC 0.005 0.01 0.005 99.5 STAT 10"
@@ -1381,6 +1399,10 @@ class GateRunner:
                     expected_binary="release",
                     expected_admission="gpu-validated",
                 )
+                if vname == "sph_dyndep1":
+                    # P2.6 #1: the refused dispatch must be the STAT-first one (NSTATC=0, DYNDEP=1, KSPHER=1)
+                    sf = judge_stat_first_dyndep(recs)
+                    jv = dict(jv, ok=(jv["ok"] is True and sf["ok"] is True), stat_first=sf)
                 self.record(f"neg.unpromoted.{vname}", jv["ok"], {"rc": rc, "base": base_case, **jv})
             finally:
                 shutil.rmtree(vwork, ignore_errors=True)
@@ -1927,6 +1949,26 @@ def run_selftest():
         hr = read_hotfile_ac2_bytes(hp)
         want_full = (b"\x00" * 16) + sp
         must(hr["mcgrd"] == 2 and hr["nbins"] == 4 and hr["ac2_sha256"] == hashlib.sha256(want_full).hexdigest(), "hotfile AC2 reader mismatch")
+
+    # 9. Opus v23 Pass-2 P2.6 #1: sph_dyndep1 is a STAT-first deck refused at dispatch 1 with NSTATC=0, DYNDEP=1
+    with open(os.path.join(_CHECKOUT, "tests", "cases", "m3_sph_sordup_fullphys", "INPUT.swn"), encoding="utf-8") as f:
+        sph_deck = f.read()
+    ed = apply_unpromoted_edit("sph_dyndep1", sph_deck)
+    i_stat, i_nst = ed.find("\nCOMPUTE STAT 20000101.000000\n"), ed.find("\nCOMPUTE NONSTAT 20000101.000000 1 MIN")
+    must(0 < i_stat < i_nst and ed.count("\nCOMPUTE") == 2, "sph_dyndep1 must be COMPUTE STAT then COMPUTE NONSTAT")
+    must("INPGRID WLEV 0. 35. 0. 1 1 0.48 0.32 NONSTAT" in ed and "INITIAL ZERO" not in ed, "sph_dyndep1 WLEV NONSTAT / no INITIAL")
+    must(ed.count("NUM STOPC") == 2 and "STAT 10" in ed and "NUM STOPC NONSTAT 4" in ed, "sph_dyndep1 two NUM lines (E52c)")
+    sf_ok = [{"type": "run"}, {"type": "dispatch", "n": 1, "options": {"NSTATC": 0, "DYNDEP": True, "KSPHER": 1}}]
+    must(judge_stat_first_dyndep(sf_ok)["ok"] is True, "STAT-first judge must accept NSTATC=0 DYNDEP=true KSPHER=1")
+    for bad in ({"NSTATC": 1, "DYNDEP": True, "KSPHER": 1}, {"NSTATC": 0, "DYNDEP": False, "KSPHER": 1},
+                {"NSTATC": 0, "DYNDEP": True, "KSPHER": 0}, {"NSTATC": False, "DYNDEP": True, "KSPHER": 1},
+                {"NSTATC": 0, "DYNDEP": 1, "KSPHER": 1}, {"NSTATC": 0, "DYNDEP": True, "KSPHER": True},
+                {"NSTATC": 0, "DYNDEP": True}):
+        must(judge_stat_first_dyndep([{"type": "dispatch", "n": 1, "options": bad}])["ok"] is False,
+             f"STAT-first judge must reject {bad}")
+    must(judge_stat_first_dyndep(sf_ok + [dict(sf_ok[1], n=2)])["ok"] is False, "STAT-first judge: 2 dispatches")
+    must(judge_stat_first_dyndep([dict(sf_ok[1], n=2)])["ok"] is False, "STAT-first judge: first dispatch n != 1")
+    must(judge_stat_first_dyndep([{"type": "run"}])["ok"] is False, "STAT-first judge: no dispatch")
 
     print(f"[v23-m1pos-promo] SELFTEST PASS (val_checks={len(val_names)}, release_checks={len(expected_check_names('release'))})", flush=True)
     return 0

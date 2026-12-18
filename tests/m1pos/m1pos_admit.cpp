@@ -523,6 +523,98 @@ int main(int argc, char** argv) {
     // Critique #12 #2: XNL (IQUAD=51) x SP-B MUST stay refused in release builds even after SP-B promotion!
     check_spb_abi("XNL IQUAD=51 x NSTATC=1", 1, 1, 0, 0, 51, true, "IQUAD=51/52/53");
     check_spb_abi("XNL IQUAD=51 x ICOND=4", 0, 1, 4, 0, 51, true, "IQUAD=51/52/53");
+    // v2.4.0 GEN3 KOMEN (IWIND=3, IWCAP=1, IQUAD=2) release C ABI admission (uncapped strict admits, capped refuses at gate)
+    {
+      auto check_komen_abi = [&](const char* label, int32_t iquad, bool expect_refuse_strict, const char* strict_sub) {
+        swg_spec* sp = nullptr;
+        check(swg_spec_new(&sp) == SWG_OK, std::string("KOMEN abi spec_new ") + label);
+        auto put_i = [&](const char* k, int32_t v) { swg_spec_put_i32(sp, k, SWG_CASE, v); };
+        auto put_l = [&](const char* k, int32_t v) { swg_spec_put_logical(sp, k, SWG_CASE, v); };
+        auto put_f = [&](const char* k, float v) { swg_spec_put_f32(sp, k, SWG_CASE, "", v); };
+        const int64_t lb3[3] = {1, 1, 1};
+        auto put_a1 = [&](const char* k, int32_t cls, int32_t dt, int64_t n, void* p) {
+          swg_spec_put_array(sp, k, cls, dt, 1, &n, lb3, "", 0, 0, p);
+        };
+        auto put_a2 = [&](const char* k, int32_t cls, int32_t dt, int64_t n0, int64_t n1, void* p) {
+          const int64_t sh[2] = {n0, n1};
+          swg_spec_put_array(sp, k, cls, dt, 2, sh, lb3, "", 0, 0, p);
+        };
+        auto put_a3 = [&](const char* k, int32_t cls, int32_t dt, int64_t n0, int64_t n1, int64_t n2, void* p) {
+          const int64_t sh[3] = {n0, n1, n2};
+          swg_spec_put_array(sp, k, cls, dt, 3, sh, lb3, "", 0, 0, p);
+        };
+        const swg::TInput& t = full.in.t;
+        std::vector<float> pwcap = full.in.pwcap;
+        pwcap[0] = 2.36e-5f;
+        pwcap[1] = 3.02e-3f;
+        put_i("OPTG", t.optg); put_i("MXC", t.mxc); put_i("MYC", t.myc); put_i("MCGRD", t.mcgrd);
+        put_i("MDC", t.mdc); put_i("MSC", t.msc); put_i("MCMVAR", t.mcmvar);
+        put_l("ONED", 0); put_i("KREPTX", 0); put_i("KSPHER", 0); put_l("PARLL", 0); put_i("NPROC", 1);
+        put_i("PROPSC", 2); put_i("PROPFL", 0); put_i("NSTATC", 0); put_i("ITERMX", 4);
+        put_i("ICOND", 0); put_i("IGEN", 3); put_i("IWIND", 3); put_i("IWCAP", 1); put_i("IQUAD", iquad);
+        put_i("ITRIAD", 5); put_i("IBOT", 1); put_i("ISURF", 1); put_i("ICUR", 0); put_l("LSETUP", 0);
+        put_i("IDIFFR", 0); put_i("NUMOBS", 0); put_i("IVEG", 0); put_i("IMUD", 0); put_i("IICE", 0);
+        put_i("ITURBV", 0); put_i("IBRAG", 0); put_i("IQCM", 0); put_l("LSRFB", 0); put_i("IREFR", 1);
+        put_i("ITFRE", 1); put_l("DYNDEP", 0); put_l("ACUPDA", 1); put_l("BRESCL", 1); put_l("LADDS", 0);
+        put_l("FULCIR", 1); put_l("CSETUP", 1); put_i("NPTST", 0); put_i("ITEST", 1); put_i("IT", 1);
+        put_i("MTC", 1); put_i("OUTREQ.QB", 0); put_i("IBIPH", 1); put_i("ITRACE", 0);
+        put_i("JDP1", t.jdp1); put_i("JDP2", t.jdp2); put_i("JHS", t.jhs); put_i("JUBOT", t.jubot);
+        put_i("JPBOT", t.jpbot); put_i("JQB", t.jqb); put_i("JURSEL", t.jursel); put_i("JBIPH", t.jbiph);
+        put_i("JDHS", t.jdhs); put_i("JDTM", t.jdtm);
+        put_i("IDRAG", 1); put_i("IWCCUR", 0); put_l("VARWI", 0); put_i("IFRSRF", 0); put_i("IDISRF", 0);
+        put_l("VARFR", 0); put_i("JWX2", 1); put_i("JWY2", 1); put_i("JAICE2", 1);
+        const char* const* tnames = swg::m1pos_target_names();
+        for (int i = 0; i < swg::kM1NumTargets; ++i) put_i(tnames[i], full.in.jtgt[i]);
+        put_f("DEPMIN", t.depmin); put_f("DDIR", t.ddir); put_f("FRINTF", t.frintf); put_f("GRAV", t.grav);
+        put_f("PI", t.pi); put_f("U10", full.in.u10); put_f("WDIC", full.in.wdic); put_f("ALPC", 0.f);
+        put_f("FRINTH", full.in.frinth); put_f("REARTH", full.in.rearth); put_f("CDCAP", full.in.cdcap);
+        put_l("TCOLL", 1); put_i("MSC4D", full.in.msc4d); put_i("NBSPEC", full.in.nbspec); put_l("BNAUT", 0);
+        put_f("WAVAGE", 0.f);
+        std::vector<float> pn = t.pnums;
+        put_a2("KGRPNT", SWG_CASE, SWG_I32, t.mxc, t.myc, full.kgrpnt.data());
+        put_a2("XCGRID", SWG_CASE, SWG_F32, t.mxc, t.myc, full.xc.data());
+        put_a2("YCGRID", SWG_CASE, SWG_F32, t.mxc, t.myc, full.yc.data());
+        put_a1("SPCSIG", SWG_CASE, SWG_F32, t.msc, full.spcsig.data());
+        put_a2("SPCDIR", SWG_CASE, SWG_F32, t.mdc, 6, full.spcdir.data());
+        put_a2("SIGPOW", SWG_CASE, SWG_F32, t.msc, 6, full.sigpow.data());
+        put_a2("COMPDA", SWG_STATE, SWG_F32, t.mcgrd, t.mcmvar, full.compda.data());
+        put_a3("AC2", SWG_STATE, SWG_F32, t.mdc, t.msc, t.mcgrd, full.ac2.data());
+        put_a1("PNUMS", SWG_CASE, SWG_F32, static_cast<int64_t>(pn.size()), pn.data());
+        put_a1("PWTAIL", SWG_CASE, SWG_F32, static_cast<int64_t>(t.pwtail.size()), const_cast<float*>(t.pwtail.data()));
+        put_a1("PBOT", SWG_CASE, SWG_F32, static_cast<int64_t>(full.in.pbot.size()), full.in.pbot.data());
+        put_a1("PSURF", SWG_CASE, SWG_F32, static_cast<int64_t>(full.in.psurf.size()), full.in.psurf.data());
+        put_a1("PWIND", SWG_CASE, SWG_F32, static_cast<int64_t>(full.in.pwind.size()), full.in.pwind.data());
+        put_a1("PWCAP", SWG_CASE, SWG_F32, static_cast<int64_t>(pwcap.size()), pwcap.data());
+        put_a1("PQUAD", SWG_CASE, SWG_F32, static_cast<int64_t>(full.in.pquad.size()), full.in.pquad.data());
+        put_a1("PTRIAD", SWG_CASE, SWG_F32, static_cast<int64_t>(full.in.ptriad.size()), full.in.ptriad.data());
+        put_i("SWEEP.COUNT", 4);
+        put_a1("SWEEP.IX1", SWG_CASE, SWG_I32, 4, sw_ix1); put_a1("SWEEP.IX2", SWG_CASE, SWG_I32, 4, sw_ix2);
+        put_a1("SWEEP.IY1", SWG_CASE, SWG_I32, 4, sw_iy1); put_a1("SWEEP.IY2", SWG_CASE, SWG_I32, 4, sw_iy2);
+        put_a1("SWEEP.KSX", SWG_CASE, SWG_I32, 4, sw_ksx); put_a1("SWEEP.KSY", SWG_CASE, SWG_I32, 4, sw_ksy);
+        put_a1("SWEEP.IYSTEP", SWG_CASE, SWG_I32, 4, sw_iystep);
+        swg_handle* h = nullptr;
+        check(swg_create(sp, &h) == SWG_OK, std::string("KOMEN abi swg_create ") + label);
+        char rbuf[512] = {0};
+        check(swg_reason(h, rbuf, sizeof rbuf) == SWG_OK, std::string("KOMEN abi swg_reason ") + label);
+        const std::string rs(rbuf);
+        if (kCapped || expect_refuse_strict) {
+          check(swg_admitted(h) == 0, std::string("KOMEN release MUST refuse ") + label);
+          if (kCapped)
+            check(rs.find("is gpu-implemented") != std::string::npos,
+                  std::string("KOMEN ") + cap_name() + " release must refuse " + label + " at row gate, got '" + rs + "'");
+          else
+            check(rs.find(strict_sub) != std::string::npos,
+                  std::string("KOMEN strict release must refuse ") + label + " with '" + strict_sub + "', got '" + rs + "'");
+        } else {
+          check(swg_admitted(h) == 1,
+                std::string("KOMEN uncapped strict release MUST admit ") + label + ", got refused: '" + rs + "'");
+        }
+        swg_destroy(h);
+        swg_spec_free(sp);
+      };
+      check_komen_abi("plain GEN3 KOMEN IQUAD=2", 2, false, "");
+      check_komen_abi("N1 GEN3 KOMEN IQUAD=0", 0, true, "IQUAD=0");
+    }
   }
 
   // 3. Direct m1pos_admissible positive + comprehensive fail-closed negative matrix
@@ -590,6 +682,28 @@ int main(int argc, char** argv) {
     m.t.have_rdtim = true; m.t.rdtim = 1.0 / 60.0; m.t.ac1 = arm_ac1.data();
     m.t.pnums[7] = 1.f; m.t.pnums[11] = 1.e-4f; m.t.pnums[12] = 0.f; m.t.pnums[13] = 20.f;
   });
+  // Opus v23 Pass-2 P2.6 #1 (lane v24-contracts-docker): the probe above sets NSTATC=1 as well, so a mutant that deletes
+  // `|| t.dyndep != 0` from the spherical refusal (m1pos_case.cpp, KSPHER>0 && (NSTATC!=0 || DYNDEP!=0)) survived every
+  // shipped test. This STAT-first shape (NSTATC=0, DYNDEP=1, the dispatch-1 state of a COMPUTE STAT -> COMPUTE NONSTAT
+  // deck with INPGRID WLEV NONSTAT) reaches the arm through DYNDEP alone; its Cartesian twin below must stay admitted, so
+  // the only clause refusing it is the spherical DYNDEP arm (deletion-sensitive by construction). Plain check()s, no
+  // "arm" record: test_admit_promote.py pins the exact ordered ADMIT_ARMS manifest of the printed records.
+  {
+    auto sph_stat_dyndep = [](swg::M1PosInput& m, int32_t kspher) {
+      m.t.kspher = kspher; m.t.iquad = 0; m.t.propsc = 1; m.t.nstatc = 0; m.t.dyndep = 1; m.t.itfre = 1;
+      m.t.pnums[7] = 1.f; m.t.pnums[11] = 1.e-4f; m.t.pnums[12] = 0.f; m.t.pnums[13] = 20.f;
+    };
+    swg::M1PosInput sph = base.in, cart = base.in;
+    sph_stat_dyndep(sph, 1);
+    sph_stat_dyndep(cart, 0);
+    std::string ws, wc;
+    const bool sph_adm = swg::m1pos_admissible(sph, &ws);
+    check(!sph_adm && ws.find("nonstationary / DYNDEP") != std::string::npos,
+          "P2.6 #1: spherical x DYNDEP=1 with NSTATC=0 (STAT-first) must be refused by the spherical DYNDEP arm, got " +
+              (sph_adm ? std::string("ADMITTED") : "'" + ws + "'"));
+    check(swg::m1pos_admissible(cart, &wc),
+          "P2.6 #1: Cartesian twin of the STAT-first DYNDEP=1 probe (NSTATC=0, KSPHER=0) must stay admitted: " + wc);
+  }
   refuse_why("XNL IQUAD=51 x NSTATC=1", "IQUAD=51/52/53", [&](swg::M1PosInput& m) {
     m.t.iquad = 51; m.t.nstatc = 1; m.t.have_rdtim = true; m.t.rdtim = 1.0 / 60.0;
     m.t.ac1 = arm_ac1.data(); m.have_xnl_iq_search = true; m.xnl_iq_search = 0;
@@ -908,6 +1022,91 @@ int main(int argc, char** argv) {
                 w.find("nonstationary") != std::string::npos && w.find("use transport slice") != std::string::npos,
             "m1a_nonstat2 step-2 pure transport (NSTATC=1, ICOND=4) must still defer to transport slice, got '" + w + "'");
     }
+    // 6a-v24-komen. v2.4.0 promoted GEN3 KOMEN (IWIND=3, IWCAP=1): plain KOMEN admitted under GpuValidated AND
+    // GpuImplemented; Opus N1 (IWIND=3 && IQUAD=0) and all unpromoted KOMEN combinations refused fail-closed.
+    {
+      auto make_komen = [&]() {
+        swg::M1PosInput m = base.in;
+        m.t.iwind = 3;
+        m.t.iwcap = 1;
+        m.t.iquad = 2;
+        m.idrag = 1;
+        m.pwcap[0] = 2.36e-5f;
+        m.pwcap[1] = 3.02e-3f;
+        return m;
+      };
+      auto komen_admit = [&](const char* label, auto mutate) {
+        swg::M1PosInput m = make_komen();
+        mutate(m);
+        std::string wr, wl;
+        check(swg::m1pos_admissible(m, &wr), std::string("v2.4 KOMEN release must admit ") + label + ": " + wr);
+        check(swg::m1pos_admissible_for_status(m, swg::FeatureStatus::GpuImplemented, &wl),
+              std::string("v2.4 KOMEN lane must admit ") + label + ": " + wl);
+      };
+      komen_admit("Cartesian stationary SORDUP", [](swg::M1PosInput& m) { m.t.propsc = 2; });
+      komen_admit("Cartesian stationary BSBT", [](swg::M1PosInput& m) { m.t.propsc = 1; });
+      komen_admit("Cartesian stationary ICOND=4 hotstart", [](swg::M1PosInput& m) { m.t.icond = 4; });
+      komen_admit("Cartesian NSTATC=1 BSBT", [&](swg::M1PosInput& m) { set_nstat(m); });
+      komen_admit("Cartesian NSTATC=1 PROPSC=3 S&L + DYNDEP=1", [&](swg::M1PosInput& m) {
+        set_dyndep(m);
+        set_sl(m);
+      });
+      komen_admit("spherical stationary SORDUP", [](swg::M1PosInput& m) {
+        m.t.kspher = 1; m.t.propsc = 2; m.bnaut = 1;
+      });
+      komen_admit("spherical stationary BSBT", [](swg::M1PosInput& m) {
+        m.t.kspher = 1; m.t.propsc = 1; m.bnaut = 1;
+      });
+
+      // Opus Pass-1 N1: IWIND=3 && IQUAD=0 MUST be refused in m1pos_supported AND both admission levels!
+      {
+        swg::M1PosInput m = make_komen();
+        m.t.iquad = 0;
+        std::string ws, wr, wl;
+        check(!swg::m1pos_supported(m, &ws) && ws.find("GEN3 KOMEN (IWIND=3) with IQUAD=0") != std::string::npos,
+              "N1: m1pos_supported must refuse IWIND=3 && IQUAD=0, got '" + ws + "'");
+        check(!swg::m1pos_admissible(m, &wr) && wr.find("IQUAD=0") != std::string::npos,
+              "N1: release m1pos_admissible must refuse IWIND=3 && IQUAD=0, got '" + wr + "'");
+        check(!swg::m1pos_admissible_for_status(m, swg::FeatureStatus::GpuImplemented, &wl) && wl.find("IQUAD=0") != std::string::npos,
+              "N1: lane GpuImplemented must refuse IWIND=3 && IQUAD=0, got '" + wl + "'");
+      }
+
+      auto komen_refuse_both = [&](const char* label, const char* sub, auto mutate) {
+        swg::M1PosInput m = make_komen();
+        mutate(m);
+        std::string wr, wl;
+        const bool ar = swg::m1pos_admissible(m, &wr);
+        const bool al = swg::m1pos_admissible_for_status(m, swg::FeatureStatus::GpuImplemented, &wl);
+        check(!ar && wr.find(sub) != std::string::npos,
+              std::string("v2.4 KOMEN release must refuse ") + label + " with '" + sub + "', got " +
+                  (ar ? "ADMITTED" : "'" + wr + "'"));
+        check(!al && wl.find(sub) != std::string::npos,
+              std::string("v2.4 KOMEN lane must refuse ") + label + " with '" + sub + "', got " +
+                  (al ? "ADMITTED" : "'" + wl + "'"));
+      };
+      komen_refuse_both("XNL IQUAD=51 x KOMEN", "IQUAD=51/52/53", [](swg::M1PosInput& m) {
+        m.t.iquad = 51; m.have_xnl_iq_search = true; m.xnl_iq_search = 0;
+        m.have_xnl_cfg_present = true; m.xnl_cfg_present = 0;
+      });
+      komen_refuse_both("DRAG FIT (IDRAG=2)", "IDRAG", [](swg::M1PosInput& m) { m.idrag = 2; });
+      komen_refuse_both("AGROW (PWIND(31) > 1e-20)", "SWIND0", [](swg::M1PosInput& m) { m.pwind[30] = 0.0015f; });
+      komen_refuse_both("LADDS=1 x KOMEN", "LADDS=1", [](swg::M1PosInput& m) { m.t.propsc = 2; m.t.ladds = 1; });
+      komen_refuse_both("IWIND=3 && IWCAP=7", "IWIND=5 requires IWCAP=7", [](swg::M1PosInput& m) { m.t.iwcap = 7; });
+      komen_refuse_both("IWIND=3 && IWCAP=0", "IWIND=3 requires IWCAP=1", [](swg::M1PosInput& m) { m.t.iwcap = 0; });
+      komen_refuse_both("IWIND=0 && IWCAP=1", "IWIND=3 requires IWCAP=1", [](swg::M1PosInput& m) { m.t.iwind = 0; });
+      // spherical x KOMEN x (NSTATC=1 | DYNDEP=1): refused at GpuValidated by clause 3
+      {
+        swg::M1PosInput m1 = make_komen(), m2 = make_komen();
+        m1.t.kspher = 1; set_nstat(m1);
+        m2.t.kspher = 1; m2.t.dyndep = 1; m2.t.itfre = 1;
+        m2.t.pnums[7] = 1.f; m2.t.pnums[11] = 1.e-4f; m2.t.pnums[12] = 0.f; m2.t.pnums[13] = 20.f;
+        std::string w1, w2;
+        check(!swg::m1pos_admissible(m1, &w1) && w1.find("nonstationary / DYNDEP") != std::string::npos,
+              "v2.4 KOMEN release must refuse spherical x NSTATC=1, got '" + w1 + "'");
+        check(!swg::m1pos_admissible(m2, &w2) && w2.find("nonstationary / DYNDEP") != std::string::npos,
+              "v2.4 KOMEN release must refuse spherical x DYNDEP=1 (NSTATC=0), got '" + w2 + "'");
+      }
+    }
     ::unsetenv("SWG_ADMIT");
   }
 
@@ -984,6 +1183,11 @@ int main(int argc, char** argv) {
   gate_shape("Dynamic depth + ITFRE=1 (DYNDEP=1, ITFRE=1)", with({{"NSTATC", 1}, {"PROPSC", 1}, {"DYNDEP", 1}, {"ITFRE", 1}}));
   gate_shape("obstacles (NUMOBS=1)", with({{"NUMOBS", 1}}));
   gate_shape("diffraction (IDIFFR=1)", with({{"IDIFFR", 1}}));
+  // v2.4.0 promoted rows (OPTG=5 unstructured, GEN3 KOMEN IWIND=3 + IWCAP=1):
+  // gpu-validated on strict sm_61/sm_120 (still capped & refused on prod / unvalidated arch via kValidatedCap!)
+  gate_shape("unstructured grid (OPTG=5)", with({{"OPTG", 5}}));
+  gate_shape("Komen whitecapping (IWCAP=1)", with({{"IWCAP", 1}}));
+  gate_shape("wind IWIND=3", with({{"IWIND", 3}}));
   auto gate_impl = [&](const char* label, const std::map<std::string, int64_t>& o, const char* reason) {
     const MapOptions mo(o);
     const swg::GateVerdict rel = swg::evaluate_gate(mo, swg::FeatureStatus::GpuValidated);
@@ -995,10 +1199,6 @@ int main(int argc, char** argv) {
                 gate_json(val).c_str());
     ++gate_probes;
   };
-  // lane stage2-host-abi-wire (M-S2W2): OPTG=5 unstructured + Komen wind/wcap (IWIND=3, IWCAP=1) remain gpu-implemented ONLY
-  gate_impl("unstructured grid (shoal02)", with({{"OPTG", 5}}), "grid.type=unstructured is gpu-implemented");
-  gate_impl("Komen whitecapping (IWCAP=1)", with({{"IWCAP", 1}}), "whitecapping.iwcap=1 is gpu-implemented");
-  gate_impl("wind IWIND=3", with({{"IWIND", 3}}), "wind.iwind=3 is gpu-implemented");
   // lane stage2-s2-session-glue (M-S2G): remaining Stage-2 structured values (Merge #58 executor via S2Session) are
   // gpu-implemented ONLY (release refuses, validation admits under SWG_ADMIT=implemented; prod/unvalidated arch capped)
   gate_impl("curvilinear grid", with({{"OPTG", 3}}), "grid.type=curvilinear is gpu-implemented");
@@ -1052,22 +1252,23 @@ int main(int argc, char** argv) {
   }
   check(gate_probes == 50, "gate probe census");
 
-  // 7. §6e validated-arch cap: the gate's cap equals the cap this build must have; every one of the 43 promoted table rows
+  // 7. §6e validated-arch cap: the gate's cap equals the cap this build must have; every one of the 46 promoted table rows
   //    reaches exactly that status (gpu-validated for a strict build of a validated arch, gpu-implemented otherwise).
   {
     const swg::FeatureStatus want_cap = kCapped ? swg::FeatureStatus::GpuImplemented : swg::FeatureStatus::GpuValidated;
     check(swg::validated_cap() == want_cap, std::string("validated_cap() of this build must be ") + swg::feature_status_name(want_cap) +
                                                 " (" + cap_name() + "), got " + swg::feature_status_name(swg::validated_cap()));
-    // the 43 promoted (id, value) rows of features.yaml (22 M1 + 3 D-38-B1 + 9 D-M5-ROWS + 3 v2.2.0 XNL + 6 v2.3.0),
+    // the 46 promoted (id, value) rows of features.yaml (22 M1 + 3 D-38-B1 + 9 D-M5-ROWS + 3 v2.2.0 XNL + 6 v2.3.0 + 3 v2.4.0),
     // each probed on refrac base
     const std::vector<std::vector<std::pair<const char*, int64_t>>> kRowProbes = {
         {{"PROPSC", 1}}, {{"PROPSC", 2}}, {{"PROPSC", 3}}, {{"NSTATC", 0}}, {{"NSTATC", 1}}, {{"IWIND", 0}},
-        {{"IWIND", 5}},  {{"IWCAP", 0}},  {{"IWCAP", 7}},  {{"IQUAD", 0}},  {{"IQUAD", 2}},  {{"IQUAD", 51}},
-        {{"IQUAD", 52}}, {{"IQUAD", 53}}, {{"ITRIAD", 0}}, {{"ITRIAD", 1}}, {{"ITRIAD", 5}}, {{"ISURF", 0}},
-        {{"ISURF", 1}},  {{"IBOT", 0}},   {{"IBOT", 1}},   {{"IBOT", 2}},   {{"IBOT", 3}},   {{"VARFR", 0}},
-        {{"VARFR", 1}},  {{"DYNDEP", 0}}, {{"DYNDEP", 1}, {"ITFRE", 1}},    {{"ICOND", 4}},  {{"NUMOBS", 1}},
-        {{"IDIFFR", 1}}, {{"IREFR", 1}},  {{"IGEN", 3}},   {{"IFRSRF", 0}}, {{"IDISRF", 0}}, {{"BRESCL", 1}},
-        {{"KSPHER", 0}}, {{"KSPHER", 1}}, {{"OPTG", 1}},   {{"ONED", 0}},   {{"KREPTX", 0}},
+        {{"IWIND", 3}},  {{"IWIND", 5}},  {{"IWCAP", 0}},  {{"IWCAP", 1}},  {{"IWCAP", 7}},  {{"IQUAD", 0}},
+        {{"IQUAD", 2}},  {{"IQUAD", 51}}, {{"IQUAD", 52}}, {{"IQUAD", 53}}, {{"ITRIAD", 0}}, {{"ITRIAD", 1}},
+        {{"ITRIAD", 5}}, {{"ISURF", 0}},  {{"ISURF", 1}},  {{"IBOT", 0}},   {{"IBOT", 1}},   {{"IBOT", 2}},
+        {{"IBOT", 3}},   {{"VARFR", 0}},  {{"VARFR", 1}},  {{"DYNDEP", 0}}, {{"DYNDEP", 1}, {"ITFRE", 1}},
+        {{"ICOND", 4}},  {{"NUMOBS", 1}}, {{"IDIFFR", 1}}, {{"IREFR", 1}},  {{"IGEN", 3}},   {{"IFRSRF", 0}},
+        {{"IDISRF", 0}}, {{"BRESCL", 1}}, {{"KSPHER", 0}}, {{"KSPHER", 1}}, {{"OPTG", 1}},   {{"OPTG", 5}},
+        {{"ONED", 0}},   {{"KREPTX", 0}},
     };
     std::map<std::string, int> seen;
     for (const auto& kvs : kRowProbes) {
@@ -1090,7 +1291,7 @@ int main(int argc, char** argv) {
             std::string("arch cap probe ") + lbl + " (" + cap_name() + "): release " + gate_json(rel) + " validation " +
                 gate_json(val));
     }
-    check(seen.size() == 43, "arch cap probes must reach all 43 promoted rows, reached " + std::to_string(seen.size()));
+    check(seen.size() == 46, "arch cap probes must reach all 46 promoted rows, reached " + std::to_string(seen.size()));
     std::printf("arch_scope: validated_cuda_archs_ok=%d fp_profile=%s cap=%s rows_reached=%zu\n", kArchOk ? 1 : 0,
                 swg::ActiveFpProfile::name(), swg::feature_status_name(swg::validated_cap()), seen.size());
   }

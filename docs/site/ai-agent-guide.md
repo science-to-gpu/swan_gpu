@@ -25,24 +25,24 @@ This page is a structured, unambiguous operating reference written specifically 
   its own-host serial reference; never mix a card's speedup with another host's serial wall.
 - Speedup definition used everywhere in the hero data: `serial wall (1 core, full run) / (GPU solve wall / B)`.
 
-## `v2.3.0` Option Accounting (quote exactly)
+## `v2.4.0` Option Accounting (quote exactly)
 
-**`v2.3.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `56` gpu-validated + `65` gpu-implemented + `7` host-io = `128`.
-- **`56` gpu-validated** (`43` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP: `sm_61` `[M]` for all `56`; `sm_120` `[M]` for the `50` `v2.0`/`v2.2` values, `[I]` inferred / `[U]` native for the `6` newly promoted `v2.3.0` rows).
-- **`65` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
+**`v2.4.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `59` gpu-validated + `62` gpu-implemented + `7` host-io = `128`.
+- **`59` gpu-validated** (`46` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP: natively measured `[M]` on both `sm_61` and `sm_120` across all `59/59` values).
+- **`62` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
 - **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
-- `gpu-implemented` is **not** `gpu-validated`: never quote `128` as "GPU-validated". See [Release Policy §3](release-policy.md#3-mandatory-validation-gates-before-any-tag) for `v2.3.0` `sm_61` `[M]` / offline `sm_120` cubin `[M]` / `sm_120` parity `[I]` / native `sm_120` `[U]` scope.
+- `gpu-implemented` is **not** `gpu-validated`: never quote `128` as "GPU-validated". See [Release Policy §3](release-policy.md#3-mandatory-validation-gates-before-any-tag) for the native `sm_61` + `sm_120` `[M]` proof across all `59/59` values (`ea4f9f6`, `29/29` decks, `118/118` cross-host files, `15/15` sanitizers `0/0/0`, `4/4` CUDA 13.1 DSOs `0` spills / `0` PTX).
 
 ## 1. Decision Tree — Which Entry Point Should I Call?
 
-| User / Task Goal | Use This Entry Point | Why |
+| User / Task Goal | Use This Entry Point (Stability Tier) | Why |
 |---|---|---|
-| Run a single standard SWAN 41.51 `INPUT` directory | `build/cuda/host/swangpu` | Drop-in replacement for `swan.exe`; reads `INPUT`, writes `.mat`/`.tab`/`.spc`/`.hot`/`PRINT` + `swg_run.jsonl`. |
-| Drop-in SWAN `swanrun` or resumable multi-sea-state batch (`v2.3.0`) | `tools/swg-batch {swanrun,run,compare,selftest}` | Stages `<casename>.swn → INPUT`, batches compatible stationary cases through persistent `swg-serve` (`--mode auto\|serve`, `.mat` outputs) or bounded `swangpu` workers (`--mode cli`, all SWAN outputs), forwards `SWG_BACKEND` consistently to `swangpu` + `swg-serve`, and supports `--resume` & bitwise `compare`. |
-| Guarantee GPU execution (never silently fall back to CPU) | `SWG_FALLBACK=none swangpu` | Fails closed with status `-4` + exact refusal reason if any option is not `gpu-validated`. |
-| Run operational multi-time `parent → nest` forecasts | `build/cuda/swg-serve --backend cuda --allow-root <DIR>` | Persistent warm CUDA context, NDJSON `load_p4`/`run_p4`, device-resident nest handoff, atomic MAT-5 outputs (`11.05 s` for `12×` pairs). |
-| Run multi-hour coastal forecasts with varying tides/masks & optional `SPECOUT` (`v2.1.0+`) | `build/cuda/swg-serve` (`load_stage21` / `run_stage21` v4) | Heterogeneous `G=B` batching (`heterogeneous_wlev: true`, fast-rebind template, `max_tile: "auto"`, `prep_threads: 0`, `wind.format: "inpgrid"` when `VARWI` + `wind_inpgrid`), `1..1024` hours/call, SMEM `dsxs_fast` for eligible `DISSURF` decks, and optional GPU `POINTS` + `SPECOUT SPEC2D ABS\|REL` (`VaDens`). |
-| Optimize seabed bathymetry / friction across `B=64..100+` variants | `swg::batch::FullPhysEngine` (`src/batch/batch_fullphys.h`) or `python/swg_batch` | Resident `G ≥ 1` groups, `update_bathymetry()` / `update_friction()`, `ICOND=4` warm starts, VRAM tiling, direct VRAM ROI extraction (0 disk I/O). |
+| Run a single standard SWAN 41.51 `INPUT` directory | `build/cuda/host/swangpu` *(public `v2.x` stable contract)* | Drop-in replacement for `swan.exe`; reads `INPUT`, writes `.mat`/`.tab`/`.spc`/`.hot`/`PRINT` + `swg_run.jsonl` (additive-only schema pinned by `tests/contracts/test_v2_contracts.py`). |
+| `.swn` directory sweeps, manifests & wave-energy matrices (e.g., `swan-agent`) | `tools/swg-batch {swanrun,run,compare,selftest}` *(recommended public batch CLI, `55/55` unit tests)* | Stages `<casename>.swn → INPUT`, auto-batches compatible stationary cases through persistent `swg-serve` (`--mode auto\|serve`, `.mat` outputs) or bounded `swangpu` workers (`--mode cli`, all SWAN outputs), forwards `SWG_BACKEND` consistently to `swangpu` + `swg-serve`, and supports `--resume` & bitwise `compare`. |
+| Guarantee GPU execution (never silently fall back to CPU) | `SWG_FALLBACK=none swangpu` *(public `v2.x` stable contract)* | Fails closed with status `-4` + exact refusal reason if any option is not `gpu-validated`. |
+| Persistent single-grid multi-sea-state / multi-hour daemon | `build/cuda/swg-serve --backend cuda --allow-root <DIR>` *(public `v2.x` stable `swg-serve/1` NDJSON)* | Persistent warm CUDA context, `load_stage21`/`run_stage21` v4 heterogeneous `G=B` batching (`heterogeneous_wlev: true`, `max_tile: "auto"`, SMEM `dsxs_fast` `DISSURF`, optional GPU `SPECOUT SPEC2D ABS\|REL`) and `load_p4`/`run_p4` `parent → nest` (`11.05 s` for `12×` pairs). |
+| In-memory inverse seabed / friction optimization across `B=64..100+` variants | `swg::batch::FullPhysEngine` (`src/batch/batch_fullphys.h`) or `python/swg_batch` *(operational / internal API)* | Resident `G ≥ 1` groups, `update_bathymetry()` / `update_friction()`, `ICOND=4` warm starts, VRAM tiling, direct VRAM ROI (`SwgRoiQty` / DLPack, 0 disk I/O), and operational coastal hourly helpers. Prefer `tools/swg-batch` or `swg-serve/1` for pinned `v2.x` external integration contracts. |
+| Reproducible containerized deployment | `podman build -f docker/Dockerfile --build-arg SWG_CUDA_ARCH=<arch>` *(recipe verified `[M]` by rootless Podman `sm_61` build + CPU-only smoke; Docker engine & in-container GPU `[U]`)* | Multi-stage CUDA image packaging release + validation binaries, pristine serial oracle, `tools/`, and `BUILD_INFO.json` (no untested prebuilt fatbins published). |
 | Verify GPU output against official SWAN 41.51 | `PYTHONPATH=tools python3 -m swgcmp compare <ref> <cand> --mode strict --out cmp.json` | Machine-readable JSON verdict (`verdict == "PASS"`, `fields_failed == 0`, exit code `0`). |
 | Replay or localize a divergence without Fortran | `build/cuda/swg-replay` on capsule captured with `SWG_CAPSULE=<prefix>` | Isolates divergence to exact `(sweep, task, phase, bin)`. |
 
@@ -56,6 +56,7 @@ This page is a structured, unambiguous operating reference written specifically 
   ```bash
   SWG_FALLBACK=none SWG_RUN_RECORD=swg_run.jsonl /path/to/swangpu
   ```
+- **Stability contract (`v2.x`, additive-only):** `swg_run.jsonl` (pinned keys: `advance_status` `0`/`1`/`-4`, `gpu_admitted`, `backend`, `reason`, `error`, `binary`, `admission`, `fp_profile`, `solve`, `gate_rows`, `blockers`) and `swg-serve/1` NDJSON replies/errors are contract-tested by `python3 -I -B -W error tests/contracts/test_v2_contracts.py --selftest` (`819/819` probes) and `--live` (CPU + CUDA). New keys may be added in `v2.x`; pinned keys are never removed, renamed, or retyped.
 - **Success check (MUST check ALL 3):**
   1. Process exit code is `0`
   2. File `norm_end` exists in the run directory (SWAN's normal-termination marker)
@@ -158,7 +159,7 @@ for d in dispatches:
 Common machine-diagnosable refusals:
 1. **`non-validated rows` contains `grid.type=regular is gpu-implemented`:** You ran either the parked `prod` binary (`libswg_host_prod.so`) or a release build compiled for an unsealed CUDA arch (`SWG_VALIDATED_CUDA_ARCHS`). Switch to strict `swangpu`, or test with `val/host/swangpu` + `SWG_ADMIT=implemented`.
 2. **`reason` mentions `LADDS=1 (ADDDIS output) composed with ...`:** The deck's `BLOCK` requests a dissipation quantity (`DISSURF`, `DISBOT`, `DISWCAP`) on an unfixtured term combination. Either drop that diagnostic column or use `SWG_FALLBACK=cpu`.
-3. **`non-validated rows` contains `current.icur=1`, `grid.type=curvilinear`, `grid.type=unstructured`, `setup.lsetup`, `wind.iwind=8`:** Feature is currently `gpu-implemented` (validation builds only); allow `SWG_FALLBACK=cpu` so embedded SWAN 41.51 Fortran computes the exact result seamlessly. (For `obstacles.numobs=>0` or `diffraction.idiffr=1` decks refused in `v2.3.0`, inspect `reason` for `s2 release scope` — e.g., `LADDS != 0`, `KSPHER != 0`, `NSTATC != 0`, or `TRTYPE` outside `{0, 1}`.)
+3. **`non-validated rows` contains `current.icur=1`, `grid.type=curvilinear`, `setup.lsetup`, `wind.iwind=8`:** Feature is currently `gpu-implemented` (validation builds only); allow `SWG_FALLBACK=cpu` so embedded SWAN 41.51 Fortran computes the exact result seamlessly. (For `grid.type=unstructured` (`OPTG=5`) refused in `v2.4.0`, inspect `reason` for `unstruct_release_scope` — e.g., `WAVAGE>0`, `VARFR`, `VARWI`, `LADDS=1`, `DYNDEP=1`; for `GEN3 KOMEN` refused in `M1-POS`, check `IWIND=0+IWCAP=1`, `DRAG FIT`, `AGROW`, `IQUAD=0`, `LADDS=1`, or `XNL × KOMEN`; for `obstacles.numobs=>0` or `diffraction.idiffr=1` refused, inspect `reason` for `s2 release scope` — e.g., `LADDS != 0`, `KSPHER != 0`, `NSTATC != 0`, or `TRTYPE` outside `{0, 1}`.)
 
 ---
 

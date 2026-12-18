@@ -28,7 +28,9 @@ class UnstructSession {
  public:
   static UnstructSession& get();
 
-  bool admit(const void* owner, const EntrySource& src, std::string* why, bool* busy);
+  // release_only (lane v24-unstruct-promo): admit only unstruct_release_admissible cases. Forced on whenever the build
+  // has no validation hooks or SWG_ADMIT != implemented; the flag can only narrow admission (mirrors S2Session).
+  bool admit(const void* owner, const EntrySource& src, std::string* why, bool* busy, bool release_only = false);
   bool solve(const void* owner, int64_t dispatch, UnstructOutcome* out);
   bool to_host(const void* owner, float* ac2, float* compda, std::string* err);
   void not_on_device(const void* owner);

@@ -3,7 +3,7 @@
 #   Part A: OPTG=5 live hosted parity (val/host/swangpu, SWG_ADMIT=implemented SWG_FALLBACK=none, CPU & CUDA)
 #           on 3/3 pinned decks (m4_unstruct_prop, m4_unstruct_coastal, m4_unstruct_fullphys) -> 0 bit diffs vs bbd80445
 #           (MAT + TAB + SPC + hotfile + PRINT) and accurate swg_run.jsonl witness (snapshot_elided=true, counters.uncovered=0).
-#   Part B: Release refusal & clean CPU fallback on OPTG=5 (host/swangpu, SWG_ADMIT unset & ignored -> -4 / CPU 0 diffs).
+#   Part B: Post-v2.4.0 release admission on in-scope OPTG=5 (host/swangpu, SWG_ADMIT unset & SWG_ADMIT=implemented ignored -> admitted gpu-validated, 0 bit diffs vs bbd80445).
 #   Part C: Fail-closed anti-GSE WAVAGE>0 (PROP GSE 3600 SEC) refused even under val/host/swangpu SWG_ADMIT=implemented
 #           and falls back cleanly to CPU (0 bit diffs vs serial).
 #   Part D: Complete Stage-2 host capsule exports & release refusal across SP-C/D/F/G/H decks (including Surfbeat SWGSRFB
@@ -279,7 +279,7 @@ def main():
         "schema": "swg.stage2_host_wire/1",
         "oracle_sha256": got_sha,
         "part_a_unstruct_parity": {},
-        "part_b_unstruct_release_refusal": {},
+        "part_b_unstruct_release_admission": {},
         "part_c_unstruct_wavage_refusal": {},
         "part_d_stage2_capsules": {},
         "part_e_stage1_posctrl": {},
@@ -363,45 +363,51 @@ def main():
 
         report["part_a_unstruct_parity"][deck] = res_entry
 
-        # B: release refusal (SWG_ADMIT unset + SWG_ADMIT=implemented ignored -> -4) + CPU fallback 0 diffs
+        # B: post-v2.4.0 release admission on in-scope OPTG=5 (SWG_ADMIT unset + SWG_ADMIT=implemented ignored -> gpu-validated, 0 diffs)
         if deck in ("m4_unstruct_prop", "m4_unstruct_fullphys"):
             rel_exe = rel_cuda if rel_cuda else rel_cpu
+            rel_bk = "cuda" if rel_cuda else "cpu"
+            rel_lock = bool(rel_cuda) and a.gpu_lock
             b_rec = {}
             for rlab, env_ex in [
-                ("rel_refuse_unset", {"SWG_FALLBACK": "none"}),
-                ("rel_refuse_env_ignored", {"SWG_ADMIT": "implemented", "SWG_FALLBACK": "none"}),
+                ("rel_admit_unset", {"SWG_FALLBACK": "none", "SWG_STATE_CRC": "1"}),
+                ("rel_admit_env_ignored", {"SWG_ADMIT": "implemented", "SWG_FALLBACK": "none", "SWG_STATE_CRC": "1"}),
             ]:
                 rdir = os.path.join(droot, rlab)
                 stage_case(deck, rdir)
-                run_swan(rel_exe, rdir, env_extra=env_ex)
-                recs = [r for r in load_run_records(rdir) if r.get("type") == "dispatch"]
-                d0 = recs[0] if recs else {}
-                ok_ref = (
-                    len(recs) == 1
-                    and d0.get("advance_status") == -4
-                    and d0.get("gpu_admitted") is False
+                rc_r, _, _ = run_swan(rel_exe, rdir, env_extra=env_ex, use_gpu_lock=rel_lock)
+                cmp_r = compare_outputs(sdir, rdir, meta, expect_backend=rel_bk, expect_dispatches=1)
+                d0 = cmp_r["records"][0] if cmp_r["records"] else {}
+                solve_d = d0.get("solve") or {}
+                cnt_d = solve_d.get("counters") or {}
+                ok_adm = (
+                    rc_r == 0
+                    and cmp_r["ok"] is True
+                    and d0.get("advance_status") == 0
+                    and d0.get("gpu_admitted") is True
                     and d0.get("binary") == "release"
                     and d0.get("admission") == "gpu-validated"
-                    and "grid.type=unstructured is gpu-implemented" in (d0.get("reason") or "")
+                    and d0.get("snapshot_elided") is True
+                    and solve_d.get("slice") == "unstruct"
+                    and cnt_d.get("uncovered") == 0
                 )
-                b_rec[rlab] = {"ok": ok_ref, "status": d0.get("advance_status"), "reason": d0.get("reason")}
-                if not ok_ref:
-                    fail(f"{deck}.{rlab}: expected -4 release refusal, got {b_rec[rlab]}")
+                b_rec[rlab] = {
+                    "ok": ok_adm,
+                    "rc": rc_r,
+                    "status": d0.get("advance_status"),
+                    "admission": d0.get("admission"),
+                    "identical": cmp_r["identical"],
+                    "problems": cmp_r["problems"],
+                }
+                if not ok_adm:
+                    fail(f"{deck}.{rlab}: expected release gpu-validated admission with 0 diffs, got {b_rec[rlab]}")
                 else:
-                    print(f"PASS {deck}.{rlab}: refused status=-4 ({d0.get('reason')})", flush=True)
-
-            # Release CPU fallback parity
-            fdir = os.path.join(droot, "rel_fallback_cpu")
-            stage_case(deck, fdir)
-            rc_f, _, _ = run_swan(rel_exe, fdir, env_extra={"SWG_FALLBACK": "cpu", "SWG_STATE_CRC": "1"})
-            cmp_f = compare_outputs(sdir, fdir, meta, expect_backend="fortran", expect_dispatches=1)
-            ok_fb = rc_f == 0 and cmp_f["ok"] is True
-            b_rec["rel_fallback_cpu"] = {"ok": ok_fb, "identical": cmp_f["identical"], "problems": cmp_f["problems"]}
-            if not ok_fb:
-                fail(f"{deck}.rel_fallback_cpu: rc={rc_f} problems={cmp_f['problems']}")
-            else:
-                print(f"PASS {deck}.rel_fallback_cpu: {cmp_f['identical']} files 0 bit diffs", flush=True)
-            report["part_b_unstruct_release_refusal"][deck] = b_rec
+                    print(
+                        f"PASS {deck}.{rlab}: release admitted ({rel_bk}, admission=gpu-validated, "
+                        f"{cmp_r['identical']} files 0 bit diffs)",
+                        flush=True,
+                    )
+            report["part_b_unstruct_release_admission"][deck] = b_rec
 
         shutil.rmtree(droot, ignore_errors=True)
 
@@ -738,7 +744,7 @@ def main():
     print(ev.dumps_strict({
         "ok": report["ok"],
         "part_a_decks": len(report["part_a_unstruct_parity"]),
-        "part_b_decks": len(report["part_b_unstruct_release_refusal"]),
+        "part_b_decks": len(report["part_b_unstruct_release_admission"]),
         "part_c_wavage_ok": report["part_c_unstruct_wavage_refusal"].get("refuse_ok") is True
                             and report["part_c_unstruct_wavage_refusal"].get("fallback_ok") is True,
         "part_d_decks": len(report["part_d_stage2_capsules"]),

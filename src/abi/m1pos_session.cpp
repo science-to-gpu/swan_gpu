@@ -163,6 +163,8 @@ bool M1PosSession::solve(const void* owner, int64_t dispatch, M1PosOutcome* out)
     else if (mutant == "nstat-rdtim") { mut = kM1MutNstatRdtim; need_mut_exec = true; }
     else if (mutant == "dyndep-cas") { mut = kM1MutDyndepCas; need_mut_exec = true; }
     else if (mutant == "sandl") { mut = kM1MutSandlCoef; need_mut_exec = true; }
+    else if (mutant == "swind3") { mut = kM1MutSwind3; need_mut_exec = true; }
+    else if (mutant == "swcap-komen") { mut = kM1MutSwcapKomen; need_mut_exec = true; }
     else if (mutant == "early-task") { bopt.tb.mutant_early_task = bopt.tb.allow_unproven = true; }
     else if (mutant == "drop-edge") { bopt.tb.mutant_drop_edge = bopt.tb.allow_unproven = true; }
     else if (mutant == "dep2") { bopt.tb.mutant_sprosd_dep2 = true; }

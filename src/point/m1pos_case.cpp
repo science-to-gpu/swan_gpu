@@ -250,9 +250,14 @@ bool m1pos_supported(const M1PosInput& in, std::string* why) {
   if (t.iquad != 0 && t.iquad != 2 && t.iquad != 51 && t.iquad != 52 && t.iquad != 53)
     return no("IQUAD not in {0, 2, 51, 52, 53}");
   if (t.itriad != 0 && t.itriad != 1 && t.itriad != 5) return no("ITRIAD not in {0, 1, 5}");
-  if (t.iwind != 0 && t.iwind != 5) return no("IWIND not in {0, 5}");
-  if (t.iwcap != 0 && t.iwcap != 7) return no("IWCAP not in {0, 7}");
+  if (t.iwind != 0 && t.iwind != 3 && t.iwind != 5) return no("IWIND not in {0, 3, 5}");
+  if (t.iwcap != 0 && t.iwcap != 1 && t.iwcap != 7) return no("IWCAP not in {0, 1, 7}");
   if ((t.iwind == 5) != (t.iwcap == 7)) return no("IWIND=5 requires IWCAP=7 and vice versa");
+  if ((t.iwind == 3) != (t.iwcap == 1)) return no("IWIND=3 requires IWCAP=1 and vice versa");
+  if (t.iwind == 3 && t.iquad == 0)
+    return no("GEN3 KOMEN (IWIND=3) with IQUAD=0 is refused by SWAN 41.51 (swanmain.ftn:6856-6860)");
+  if ((t.iwind == 3 || t.iwcap == 1) && (t.iquad == 51 || t.iquad == 52 || t.iquad == 53))
+    return no("GEN3 KOMEN (IWIND=3, IWCAP=1) with IQUAD=51/52/53 XNL has no oracle fixture (fail-closed)");
   if (t.kspher != 0 && t.kspher != 1) return no("KSPHER not in {0, 1}");
 
   // Must actually have at least one M1b/SP-B feature (pure transport stays on TransportSession; note SWAN sets
@@ -323,7 +328,13 @@ bool m1pos_supported(const M1PosInput& in, std::string* why) {
       if (!(in.u10 >= 0.f)) return no("negative U10");
     }
     if (in.jtgt[kM1TgtUSTAR] < 1 || in.jtgt[kM1TgtUSTAR] > t.mcmvar) return no("JUSTAR out of range");
-    if (!(in.pwcap[11] > 0.f)) return no("PWCAP(12) <= 0");
+    if (t.iwcap == 7 && !(in.pwcap[11] > 0.f)) return no("PWCAP(12) <= 0");
+    if (t.iwcap == 1) {
+      if (!(in.pwcap[0] >= 0.f) || !std::isfinite(in.pwcap[0])) return no("invalid PWCAP(1) CDS2");
+      if (!(in.pwcap[1] > 0.f) || !std::isfinite(in.pwcap[1])) return no("PWCAP(2) STPM <= 0");
+      if (!std::isfinite(in.pwcap[8]) || !std::isfinite(in.pwcap[9]) || !std::isfinite(in.pwcap[10]))
+        return no("non-finite PWCAP(9..11)");
+    }
   }
 
   // Spherical rules
@@ -525,6 +536,8 @@ bool m1pos_admissible_for_status(const M1PosInput& in, FeatureStatus admit_from,
     return no("spherical grid (KSPHER>0) with nonstationary / DYNDEP has no oracle fixture (unfixtured arm, review §3.4)");
   // 4. composed LADDS=1 ADDDIS: only exact (terms, kspher, PROPSC, IBOT, VARFR) tuples of a pinned fixture deck.
   if (t.ladds) {
+    if (t.iwind == 3 || t.iwcap == 1)
+      return no("LADDS=1 (ADDDIS output) with GEN3 KOMEN (IWIND=3, IWCAP=1) has no oracle fixture (unfixtured arm, review §3.4)");
     const uint32_t m = m1pos_terms(t);
     const uint32_t pb = (t.propsc >= 1 && t.propsc <= 3) ? (1u << t.propsc) : 0u;
     const uint32_t ib = (t.ibot >= 0 && t.ibot <= 3) ? (1u << t.ibot) : 0u;
@@ -561,6 +574,12 @@ bool m1pos_admissible_for_status(const M1PosInput& in, FeatureStatus admit_from,
   //    release admission is governed by the feature rows quadruplets.iquad = 51/52/53 (prod/unval-arch capped by
   //    kValidatedCap in src/abi/gate.cpp), the strict Mode-1 / L0314 / PRECOR / FULCIR / LADDS=0 guards in
   //    m1pos_supported(), the spherical refusal above, and clause 7 (XNL x NSTATC!=0 / ICOND=4 / DYNDEP!=0 / PROPSC=3).
+  // 9. GEN3 KOMEN (IWIND=3, IWCAP=1) promoted to gpu-validated in v2.4.0 (lanes v24-m1pos-komen / v24-flip-code):
+  //    plain GEN3 KOMEN (IDRAG=1 Wu, no AGROW, IQUAD=2 DIA, LADDS=0; Cartesian stationary/nonstationary and spherical
+  //    stationary) is release-admitted across hosted swangpu, swg-serve, and FullPhysEngine, governed by the
+  //    wind.iwind=3 and whitecapping.iwcap=1 feature rows (prod/unval-arch capped by kValidatedCap in gate.cpp),
+  //    m1pos_supported() (IDRAG=1, SWIND0/AGROW=0, IWIND=3<->IWCAP=1, IQUAD!=0, no XNL), clause 3 (no spherical
+  //    NSTATC/DYNDEP), and clause 4 (no LADDS=1 x KOMEN).
   return true;
 }
 
@@ -1444,6 +1463,10 @@ bool build_m1pos_tables(const M1PosInput& in, const M1PosBuildOptions& opt, M1Po
   mp.pwind10 = in.pwind[9];
   mp.pwind11 = in.pwind[10];
   mp.pwcap1 = in.pwcap[0];
+  mp.pwcap2 = in.pwcap[1];
+  mp.pwcap9 = in.pwcap[8];
+  mp.pwcap10 = in.pwcap[9];
+  mp.pwcap11 = in.pwcap[10];
   mp.brkd = in.pwcap[11];
   mp.pwtail4 = t.pwtail[3];
   mp.pwtail5 = t.pwtail[4];

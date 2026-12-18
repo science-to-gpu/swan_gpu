@@ -94,10 +94,10 @@ const StatusRow kRows[] = {
     {"depth.dyndep", "1", FeatureStatus::GpuValidated},
     {"propagation.scheme", "PROPSC=3", FeatureStatus::GpuValidated},
     {"propagation.itfre", "1", FeatureStatus::GpuValidated},
-    // lane stage2-host-abi-wire (M-S2W2): OPTG=5 unstructured mesh + Komen wind/wcap (IWIND=3, IWCAP=1); gpu-implemented only
-    {"grid.type", "unstructured", FeatureStatus::GpuImplemented},
-    {"wind.iwind", "3", FeatureStatus::GpuImplemented},
-    {"whitecapping.iwcap", "1", FeatureStatus::GpuImplemented},
+    // lane v24-unstruct-promo / v24-m1pos-komen / v24-flip-code: OPTG=5 unstructured mesh + GEN3 KOMEN (IWIND=3, IWCAP=1); promoted strict v2.4.0 (prod/unval-arch capped by kValidatedCap)
+    {"grid.type", "unstructured", FeatureStatus::GpuValidated},
+    {"wind.iwind", "3", FeatureStatus::GpuValidated},
+    {"whitecapping.iwcap", "1", FeatureStatus::GpuValidated},
     // lane stage2-s2-session-glue (M-S2G): the 64 remaining Stage-2 structured values of the Merge #58 executor (src/s2/), hosted
     // through S2Session (4th slice; combinations: src/s2/s2_case.cpp s2_admissible + s2_prepare_hosted); gpu-implemented only
     {"grid.type", "curvilinear", FeatureStatus::GpuImplemented},

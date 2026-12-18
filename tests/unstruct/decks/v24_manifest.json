@@ -1,0 +1,458 @@
+{
+ "deck_count": 8,
+ "decks": [
+  {
+   "deck": "tests/cases/f32harin/INPUT.swn",
+   "deck_sha256": "433a1d2505ecd0dc13d129bfe1d2dfac69b51ac06068d0c88260cdad599286a4",
+   "icond": [
+    0
+   ],
+   "inputs": [
+    {
+     "name": "f31hari.bot",
+     "sha256": "b4149c0733880c404b40f675a50273bf9cd3ca97b9e7e5ca6b58b04ee1b86b42",
+     "src": "external/testcases/f32harin/f32harin/f31hari.bot"
+    },
+    {
+     "name": "f31hari.loc",
+     "sha256": "3e3d79f80fae20b9d48c6ec5b471cc6e0fdc3e77e4a770d155c3a788c42f8fbb",
+     "src": "external/testcases/f32harin/f32harin/f31hari.loc"
+    },
+    {
+     "name": "f31har01.bnd",
+     "sha256": "4f49d927294edef27368384e4fd1469e82c3b946fa6a6b29b0a013b68dbc2d18",
+     "src": "external/testcases/f32harin/f32harin/f31har01.bnd"
+    },
+    {
+     "name": "f32hari.node",
+     "sha256": "953657ef6cd4c770902ff25ddac0e84170d0b2965f58f9084296f755e67cbcfa",
+     "src": "external/testcases/f32harin/f32harin/f32hari.node"
+    },
+    {
+     "name": "f32hari.ele",
+     "sha256": "19315e944465385ca1a81269030fde9cdc20e7fed3be429fa8b132d4c8bfa5e9",
+     "src": "external/testcases/f32harin/f32harin/f32hari.ele"
+    }
+   ],
+   "komen": false,
+   "name": "f32harin",
+   "options": {
+    "IBIPH": 1,
+    "IBOT": 1,
+    "IDRAG": 1,
+    "IGEN": 3,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 5,
+    "IWCAP": 7,
+    "IWIND": 5,
+    "KSPHER": 0,
+    "NSTATC": 0,
+    "OPTG": 5
+   },
+   "oracle_s": 54.77,
+   "outputs": {
+    "f32har01.mat": "346a00ee9ab3a75d1d86e59cd30067775694f76c3971b915e1b458798463f826",
+    "f32har01.spc": "6146329088a7e01fefce49e2b9f3fe50cbf7b9d71c2ac6b3abb41b5fb470a9e2",
+    "f32har01.tab": "2f4b8fe3d37b8ed07d11d46ff70d065b1c9ce1e915662b94eadbaa3f7e5b6183",
+    "f32har01.tbl": "783dda60d44bf76e197b81cb704ebba1c171231b8197414fffde0a8b629a7639",
+    "f32har01.vtu": "2bd1a3edf37228c657a9cc288179fc93a8dd90dd9a29554a1a7f2ee8a3d868c1",
+    "swg_final.hot": "294f3928119fb18f5e7bd9fdc0294336680878a15653dfc4b98f53fef7b5f716"
+   },
+   "timed": true,
+   "witness": [
+    "triad_active",
+    "snl2_active",
+    "qb_partial",
+    "windp3_clamp",
+    "philim_up"
+   ]
+  },
+  {
+   "deck": "tests/cases/m4_unstruct_prop/INPUT.swn",
+   "deck_sha256": "6c79b28c879435b256f63b1f7aa235fb1ef7b65fee2948631eb87eb9905cc8f1",
+   "icond": [
+    0
+   ],
+   "inputs": [
+    {
+     "name": "m4_unstruct_prop.node",
+     "sha256": "d964323b47086373e5461faa7a7f79130b7a4813c870ce1c8f4027efd8a7270b",
+     "src": "tests/cases/m4_unstruct_prop/m4_unstruct_prop.node"
+    },
+    {
+     "name": "m4_unstruct_prop.ele",
+     "sha256": "f3464a05d7d5a09817baa0a63980c8c7f58ce746ad86bf999f6f3b685dcbe8b3",
+     "src": "tests/cases/m4_unstruct_prop/m4_unstruct_prop.ele"
+    },
+    {
+     "name": "m4_unstruct_prop.bot",
+     "sha256": "7af7eb3153561de855343cc277826cc828fb1999f9c3064513142967d445a5c9",
+     "src": "tests/cases/m4_unstruct_prop/m4_unstruct_prop.bot"
+    }
+   ],
+   "komen": false,
+   "name": "m4_unstruct_prop",
+   "options": {
+    "IBIPH": 0,
+    "IBOT": 0,
+    "IDRAG": 1,
+    "IGEN": 3,
+    "IQUAD": 0,
+    "ISURF": 0,
+    "ITRIAD": 0,
+    "IWCAP": 0,
+    "IWIND": 0,
+    "KSPHER": 0,
+    "NSTATC": 0,
+    "OPTG": 5
+   },
+   "oracle_s": 1.01,
+   "outputs": {
+    "m4_unstruct_prop.mat": "7aa7fc555ea4f47cf5e7f5ab5ca82edbdb2a965df48ed9cb30a195b720ce8919",
+    "m4_unstruct_prop.spc": "01ba2714d940675acaf0f438fa83f4849e5ed6c6bc5b242a72f0b3b7798abe74",
+    "m4_unstruct_prop.tab": "995596a6cade63cb954f77080cc003c169d0f4215595625e568d5eb15a21735d",
+    "swg_final.hot": "25071d20020bbf8498ec23b8175877e761a8c096230910c6d448358e226b61a9"
+   },
+   "timed": false,
+   "witness": [
+    "cells_cycled"
+   ]
+  },
+  {
+   "deck": "tests/cases/m4_unstruct_coastal/INPUT.swn",
+   "deck_sha256": "9942774e5200753b01c6ddd516dd010a6c84dd5bc754f2daf02a7e04576b2b7a",
+   "icond": [
+    0
+   ],
+   "inputs": [
+    {
+     "name": "m4_unstruct_coastal.node",
+     "sha256": "50560b38d524db5688653ddebe05a85ab15f2387011c1311574d2fdecf31a8af",
+     "src": "tests/cases/m4_unstruct_coastal/m4_unstruct_coastal.node"
+    },
+    {
+     "name": "m4_unstruct_coastal.ele",
+     "sha256": "f3464a05d7d5a09817baa0a63980c8c7f58ce746ad86bf999f6f3b685dcbe8b3",
+     "src": "tests/cases/m4_unstruct_coastal/m4_unstruct_coastal.ele"
+    },
+    {
+     "name": "m4_unstruct_coastal.bot",
+     "sha256": "b8f352441ecf1e75e317e95eb3bd9abc9a43bc7c52244aaf4008b55e89683f22",
+     "src": "tests/cases/m4_unstruct_coastal/m4_unstruct_coastal.bot"
+    }
+   ],
+   "komen": false,
+   "name": "m4_unstruct_coastal",
+   "options": {
+    "IBIPH": 0,
+    "IBOT": 1,
+    "IDRAG": 1,
+    "IGEN": 3,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 0,
+    "IWCAP": 0,
+    "IWIND": 0,
+    "KSPHER": 1,
+    "NSTATC": 0,
+    "OPTG": 5
+   },
+   "oracle_s": 0.9,
+   "outputs": {
+    "m4_unstruct_coastal.mat": "5ef08bb07d124c868a90d52adc572fee29f33b401ce6aa31288b080a31f4100e",
+    "m4_unstruct_coastal.spc": "680971190667c1b08f9a156b6313cefd268a80289e8a181fa9207467dd3a19d9",
+    "m4_unstruct_coastal.tab": "3657c49ad5e6b6c70cfb0cf2acecf7be07d0254c79b1c8b051cdb3a238db8e2a",
+    "swg_final.hot": "6d2fd31c4adf0da7d167596abde87b8811cbee7c3b40741db3dddf00fffac958"
+   },
+   "timed": false,
+   "witness": [
+    "snl2_active",
+    "qb_partial",
+    "philim_up"
+   ]
+  },
+  {
+   "deck": "tests/cases/m4_unstruct_fullphys/INPUT.swn",
+   "deck_sha256": "b55dddcbfd3fac56fc97491f0f4c31c012b615a8cd6b3280044ce548b4b63c40",
+   "icond": [
+    0
+   ],
+   "inputs": [
+    {
+     "name": "m4_unstruct_fullphys.node",
+     "sha256": "d964323b47086373e5461faa7a7f79130b7a4813c870ce1c8f4027efd8a7270b",
+     "src": "tests/cases/m4_unstruct_fullphys/m4_unstruct_fullphys.node"
+    },
+    {
+     "name": "m4_unstruct_fullphys.ele",
+     "sha256": "f3464a05d7d5a09817baa0a63980c8c7f58ce746ad86bf999f6f3b685dcbe8b3",
+     "src": "tests/cases/m4_unstruct_fullphys/m4_unstruct_fullphys.ele"
+    },
+    {
+     "name": "m4_unstruct_fullphys.bot",
+     "sha256": "b8f352441ecf1e75e317e95eb3bd9abc9a43bc7c52244aaf4008b55e89683f22",
+     "src": "tests/cases/m4_unstruct_fullphys/m4_unstruct_fullphys.bot"
+    }
+   ],
+   "komen": true,
+   "name": "m4_unstruct_fullphys",
+   "options": {
+    "IBIPH": 1,
+    "IBOT": 1,
+    "IDRAG": 1,
+    "IGEN": 3,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 5,
+    "IWCAP": 1,
+    "IWIND": 3,
+    "KSPHER": 0,
+    "NSTATC": 0,
+    "OPTG": 5
+   },
+   "oracle_s": 1.05,
+   "outputs": {
+    "m4_unstruct_fullphys.mat": "7fc766b0614547ad4e3cd0b759e91a50e00f905edc968bc5a8c6d5da6034b439",
+    "m4_unstruct_fullphys.spc": "637dfd3511ef42cd55f7973c5c5fe8fc396569c5ede14d6deb47a92da67d9995",
+    "m4_unstruct_fullphys.tab": "b455d8609f151c412fbfa8cc67d75790fe6765ad6ad120d634bb3c001e977bdf",
+    "swg_final.hot": "1ae195826abac009300273295c64a6940e52cf29d3295295794ea85f3ca845d6"
+   },
+   "timed": false,
+   "witness": [
+    "triad_active",
+    "windp3_clamp",
+    "snl2_active",
+    "qb_partial"
+   ]
+  },
+  {
+   "deck": "tests/unstruct/decks/v24_f32harin_komen/INPUT.swn",
+   "deck_sha256": "8629b2c4ef628a65d8550b5387433e4f6aaa0a903e77c5976cccffce709b16dc",
+   "icond": [
+    0
+   ],
+   "inputs": [
+    {
+     "name": "f31hari.bot",
+     "sha256": "b4149c0733880c404b40f675a50273bf9cd3ca97b9e7e5ca6b58b04ee1b86b42",
+     "src": "external/testcases/f32harin/f32harin/f31hari.bot"
+    },
+    {
+     "name": "f31hari.loc",
+     "sha256": "3e3d79f80fae20b9d48c6ec5b471cc6e0fdc3e77e4a770d155c3a788c42f8fbb",
+     "src": "external/testcases/f32harin/f32harin/f31hari.loc"
+    },
+    {
+     "name": "f31har01.bnd",
+     "sha256": "4f49d927294edef27368384e4fd1469e82c3b946fa6a6b29b0a013b68dbc2d18",
+     "src": "external/testcases/f32harin/f32harin/f31har01.bnd"
+    },
+    {
+     "name": "f32hari.node",
+     "sha256": "953657ef6cd4c770902ff25ddac0e84170d0b2965f58f9084296f755e67cbcfa",
+     "src": "external/testcases/f32harin/f32harin/f32hari.node"
+    },
+    {
+     "name": "f32hari.ele",
+     "sha256": "19315e944465385ca1a81269030fde9cdc20e7fed3be429fa8b132d4c8bfa5e9",
+     "src": "external/testcases/f32harin/f32harin/f32hari.ele"
+    }
+   ],
+   "komen": true,
+   "name": "v24_f32harin_komen",
+   "options": {
+    "IBIPH": 1,
+    "IBOT": 1,
+    "IDRAG": 1,
+    "IGEN": 3,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 5,
+    "IWCAP": 1,
+    "IWIND": 3,
+    "KSPHER": 0,
+    "NSTATC": 0,
+    "OPTG": 5
+   },
+   "oracle_s": 34.31,
+   "outputs": {
+    "f32har01.mat": "d717fd49e60a7d76a3d037e571b403c75e2e56a8a5ad5ad90d1b21622800f87b",
+    "f32har01.spc": "5dc500f239ebe1818c9bde0e41a02976d56051ea572ca25150aa43fc87fc62d9",
+    "f32har01.tab": "a45b1b1ff2903bda29dba6fb0107afcd9067485e5208a9034ef95befbba3b3bc",
+    "f32har01.tbl": "faa37d43d5556689c0437be850b431bd9d5101980fa150633175e3047785737f",
+    "f32har01.vtu": "3bd42e44c688643a31a7c89625098072711ce5be6309317e999493a519f2c60c",
+    "swg_final.hot": "53f99394db046898aa4359a4c4b7cc6ba1709e85333cdbbf1922444d5b16170d"
+   },
+   "timed": false,
+   "witness": [
+    "triad_active",
+    "windp3_clamp",
+    "snl2_active",
+    "qb_partial"
+   ]
+  },
+  {
+   "deck": "tests/unstruct/decks/v24_uns_sph_westh/INPUT.swn",
+   "deck_sha256": "5404b37fe238f4648074c025c01c3b50d8a7071edda6c4bd9058edfe546cf1ae",
+   "icond": [
+    0
+   ],
+   "inputs": [
+    {
+     "name": "m4_unstruct_coastal.node",
+     "sha256": "50560b38d524db5688653ddebe05a85ab15f2387011c1311574d2fdecf31a8af",
+     "src": "tests/cases/m4_unstruct_coastal/m4_unstruct_coastal.node"
+    },
+    {
+     "name": "m4_unstruct_coastal.ele",
+     "sha256": "f3464a05d7d5a09817baa0a63980c8c7f58ce746ad86bf999f6f3b685dcbe8b3",
+     "src": "tests/cases/m4_unstruct_coastal/m4_unstruct_coastal.ele"
+    },
+    {
+     "name": "m4_unstruct_coastal.bot",
+     "sha256": "b8f352441ecf1e75e317e95eb3bd9abc9a43bc7c52244aaf4008b55e89683f22",
+     "src": "tests/cases/m4_unstruct_coastal/m4_unstruct_coastal.bot"
+    }
+   ],
+   "komen": false,
+   "name": "v24_uns_sph_westh",
+   "options": {
+    "IBIPH": 1,
+    "IBOT": 3,
+    "IDRAG": 1,
+    "IGEN": 3,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 1,
+    "IWCAP": 7,
+    "IWIND": 5,
+    "KSPHER": 1,
+    "NSTATC": 0,
+    "OPTG": 5
+   },
+   "oracle_s": 1.48,
+   "outputs": {
+    "swg_final.hot": "3dbe8a381548465033b24a188504966f7d28124e3ef283626b916f2221636041",
+    "v24.mat": "37bc6ea517f0454ec850d43185af4d04fe33a96b66d0e4a4ce20ba0924e17ada",
+    "v24.spc": "4d490673a33d81850ddefe258faf9619640e7658f209032f63829ec60c7a2981",
+    "v24.tab": "06ab2982b69fdae97ddce4f45d52d592abe03c4fa1e32ac490d07cbf0a1491a3"
+   },
+   "timed": false,
+   "witness": [
+    "triad_active",
+    "windp3_clamp",
+    "qb_partial",
+    "snl2_active"
+   ]
+  },
+  {
+   "deck": "tests/unstruct/decks/v24_uns_nstat_fullphys/INPUT.swn",
+   "deck_sha256": "87274f4351d6affe8a192b40df8fb1e9b84cb08542fd36868bbfd5e3996903e8",
+   "icond": [
+    0,
+    4,
+    4
+   ],
+   "inputs": [
+    {
+     "name": "m4_unstruct_fullphys.node",
+     "sha256": "d964323b47086373e5461faa7a7f79130b7a4813c870ce1c8f4027efd8a7270b",
+     "src": "tests/cases/m4_unstruct_fullphys/m4_unstruct_fullphys.node"
+    },
+    {
+     "name": "m4_unstruct_fullphys.ele",
+     "sha256": "f3464a05d7d5a09817baa0a63980c8c7f58ce746ad86bf999f6f3b685dcbe8b3",
+     "src": "tests/cases/m4_unstruct_fullphys/m4_unstruct_fullphys.ele"
+    },
+    {
+     "name": "m4_unstruct_fullphys.bot",
+     "sha256": "b8f352441ecf1e75e317e95eb3bd9abc9a43bc7c52244aaf4008b55e89683f22",
+     "src": "tests/cases/m4_unstruct_fullphys/m4_unstruct_fullphys.bot"
+    }
+   ],
+   "komen": false,
+   "name": "v24_uns_nstat_fullphys",
+   "options": {
+    "IBIPH": 1,
+    "IBOT": 2,
+    "IDRAG": 1,
+    "IGEN": 3,
+    "IQUAD": 2,
+    "ISURF": 1,
+    "ITRIAD": 5,
+    "IWCAP": 7,
+    "IWIND": 5,
+    "KSPHER": 0,
+    "NSTATC": 1,
+    "OPTG": 5
+   },
+   "oracle_s": 1.95,
+   "outputs": {
+    "swg_final.hot": "309feeb1821af7c8c34e9caf77afc4d998ab5a624a32afe436acac30fd58d61c",
+    "v24.mat": "46d5354240e7ab8e886c80ff8c7c2bb6eec3c502e0746ef497035a96403b1e83",
+    "v24.spc": "c25ece06709796d3f93595c5bc6a501919b29bde8f2d5f78ca5c4fd2a4c6fafb",
+    "v24.tab": "32e01faa858279f14b922299a2aca6472559be41d3664301bd5fca29544ccfea"
+   },
+   "timed": false,
+   "witness": [
+    "triad_active",
+    "qb_partial",
+    "snl2_active"
+   ]
+  },
+  {
+   "deck": "tests/unstruct/decks/v24_uns_swell_westh/INPUT.swn",
+   "deck_sha256": "240fc384f43e42a201f5ab5602bd436541826bcb9d59075c4fe0d2141c4aaf47",
+   "icond": [
+    0
+   ],
+   "inputs": [
+    {
+     "name": "m4_unstruct_prop.node",
+     "sha256": "d964323b47086373e5461faa7a7f79130b7a4813c870ce1c8f4027efd8a7270b",
+     "src": "tests/cases/m4_unstruct_prop/m4_unstruct_prop.node"
+    },
+    {
+     "name": "m4_unstruct_prop.ele",
+     "sha256": "f3464a05d7d5a09817baa0a63980c8c7f58ce746ad86bf999f6f3b685dcbe8b3",
+     "src": "tests/cases/m4_unstruct_prop/m4_unstruct_prop.ele"
+    },
+    {
+     "name": "m4_unstruct_prop.bot",
+     "sha256": "7af7eb3153561de855343cc277826cc828fb1999f9c3064513142967d445a5c9",
+     "src": "tests/cases/m4_unstruct_prop/m4_unstruct_prop.bot"
+    }
+   ],
+   "komen": false,
+   "name": "v24_uns_swell_westh",
+   "options": {
+    "IBIPH": 0,
+    "IBOT": 1,
+    "IDRAG": 1,
+    "IGEN": 3,
+    "IQUAD": 0,
+    "ISURF": 1,
+    "ITRIAD": 0,
+    "IWCAP": 7,
+    "IWIND": 0,
+    "KSPHER": 0,
+    "NSTATC": 0,
+    "OPTG": 5
+   },
+   "oracle_s": 1.16,
+   "outputs": {
+    "swg_final.hot": "26bf80683b899f709299bf4f192eb91ca1e5901b6f077d86ae9c3876f8709ee0",
+    "v24.mat": "7982681ef269545053c0a75cd90329a5be1b9314c33744370ce6d1238b7c23a1",
+    "v24.spc": "ea057f2cce3e162f89ea4a640a06b349767c6d4df6a7f3f8eb644907b278697e",
+    "v24.tab": "cf8a67a4249614ff2a336a331e5a9310d6acbd2d4ed8fca2db1f270a58c49085"
+   },
+   "timed": false,
+   "witness": [
+    "qb_partial"
+   ]
+  }
+ ],
+ "lane": "v24-unstruct-promo",
+ "oracle_exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f"
+}

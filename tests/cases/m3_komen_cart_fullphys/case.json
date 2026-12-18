@@ -1,0 +1,74 @@
+{
+ "case": "m3_komen_cart_fullphys",
+ "title": "Cartesian stationary GEN3 KOMEN (IWIND=3, IWCAP=1, IDRAG=1 Wu, NO AGROW) + DIA (IQUAD=2) + BREAKING + FRICTION + TRIADS (SORDUP)",
+ "kind": "structured",
+ "source": "lane v24-m1pos-komen synthetic compact plain-KOMEN deck (no AGROW, IDRAG=1 Wu), no external data",
+ "deck": "INPUT.swn",
+ "deck_sha256": "eb0f6fce8476c8bdb6c2686ace0e556b85fb37c627d9153abcb889ef7d4ef71c",
+ "inputs": [
+  {
+   "name": "m3_komen_cart.bot",
+   "src": "tests/cases/m3_komen_cart_fullphys/m3_komen_cart.bot",
+   "sha256": "78f0167521bb9d05d217169d27f496c62dfd9bdc4c9a2523a06dc9250caf980c"
+  }
+ ],
+ "bit_preserving_outputs": [
+  "swg_final.hot",
+  "m3_komen_cart_fullphys.mat",
+  "m3_komen_cart_fullphys.spc",
+  "m3_komen_cart_fullphys.tab"
+ ],
+ "volatile_outputs": [
+  "PRINT",
+  "swaninit",
+  "norm_end",
+  "Errfile"
+ ],
+ "timeout_s": 300,
+ "grid": {
+  "mxc": 25,
+  "myc": 17,
+  "mcgrd": 426,
+  "msc": 32,
+  "mdc": 36,
+  "type": "structured"
+ },
+ "v24_komen": {
+  "branches_targeted": [
+   "IWIND=3 (SWIND3 Snyder/Komen, IDRAG=1 Wu, PWIND(31)=0 no AGROW)",
+   "IWCAP=1 (SWCAP Komen 1984 default CDS2/STPM/POWST/DELTA/POWK)",
+   "PRECOR iter-1 (IWIND=2, IWCAP=0, IQUAD=0) -> iter>=2 (IWIND=3, IWCAP=1, IQUAD=2)",
+   "kSmemKomenDia (PROPSC=2 SORDUP + IQUAD=2 DIA + ISURF=1 + IBOT=1 + ITRIAD=5 DCTA)"
+  ],
+  "effective_hint": {
+   "NSTATC": 0,
+   "KSPHER": 0,
+   "PROPSC": 2,
+   "DYNDEP": 0,
+   "ICOND": 0,
+   "IWIND": 3,
+   "IWCAP": 1,
+   "IDRAG": 1,
+   "IQUAD": 2,
+   "IBOT": 1,
+   "ISURF": 1,
+   "ITRIAD": 5,
+   "ITERMX": 10
+  }
+ },
+ "reference": {
+  "variant": "serial",
+  "exe_sha256": "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f",
+  "label": "[M] single run, nice 19, taskset 2,3,8,9, shared host (not a benchmark timing)",
+  "utc": "2026-12-17T19:49:27Z",
+  "host": {
+   "node": "fedora"
+  },
+  "outputs": {
+   "swg_final.hot": "a4d0e95ff80c407e7113c06fc31699bf041be620a3e267ffc7b9eb31f2ab99d3",
+   "m3_komen_cart_fullphys.mat": "b8efc675290cffc76209dc3e3fd2ca027fc377e2c99633af9e81c30eebfd2b42",
+   "m3_komen_cart_fullphys.spc": "67269f0cb89c5d55f144298b9fa522e9487147b453955be58e928b458293fd50",
+   "m3_komen_cart_fullphys.tab": "623bc6f5e707e12db375297eb50f6453fd47cdd76a138e821a6b033ee781a702"
+  }
+ }
+}

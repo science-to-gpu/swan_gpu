@@ -164,12 +164,20 @@ class RealTree(unittest.TestCase):
         self.assertTrue(ev.is_exact_int(total))
 
     def test_known_provenance_anchors(self):
-        # spot checks read directly from SWAN 41.51 (swanpre1.ftn FRIC handler, swmod1 docs)
+        # spot checks read directly from SWAN 41.51 (swanpre1.ftn FRIC handler, swmod1 docs) and v2.4.0 census counts
         c, _ = mc.build(ROOT)
         ibot = {v["value"]: v for o in c["options"] if o["row"] == "friction.ibot" for v in o["values"]}
         self.assertIn("swanpre1.ftn:2565", ibot["2"]["set"])
         self.assertIn("swanpre1.ftn:2569", ibot["3"]["set"])
-        self.assertEqual(ibot["2"]["class"], mc.R1)
+        self.assertEqual(ibot["2"]["class"], mc.VAL)
+        self.assertEqual(ibot["5"]["class"], "gpu-implemented")
+        got = {(o["row"], v["value"]): v for o in c["options"] for v in o["values"]}
+        for k in (("grid.type", "5"), ("wind.iwind", "3"), ("whitecapping.iwcap", "1")):
+            self.assertEqual(got[k]["class"], mc.VAL, k)
+            self.assertEqual(got[k]["basis"], "features.yaml", k)
+        self.assertEqual(c["counts"], {"host-io": 7, "gpu-validated": 59, "gpu-implemented": 62,
+                                       "release-1-gap": 0, "release-2-full": 0})
+        self.assertEqual(c["total_values"], 128)
 
 
 class Tamper(unittest.TestCase):
@@ -197,7 +205,7 @@ class Tamper(unittest.TestCase):
 
     def test_class_flip_in_json_fails(self):
         with TmpRoot() as t:
-            t.edit(mc.JSON_OUT, '"class": "release-2-full"', '"class": "gpu-validated"')
+            t.edit(mc.JSON_OUT, '"class": "gpu-implemented"', '"class": "gpu-validated"')
             rc, out = self._check(t.dir)
             self.assertEqual(rc, 1)
             self.assertIn("differs from the regenerated census", out)
@@ -249,32 +257,33 @@ class Tamper(unittest.TestCase):
             self.assertTrue(any("kRows != features.yaml" in e for e in errs), errs)
 
     def test_features_status_extends_without_hardcoding(self):
-        # a lane adding IBOT=2 as gpu-implemented in BOTH files is picked up as gpu-implemented, policy superseded
+        # removing a features.yaml + gate.cpp row (IBOT=5) falls back to POLICY (release-2-full) dynamically
+        c0, e0 = mc.build(ROOT)
+        self.assertEqual(e0, [])
+        n0 = c0["features_yaml_rows"]
         with TmpRoot() as t:
-            t.edit("features.yaml", "  - {id: friction.ibot, value: \"1\"",
-                   "  - {id: friction.ibot, value: \"2\", status: gpu-implemented, slice: m1b-coastal-core, tests: [V0C]}\n"
-                   "  - {id: friction.ibot, value: \"1\"")
-            t.edit("src/abi/gate.cpp", '    {"friction.ibot", "1", FeatureStatus::GpuValidated},',
-                   '    {"friction.ibot", "1", FeatureStatus::GpuValidated},\n'
-                   '    {"friction.ibot", "2", FeatureStatus::GpuImplemented},')
+            t.edit("features.yaml",
+                   '  - {id: friction.ibot, value: "5", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}\n',
+                   "")
+            t.edit("src/abi/gate.cpp", '    {"friction.ibot", "5", FeatureStatus::GpuImplemented},\n', "")
             c, errs = mc.build(t.dir)
             self.assertEqual(errs, [])
             ibot = {v["value"]: v for o in c["options"] if o["row"] == "friction.ibot" for v in o["values"]}
-            self.assertEqual(ibot["2"]["class"], "gpu-implemented")
-            self.assertEqual(c["features_yaml_rows"], 23)
+            self.assertEqual(ibot["5"]["class"], mc.R2)
+            self.assertEqual(c["features_yaml_rows"], n0 - 1)
 
     def test_render_md_promoted_count_is_dynamic(self):
-        # promoting a further features.yaml row (IBOT=2 gpu-validated in BOTH files) changes the by-basis count and md
+        # promoting a further features.yaml row (IBOT=4 gpu-implemented -> gpu-validated in BOTH files) updates by-basis and md
         c0, e0 = mc.build(ROOT)
         self.assertEqual(e0, [])
         p0 = c0["gpu_validated_by_basis"]["features.yaml"]
         with TmpRoot() as t:
-            t.edit("features.yaml", "  - {id: friction.ibot, value: \"1\"",
-                   "  - {id: friction.ibot, value: \"2\", status: gpu-validated, slice: m1b-coastal-core, tests: [V0C]}\n"
-                   "  - {id: friction.ibot, value: \"1\"")
-            t.edit("src/abi/gate.cpp", '    {"friction.ibot", "1", FeatureStatus::GpuValidated},',
-                   '    {"friction.ibot", "1", FeatureStatus::GpuValidated},\n'
-                   '    {"friction.ibot", "2", FeatureStatus::GpuValidated},')
+            t.edit("features.yaml",
+                   '  - {id: friction.ibot, value: "4", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}',
+                   '  - {id: friction.ibot, value: "4", status: gpu-validated, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}')
+            t.edit("src/abi/gate.cpp",
+                   '    {"friction.ibot", "4", FeatureStatus::GpuImplemented},',
+                   '    {"friction.ibot", "4", FeatureStatus::GpuValidated},')
             c, errs = mc.build(t.dir)
             self.assertEqual(errs, [])
         for cc in (c0, c):
@@ -288,15 +297,14 @@ class Tamper(unittest.TestCase):
         self.assertNotIn(f"({p0} promoted rows)", md)
 
     def test_refused_values_never_validated_or_host_io(self):
-        # tcase.cpp:434 refuses IREFR/ITFRE != 1, tcase.cpp:425 refuses hosted ICOND = 4 (Pass-1 A1/A2)
+        # unpromoted Stage-2 rows (IREFR=0, ITFRE=0) stay gpu-implemented (never validated or host-io); ICOND 0..3 stay host-io
         c, _ = mc.build(ROOT)
         got = {(o["row"], v["value"]): v for o in c["options"] for v in o["values"]}
-        for k in (("propagation.irefr", "0"), ("propagation.itfre", "0"), ("init.icond", "4")):
+        for k in (("propagation.irefr", "0"), ("propagation.itfre", "0")):
             self.assertIn(k, got)
-            self.assertNotIn(got[k]["class"], (mc.VAL, "gpu-implemented", mc.HIO), k)
-            self.assertIn(got[k]["sprint"], mc.SPRINTS)
-        self.assertEqual(got[("propagation.irefr", "0")]["class"], mc.R2)
-        self.assertEqual(got[("propagation.itfre", "0")]["class"], mc.R2)
+            self.assertEqual(got[k]["class"], "gpu-implemented", k)
+            self.assertNotIn(got[k]["class"], (mc.VAL, mc.HIO), k)
+        self.assertEqual(got[("init.icond", "4")]["class"], mc.VAL)
         for v in ("0", "1", "2", "3"):
             self.assertEqual(got[("init.icond", v)]["class"], mc.HIO)
 
@@ -308,6 +316,11 @@ class Tamper(unittest.TestCase):
 
     def test_slice_basis_must_be_proven(self):
         with TmpRoot() as t:
+            # drop wind.idrag=1 from features.yaml + gate.cpp so POLICY's basis='slice' path is exercised
+            t.edit("features.yaml",
+                   '  - {id: wind.idrag, value: "1", status: gpu-validated, slice: m1b-m1pos-integrate, tests: [V0M, V2M, V3M]}\n',
+                   "")
+            t.edit("src/abi/gate.cpp", '    {"wind.idrag", "1", FeatureStatus::GpuValidated},\n', "")
             for p in mc.PREDICATE_FILES:
                 with open(t.path(p), "w", encoding="utf-8") as f:
                     f.write("// empty\n")
@@ -317,8 +330,13 @@ class Tamper(unittest.TestCase):
     def test_unclassified_value_fails_closed(self):
         pol = dict(mc.POLICY)
         pol["wind.iwind"] = {k: v for k, v in pol["wind.iwind"].items() if k != "8"}
-        with patched(mc, "POLICY", pol):
-            _c, errs = mc.build(ROOT)
+        with TmpRoot() as t:
+            t.edit("features.yaml",
+                   '  - {id: wind.iwind, value: "8", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}\n',
+                   "")
+            t.edit("src/abi/gate.cpp", '    {"wind.iwind", "8", FeatureStatus::GpuImplemented},\n', "")
+            with patched(mc, "POLICY", pol):
+                _c, errs = mc.build(t.dir)
         self.assertTrue(any("wind.iwind=8: unclassified" in e for e in errs), errs)
 
     def test_stale_policy_fails_closed(self):
@@ -332,8 +350,17 @@ class Tamper(unittest.TestCase):
         pol = dict(mc.POLICY)
         pol["grid.oned"] = {"1": (mc.R2, "SP-Z", "x")}
         pol["grid.repeating_x"] = {"1": ("maybe", "SP-H", "x")}
-        with patched(mc, "POLICY", pol):
-            _c, errs = mc.build(ROOT)
+        with TmpRoot() as t:
+            t.edit("features.yaml",
+                   '  - {id: grid.oned, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}\n',
+                   "")
+            t.edit("features.yaml",
+                   '  - {id: grid.repeating_x, value: "1", status: gpu-implemented, slice: stage2-s2-structured, tests: [V0S, V2S, V3S]}\n',
+                   "")
+            t.edit("src/abi/gate.cpp", '    {"grid.oned", "1", FeatureStatus::GpuImplemented},\n', "")
+            t.edit("src/abi/gate.cpp", '    {"grid.repeating_x", "1", FeatureStatus::GpuImplemented},\n', "")
+            with patched(mc, "POLICY", pol):
+                _c, errs = mc.build(t.dir)
         self.assertTrue(any("unknown sprint 'SP-Z'" in e for e in errs), errs)
         self.assertTrue(any("unknown class 'maybe'" in e for e in errs), errs)
 

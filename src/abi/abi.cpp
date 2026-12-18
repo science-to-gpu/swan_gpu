@@ -495,7 +495,15 @@ int32_t swg_create(const swg_spec* spec, swg_handle** out) {
           } else if (!h->busy) {
             std::string uwhy;
             std::string s2why;
-            if (h->admit_implemented && swg::UnstructSession::get().admit(h, SpecSource(spec), &uwhy, &h->busy)) {
+            // lane v24-unstruct-promo: a release create (no SWG_ADMIT=implemented) of an OPTG=5 case reaches the
+            // unstruct session only after the gate admitted every reachable row (grid.type=unstructured is still
+            // gpu-implemented in v2.4.0 Wave-1, so the gate refuses first); the session then admits ONLY the promoted
+            // scope (unstruct_release_admissible, src/unstruct/unstruct_case.h). Non-OPTG=5 release creates never
+            // enter the unstruct session (their refusal reasons stay exactly as before).
+            const auto it_optg5 = h->iopt.find("OPTG");
+            const bool optg5 = (it_optg5 != h->iopt.end() && it_optg5->second == 5);
+            if ((h->admit_implemented || optg5) &&
+                swg::UnstructSession::get().admit(h, SpecSource(spec), &uwhy, &h->busy, !h->admit_implemented)) {
               h->unstruct = true;
               g_active_owner = h;
               swg::TransportSession::get().not_on_device(h);

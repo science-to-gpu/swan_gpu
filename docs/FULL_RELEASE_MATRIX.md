@@ -9,8 +9,8 @@ Census unit = one discrete value of one SWAN 41.51 numerical option switch that 
 | class | values |
 |---|---|
 | `host-io` | 7 |
-| `gpu-validated` | 56 |
-| `gpu-implemented` | 65 |
+| `gpu-validated` | 59 |
+| `gpu-implemented` | 62 |
 | `release-1-gap` | 0 |
 | `release-2-full` | 0 |
 | **total** | **128** |
@@ -19,13 +19,13 @@ Census unit = one discrete value of one SWAN 41.51 numerical option switch that 
 
 | basis | values |
 |---|---|
-| `features.yaml` | 43 |
+| `features.yaml` | 46 |
 | `gate-off` | 11 |
 | `slice` | 0 |
 | `implied` | 2 |
-| **gpu-validated** | **56** |
+| **gpu-validated** | **59** |
 
-Basis of `gpu-validated`: `features.yaml` (43 promoted rows) or, for values without an explicit row, a machine-checked basis: `gate-off` (gate.cpp emits the row only when non-zero, so admitted solves have it off), `slice` (option token present in a slice admission predicate — combination coverage belongs to that predicate; debt **D-M5-ROWS**: give these options explicit features.yaml/gate.cpp rows), `implied` (value only re-sets switches whose rows are all gpu-validated). Release split (pending owner, Fable Review #3 Q4): `release-1-gap` = structured grids + `canAIry_waves` consumer needs (nonstationary full physics, variable friction); every other branch is `release-2-full`.
+Basis of `gpu-validated`: `features.yaml` (46 promoted rows) or, for values without an explicit row, a machine-checked basis: `gate-off` (gate.cpp emits the row only when non-zero, so admitted solves have it off), `slice` (option token present in a slice admission predicate — combination coverage belongs to that predicate; debt **D-M5-ROWS**: give these options explicit features.yaml/gate.cpp rows), `implied` (value only re-sets switches whose rows are all gpu-validated). Release split (pending owner, Fable Review #3 Q4): `release-1-gap` = structured grids + `canAIry_waves` consumer needs (nonstationary full physics, variable friction); every other branch is `release-2-full`.
 
 ## 2. Matrix
 
@@ -33,7 +33,7 @@ Basis of `gpu-validated`: `features.yaml` (43 promoted rows) or, for values with
 |---|---|---|---|---|---|---|---|---|
 | `grid.type` (OPTG) | `1` | `gpu-validated` | features.yaml | row | `swanmain.ftn:1324` | 2 | 24 | features.yaml row |
 | `grid.type` (OPTG) | `3` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:1625` | 1 | 26 | features.yaml row |
-| `grid.type` (OPTG) | `5` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:1648` | 1 | 176 | features.yaml row |
+| `grid.type` (OPTG) | `5` | `gpu-validated` | features.yaml | row | `swanpre1.ftn:1648` | 1 | 176 | features.yaml row |
 | `grid.oned` (ONED) | `0` | `gpu-validated` | features.yaml | row | `swanmain.ftn:1431` | 2 | 8 | features.yaml row |
 | `grid.oned` (ONED) | `1` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:759` | 1 | 37 | features.yaml row |
 | `grid.repeating_x` (KREPTX) | `0` | `gpu-validated` | features.yaml | row | `swanmain.ftn:1448` | 1 | 11 | features.yaml row |
@@ -70,7 +70,7 @@ Basis of `gpu-validated`: `features.yaml` (43 promoted rows) or, for values with
 | `wind.iwind` (IWIND) | `0` | `gpu-validated` | features.yaml | row | `swanmain.ftn:1368` | 5 | 4 | features.yaml row |
 | `wind.iwind` (IWIND) | `1` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:2815` | 2 | 5 | features.yaml row |
 | `wind.iwind` (IWIND) | `2` | `gpu-implemented` | features.yaml | row | `SwanCompUnstruc.ftn90:746` | 4 | 5 | features.yaml row |
-| `wind.iwind` (IWIND) | `3` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:3041` | 2 | 4 | features.yaml row |
+| `wind.iwind` (IWIND) | `3` | `gpu-validated` | features.yaml | row | `swanpre1.ftn:3041` | 2 | 4 | features.yaml row |
 | `wind.iwind` (IWIND) | `4` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:2796` | 3 | 8 | features.yaml row |
 | `wind.iwind` (IWIND) | `5` | `gpu-validated` | features.yaml | row | `swanpre1.ftn:453` | 4 | 4 | features.yaml row |
 | `wind.iwind` (IWIND) | `8` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:2951` | 2 | 16 | features.yaml row |
@@ -81,7 +81,7 @@ Basis of `gpu-validated`: `features.yaml` (43 promoted rows) or, for values with
 | `wind.idrag` (IDRAG) | `5` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:3011` | 1 | 2 | features.yaml row |
 | `wind.idrag` (IDRAG) | `6` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:3013` | 1 | 2 | features.yaml row |
 | `whitecapping.iwcap` (IWCAP) | `0` | `gpu-validated` | features.yaml | row | `SwanCompUnstruc.ftn90:747` | 8 | 2 | features.yaml row |
-| `whitecapping.iwcap` (IWCAP) | `1` | `gpu-implemented` | features.yaml | row | `swanmain.ftn:6673` | 3 | 4 | features.yaml row |
+| `whitecapping.iwcap` (IWCAP) | `1` | `gpu-validated` | features.yaml | row | `swanmain.ftn:6673` | 3 | 4 | features.yaml row |
 | `whitecapping.iwcap` (IWCAP) | `2` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:2479` | 2 | 4 | features.yaml row |
 | `whitecapping.iwcap` (IWCAP) | `3` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:2498` | 1 | 3 | features.yaml row |
 | `whitecapping.iwcap` (IWCAP) | `4` | `gpu-implemented` | features.yaml | row | `swanpre1.ftn:2502` | 1 | 6 | features.yaml row |
