@@ -55,6 +55,8 @@ struct Deck {
   Capsule capsule;
   M1PosInput in;
   M1PosTables tables;
+  M1PosRebindTemplate rebind_tpl;
+  bool has_rebind_tpl=false;
   std::unique_ptr<cpu::Model> base;
   Convention convention;
   std::vector<int> roi;
@@ -139,6 +141,10 @@ struct Deck {
     for(int p=1;p<t.mcgrd;++p)
       supported(t.col(bot)[p]+level==t.col(t.jdp2)[p],"spatial water level");
     supported(build_m1pos_tables(in,{},&tables,&err),err);
+    if(!tables.has_sl&&!tables.has_dyndep_itfre&&tables.base.itriad!=1) {
+      std::string rerr;
+      has_rebind_tpl=m1pos_rebind_template_build(in,&tables,&rebind_tpl,&rerr);
+    }
     base=std::make_unique<cpu::Model>(in,tables);
     auto& boundary=base->boundary;
     valid(!c.n_bc_points||(size_t(c.n_bc_points)==boundary.size()&&
@@ -199,33 +205,54 @@ struct Deck {
 };
 
 using Inputs=std::array<std::vector<float>,7>;
+inline bool same_vec(const std::vector<float>& a,const std::vector<float>& b) {
+  return a.size()==b.size()&&(a.empty()||!std::memcmp(a.data(),b.data(),a.size()*sizeof(float)));
+}
+inline bool same_inputs(const Inputs& a,const Inputs& b) {
+  for(int k=0;k<7;++k) if(!same_vec(a[k],b[k])) return false;
+  return true;
+}
+inline bool same_slice(const std::vector<float>& v,size_t off_a,size_t off_b,size_t count) {
+  return !count||!std::memcmp(v.data()+off_a,v.data()+off_b,count*sizeof(float));
+}
+inline bool group_matches_deck(const Deck& deck,const Inputs& values,int g) {
+  auto& t=deck.in.t;
+  size_t n=t.mcgrd;
+  if(!values[6].empty()) {
+    if(std::memcmp(&values[6][2*g],deck.in.psurf.data(),2*sizeof(float))!=0) return false;
+  }
+  if(!values[1].empty()) {
+    if(std::memcmp(&values[1][g],&deck.level,sizeof(float))!=0) return false;
+  }
+  if(!values[0].empty()) {
+    if(n>1&&std::memcmp(&values[0][size_t(g)*n+1],t.col(deck.bot)+1,(n-1)*sizeof(float))!=0) return false;
+  }
+  if(!values[2].empty()) {
+    if(deck.in.varfr) {
+      if(n>1&&std::memcmp(&values[2][size_t(g)*n+1],t.col(deck.in.jfrc2)+1,(n-1)*sizeof(float))!=0) return false;
+    } else {
+      float base_cf=deck.in.pbot.at(t.ibot==1?2:t.ibot==2?1:4);
+      if(std::memcmp(&values[2][g],&base_cf,sizeof(float))!=0) return false;
+    }
+  }
+  return true;
+}
+
 struct Epoch {
   M1PosInput in;
   std::vector<float> comp,action;
   M1PosTables tables;
-  std::unique_ptr<cpu::Model> model;
-  // SWAN 41.51 swanmain.ftn:5156-5219 SWRBC, :6972-7734 SNEXTI.
-  Epoch(const Deck& deck,const Inputs& values,int j,int g):in(deck.in) {
+  std::shared_ptr<cpu::Model> model;
+  Epoch(const Epoch&)=delete;
+  Epoch& operator=(const Epoch&)=delete;
+
+  void patch_wind_and_ac2(const Deck& deck,const Inputs& values,int j) {
     auto& t=in.t;
     size_t n=t.mcgrd,nb=t.nbins();
-    comp.assign(t.compda,t.compda+n*t.mcmvar);
     auto col=[&](int id) {
       valid(id>1&&id<=t.mcmvar,"COMPDA column");
       return comp.data()+size_t(id-1)*n;
     };
-    float level=values[1].empty()?deck.level:values[1][g];
-    if(!values[0].empty()||!values[1].empty()) for(size_t p=1;p<n;++p) {
-      float bot=values[0].empty()?t.col(deck.bot)[p]:values[0][g*n+p];
-      float depth=bot+level;
-      cpu::finite(depth);
-      col(deck.bot)[p]=bot;
-      for(int id:{t.jdp1,t.jdp2,deck.dp3}) if(id>1) col(id)[p]=depth;
-    }
-    if(!values[2].empty()) {
-      if(in.varfr) {
-        for(int id:{in.jfrc2,in.jfrc3}) std::copy_n(&values[2][g*n+1],n-1,col(id)+1);
-      } else in.pbot.at(t.ibot==1?2:t.ibot==2?1:4)=values[2][g];
-    }
     if(!values[3].empty()) {
       // Components are already in the computational frame. An expanded
       // constant WX2/WY2 pair avoids any lossy polar round trip.
@@ -244,24 +271,79 @@ struct Epoch {
     t.compda=comp.data();
     auto& bc=deck.base->boundary;
     if(!values[4].empty()||!values[5].empty()) {
-      action.assign(t.ac2,t.ac2+n*nb);
+      action.assign(deck.in.t.ac2,deck.in.t.ac2+n*nb);
       if(!values[5].empty()) std::copy_n(&values[5][size_t(j)*n*nb+nb],(n-1)*nb,action.data()+nb);
       for(size_t i=0;i<bc.size();++i) {
         size_t off=size_t(bc[i])*nb;
-        auto src=values[4].empty()?t.ac2+off:&values[4][(j*bc.size()+i)*nb];
+        auto src=values[4].empty()?deck.in.t.ac2+off:&values[4][(j*bc.size()+i)*nb];
         std::copy_n(src,nb,action.data()+off);
       }
       t.ac2=action.data();
+    }
+  }
+
+  // SWAN 41.51 swanmain.ftn:5156-5219 SWRBC, :6972-7734 SNEXTI.
+  Epoch(const Deck& deck,const Inputs& values,int j,int g):in(deck.in) {
+    auto& t=in.t;
+    size_t n=t.mcgrd;
+    comp.assign(t.compda,t.compda+n*t.mcmvar);
+    auto col=[&](int id) {
+      valid(id>1&&id<=t.mcmvar,"COMPDA column");
+      return comp.data()+size_t(id-1)*n;
+    };
+    float level=values[1].empty()?deck.level:values[1][g];
+    if(!values[0].empty()||!values[1].empty()) for(size_t p=1;p<n;++p) {
+      float bot=values[0].empty()?t.col(deck.bot)[p]:values[0][g*n+p];
+      float depth=bot+level;
+      cpu::finite(depth);
+      col(deck.bot)[p]=bot;
+      for(int id:{t.jdp1,t.jdp2,deck.dp3}) if(id>1) col(id)[p]=depth;
+    }
+    if(!values[2].empty()) {
+      if(in.varfr) {
+        for(int id:{in.jfrc2,in.jfrc3}) std::copy_n(&values[2][g*n+1],n-1,col(id)+1);
+      } else in.pbot.at(t.ibot==1?2:t.ibot==2?1:4)=values[2][g];
     }
     if(!values[6].empty()) {
       in.psurf[0]=values[6][2*g]; in.psurf[1]=values[6][2*g+1];
       valid(in.psurf[0]>0&&in.psurf[1]>0,"nonpositive breaking parameters");
     }
+    patch_wind_and_ac2(deck,values,j);
     std::string err;
     supported(m1pos_admissible_for_status(in,FeatureStatus::GpuValidated,&err),err);
-    supported(build_m1pos_tables(in,{},&tables,&err),err);
+    const bool params_cf_changed=!values[2].empty()&&!deck.in.varfr&&t.ibot>1;
+    const bool psurf_changed=!values[6].empty();
+    if(group_matches_deck(deck,values,g)) {
+      tables=deck.tables;
+      if(t.iwind&&!values[3].empty()) {
+        const float* wx=in.varwi?t.col(in.jwx2):nullptr;
+        const float* wy=in.varwi?t.col(in.jwy2):nullptr;
+        supported(build_m1pos_forcing(in,tables.t,wx,wy,in.u10,in.wdic,in.varwi!=0,&tables.forcing,&err),err);
+      }
+    } else if(deck.has_rebind_tpl&&!psurf_changed&&!params_cf_changed) {
+      M1PosRebindScratch scratch;
+      if(!m1pos_fast_rebind(deck.rebind_tpl,in,{},&tables,&scratch,&err))
+        supported(build_m1pos_tables(in,{},&tables,&err),err);
+    } else {
+      supported(build_m1pos_tables(in,{},&tables,&err),err);
+    }
     for(auto p:deck.roi) supported(tables.t.conv_mask[p]&2,"ROI became dry");
   }
-  void finish() { model=std::make_unique<cpu::Model>(in,tables); }
+
+  // Sibling case in the same depth/parameter group g: reuse proto's tables,
+  // only updating per-case wind forcing and/or initial/BC action.
+  Epoch(const Deck& deck,const Epoch& proto,const Inputs& values,int j,bool wind_diff):in(proto.in),comp(proto.comp),tables(proto.tables) {
+    in.t.compda=comp.data();
+    in.t.ac2=deck.in.t.ac2;
+    patch_wind_and_ac2(deck,values,j);
+    if(wind_diff&&in.t.iwind) {
+      std::string err;
+      const float* wx=in.varwi?in.t.col(in.jwx2):nullptr;
+      const float* wy=in.varwi?in.t.col(in.jwy2):nullptr;
+      supported(build_m1pos_forcing(in,tables.t,wx,wy,in.u10,in.wdic,in.varwi!=0,&tables.forcing,&err),err);
+    }
+  }
+
+  void finish() { if(!model) model=std::make_shared<cpu::Model>(in,tables); }
 };
 } // namespace swg::adj::driver

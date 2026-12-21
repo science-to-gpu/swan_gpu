@@ -5,6 +5,21 @@ namespace swg::adj::gpu {
 __device__ inline void add(unsigned long long& counter,unsigned count=1) {
   if(count) atomicAdd(&counter,static_cast<unsigned long long>(count));
 }
+__device__ inline void add_cta(unsigned& counter,unsigned count=1) {
+  if(!count) return;
+#ifdef __CUDA_ARCH__
+  atomicAdd(&counter,count);
+#else
+  counter+=count;
+#endif
+}
+__device__ inline void max_cta(unsigned& target,unsigned val) {
+#ifdef __CUDA_ARCH__
+  atomicMax(&target,val);
+#else
+  if(val>target) target=val;
+#endif
+}
 __device__ inline void verify(Counts& c,real x,real y) {
   if(!isfinite(x)||__float_as_uint(x)!=__float_as_uint(y)) add(c.diff);
 }

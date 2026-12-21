@@ -37,17 +37,21 @@ DiaPartial local_dia(const Z& z,const Tables<T>& a,const Snl2Const& q,int i,int 
   return x;
 }
 
+inline constexpr double kDiaShiftThresholdRatio = 0.5;
+
 inline double checked_shift(double damping,double pat,double diag,Trace& tr) {
   auto& c=tr.stats;
   double raw=damping-pat;
   if(!std::isfinite(damping)||!std::isfinite(pat)||!std::isfinite(raw)||
-     !std::isfinite(diag)||!diag) {
+     !std::isfinite(diag)||!(diag>0.)) {
     ++c.n_delta_nonfinite;
-    throw std::runtime_error("nonfinite DIA shift or invalid diagonal");
+    throw std::runtime_error("nonfinite DIA shift or nonpositive diagonal");
   }
   require(pat>=0,"wrong Patankar sign");
   c.n_delta_clamped+=raw<0;
-  double D=std::max(0.,raw);
+  // Stability-thresholded selective shift: for M_ii > 0 and raw >= 0, enforces
+  // |mu(D)| <= r (r = 0.50), leaving locally contractive rows (0 <= raw <= r*M_ii) unshifted.
+  double D=std::max(0.,(raw-kDiaShiftThresholdRatio*diag)/(1.+kDiaShiftThresholdRatio));
 #ifdef SWG_ADJ_GATE
   D*=tr.linear.scale;
   if(tr.linear.fault==Linearization::FlipD) D=-D;

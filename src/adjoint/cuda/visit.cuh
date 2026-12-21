@@ -27,6 +27,38 @@ __device__ inline void gather(const Data& a,const Graph& graph,Epoch post,int p,
   }
   v.cg[k]+=bcg;
 }
+__device__ inline void gather_cta(const Data& a,Slot& z,const Graph& graph,Epoch post,int p,bool cold) {
+  BlockLane lane;
+  auto& v=a.bars;
+  int D=a.mdc,m=a.msc,W=a.W;
+  lane.for_bins(m,[&](int i){ z.bcg[i]=0.f; });
+  lane.barrier();
+  for(int h=0;h<4;++h) {
+    int task=graph.child[p].task[h];
+    if(task<0) continue;
+    auto& g=graph.geom[task];
+    auto& st=graph.state[task];
+    int L=st.idcmin,N=st.idcmax-L+1;
+    int pchild=g.k[0]-1;
+    bool sord=st.flags&kTSordup;
+    lane.for_bins(m*N,[&](int idx) {
+      int r=idx/m,i=idx-r*m;
+      int d=dir(L,r,D),k=p*m+i,o=pchild*m+i,vr=(pchild*W+r)*m+i,j=k*D+d;
+      real bcg=0.f;
+      pull_edge(g,sord,h%2,h>=2,a.cg[k],a.cg[o],a.ecos[d],a.esin[d],
+                post.a[j],v.R[vr],cold?v.P[vr]:0.f,v.x.a[j],bcg);
+      z.old[idx]=bcg;
+    });
+    lane.barrier();
+    lane.for_bins(m,[&](int i) {
+      real s=z.bcg[i];
+      for(int r=0;r<N;++r) s+=z.old[r*m+i];
+      z.bcg[i]=s;
+    });
+    lane.barrier();
+  }
+  lane.for_bins(m,[&](int i){ v.cg[p*m+i]+=z.bcg[i]; });
+}
   // SWAN 41.51 swancom5.ftn:5025-5148 ADDDIS. Seeds add on aliased
   // columns. ARAD has an absolute value at each step of the recurrence.
 __device__ inline void diagnostics(Slot& z,const M1PosParams& mp,const Data& a,int p,int L,int N,real* bx) {
@@ -83,10 +115,11 @@ __device__ inline void diagnostics(Slot& z,const M1PosParams& mp,const Data& a,i
 
 // swancom1.ftn PHILIM and swancom3.ftn WINDP3. Both PHILIM
 // projections consume the saved unprojected solve and its old operand.
+template<bool Fast=false>
 __device__ inline void unlimit(const Data& a,Slot& z,const M1PosParams& mp,
                                int p,int i,int L,int N,real* bx) {
   int D=z.nd,o=p*z.nf+i;
-  if(mp.iwind==2) for(int r=0;r<N;++r) {
+  if constexpr(!Fast) if(mp.iwind==2) for(int r=0;r<N;++r) {
     int j=i*D+dir(L,r,D);
     auto& c=z.terms[j];
     bool clipped=c.grow?z.solved[j]>c.alim:z.solved[j]<c.alim;
@@ -96,12 +129,14 @@ __device__ inline void unlimit(const Data& a,Slot& z,const M1PosParams& mp,
   if(!mp.limiter) return;
   real k=a.k[o],cg=a.cg[o],ss=2.f*a.sig[i],u=ss*(k*k*k),den=u*cg;
   real num=mp.pn20*.0081f,lim=fabsf(num/den),bl=0;
+  unsigned n_philim=0;
   for(int d=0;d<D;++d) if(z.mask[d]) {
     int j=i*D+d;
     bool hi=z.solved[j]>z.old[j]+lim;
     bool lo=z.qb<mp.pn28&&(hi?z.old[j]+lim:z.solved[j])<z.old[j]-lim;
-    if(hi||lo) { add(a.counts->philim); bl+=lo?-bx[j]:bx[j]; z.bo[j]+=bx[j]; bx[j]=0; }
+    if(hi||lo) { ++n_philim; bl+=lo?-bx[j]:bx[j]; z.bo[j]+=bx[j]; bx[j]=0; }
   }
+  if(n_philim) add_cta(z.cta_philim,n_philim);
   Acc bd=-Acc(signbit(num/den)?-bl:bl)*num/sq(den);
   a.bars.cg[o]+=bd*u;
   a.bars.k[o]+=bd*cg*ss*((k*k)+Acc(2)*k*k);
@@ -109,8 +144,9 @@ __device__ inline void unlimit(const Data& a,Slot& z,const M1PosParams& mp,
 
 // SOLMAT, SOLPRE, STRSD and SPROSD. Rows retain the elimination
 // coefficients, numerator and raw solution through the RESCALE transpose.
-__device__ inline void transport(const Data& a,Slot& z,const M1PosParams& mp,
-    const Graph& graph,const TTaskGeom& g,const TTaskState& st,int p,int i,real* bx) {
+template<bool Fast=false>
+__device__ inline void transport_body(const Data& a,Slot& z,const M1PosParams& mp,
+    const Graph& graph,const TTaskGeom& g,const TTaskState& st,int p,int i,real* bx,bool live) {
   auto& v=a.bars;
   int D=z.nd,L=st.idcmin,N=st.idcmax-L+1,o=p*z.nf+i;
   auto y=z.rows+i*z.W;
@@ -122,7 +158,7 @@ __device__ inline void transport(const Data& a,Slot& z,const M1PosParams& mp,
     b[r]={0,0,0,0,bx[j]}; bx[j]=0;
   }
   pull_scale(z.f[i].scale,y,b,N);
-  if(prepare(t,z,a,L,N,mp.fulcir)) {
+  if(live) {
     if(!shifted(y,t,b,L,D,N,z.bo+i*D,v.guards,o)) {
 #ifndef SWG_ADJ_TEST_DROP_PIVOT
       add(a.counts->pivot);
@@ -131,17 +167,22 @@ __device__ inline void transport(const Data& a,Slot& z,const M1PosParams& mp,
     }
   } else add(a.counts->pivot,pull_thomas(y,b,N));
   bool sord=st.flags&kTSordup;
+  bool cad_zero=st.flags&kTCadZero;
+  const auto& f=z.f[i];
+  auto cad_at=[&](int dd){return cad_zero?real(0):f.ca*(a.esin[dd]*f.cx-a.ecos[dd]*f.cy);};
   real bcg=0,bfac=0;
   for(int r=0;r<N;++r) {
     int d=dir(L,r,D),j=i*D+d;
-    Diagnostic c=mp.ladds?z.diag[j]:Diagnostic{};
+    Diagnostic c=(!Fast&&mp.ladds)?z.diag[j]:Diagnostic{};
     auto& u=b[r];
     v.R[(p*z.W+r)*z.nf+i]=publish(u,!mp.fulcir&&!z.mask[d],c.t01,z.bo[j]);
     if(mp.pn30>0) z.bo[j]+=u.r*(mp.pn30*a.sig[i]);
     if(z.mask[d]) {
       bool hl=mp.fulcir||d>0,hr=mp.fulcir||d<D-1;
-      int l=i*D+(d+D-1)%D,rgt=i*D+(d+1)%D;
-      pull_side(a.params,hl,hr,z.mask[l%D],z.mask[rgt%D],z.cad[hl?l:j],z.cad[j],z.cad[hr?rgt:j],
+      int dl=(d+D-1)%D,dr=(d+1)%D;
+      int l=i*D+dl,rgt=i*D+dr;
+      real cmid=cad_at(d),cl=hl?cad_at(dl):cmid,cr=hr?cad_at(dr):cmid;
+      pull_side(a.params,hl,hr,z.mask[dl],z.mask[dr],cl,cmid,cr,
                 z.old[l],z.old[rgt],u.r-c.t02,u.d+c.t12,u.l+c.l,u.u+c.u,
                 z.bcad[l],z.bcad[j],z.bcad[rgt],z.bo[l],z.bo[rgt]);
     }
@@ -152,7 +193,7 @@ __device__ inline void transport(const Data& a,Slot& z,const M1PosParams& mp,
     } else bcg+=bd*(g.rdx[0]+g.rdx[1])*a.ecos[d]+bd*(g.rdy[0]+g.rdy[1])*a.esin[d];
     if(mp.ibot&&a.sbot[o].on) {
       real bf=u.d+c.bot;
-      if(mp.ibot>=2) { h.bcf+=bf*a.facb[o]; bf*=z.cfbot; }
+      if constexpr(!Fast) if(mp.ibot>=2) { h.bcf+=bf*a.facb[o]; bf*=z.cfbot; }
       bfac+=bf;
     }
     h.temp2+=u.d+c.s1;
@@ -161,8 +202,7 @@ __device__ inline void transport(const Data& a,Slot& z,const M1PosParams& mp,
   }
   v.facb[o]+=bfac;
   v.cg[o]+=bcg;
-  if(!(st.flags&kTCadZero)) {
-    auto& f=z.f[i];
+  if(!cad_zero) {
     real bc=0,bcx=0,bcy=0;
     for(int d=0;d<D;++d) {
       real q=z.bcad[i*D+d];
@@ -175,9 +215,19 @@ __device__ inline void transport(const Data& a,Slot& z,const M1PosParams& mp,
     v.gx[o]+=-graph.sx*.5f*(Acc(bcx)*g.rdx[0]+Acc(bcy)*g.rdy[0]);
     v.gy[o]+=-graph.sy*.5f*(Acc(bcx)*g.rdx[1]+Acc(bcy)*g.rdy[1]);
   }
-
+}
+__device__ inline void transport(const Data& a,Slot& z,const M1PosParams& mp,
+    const Graph& graph,const TTaskGeom& g,const TTaskState& st,int p,int i,real* bx) {
+  int N=st.idcmax-st.idcmin+1;
+  bool live=false;
+  if(a.implicit&&z.dia.active) {
+    auto t=z.tmp+i*z.W;
+    for(int r=0;r<N;++r) live|=t[r].shift>0.f;
+  }
+  transport_body(a,z,mp,graph,g,st,p,i,bx,live);
 }
 
+template<bool Fast=false>
 __device__ inline void reverse(const Data& a,Slot& z,const M1PosParams& mp,const Graph& graph,
      const TTaskGeom& g,const TTaskState& st,int s,bool cold,Epoch post) {
   BlockLane lane;
@@ -185,25 +235,58 @@ __device__ inline void reverse(const Data& a,Slot& z,const M1PosParams& mp,const
   auto bx=a.bars.x.a+size_t(p)*z.nb;
   if(lane.leader()) z.moment={};
   lane.for_bins(z.nb,[&](int j) {
-    z.bo[j]=z.bcad[j]=0;
-    if(mp.ladds) { z.q0[j]=z.q1[j]=0; z.diag[j]={}; }
+    z.bo[j]=0;
+    if constexpr(!Fast) if(mp.ladds) { z.q0[j]=z.q1[j]=0; z.diag[j]={}; }
   });
   lane.barrier();
   lane.for_bins(z.nf,[&](int i) {
     z.partial[i]={};
-    unlimit(a,z,mp,p,i,L,N,bx);
+    unlimit<Fast>(a,z,mp,p,i,L,N,bx);
   });
   lane.barrier();
-  damping(a,z,mp.snl2,p,L,N);
-  if(mp.ladds&&lane.leader()) diagnostics(z,mp,a,p,L,N,bx);
+  damping(a,z,mp.snl2,p,L,N,mp.fulcir);
+  if constexpr(!Fast) if(mp.ladds&&lane.leader()) diagnostics(z,mp,a,p,L,N,bx);
+  lane.barrier();
+  if(!(st.flags&kTCadZero)) lane.for_bins(z.nb,[&](int j){ z.bcad[j]=0; });
+#ifdef __CUDA_ARCH__
+  if(a.implicit&&z.dia.active&&blockDim.x>=2*warpSize) {
+    if(lane.leader()) {
+      int32_t nl=partition_dia_freqs(z.tmp,z.W,z.nf,N,z.freq_ids,z.freq_ids+z.nf);
+      z.cta_pad=unsigned(nl);
+    }
+    lane.barrier();
+    const int32_t* list=z.freq_ids;
+    int32_t nl=int32_t(z.cta_pad),np=z.nf-nl;
+    int wid=int(threadIdx.x)/warpSize,lid=int(threadIdx.x)%warpSize;
+    if(wid<2) {
+      bool live=(wid==1);
+      int32_t count=live?nl:np;
+      const int32_t* ids=live?list:(list+z.nf);
+      for(int32_t k=lid;k<count;k+=warpSize) transport_body<Fast>(a,z,mp,graph,g,st,p,ids[k],bx,live);
+    }
+  } else {
+    lane.barrier();
+    lane.for_bins(z.nf,[&](int i){ transport_body<Fast>(a,z,mp,graph,g,st,p,i,bx,false); });
+  }
+#else
   lane.barrier();
   lane.for_bins(z.nf,[&](int i){ transport(a,z,mp,graph,g,st,p,i,bx); });
+#endif
   lane.barrier();
   lane.for_bins(z.nb,[&](int j){z.bo[j]+=bx[j];});
   lane.barrier();
   dia_bar(z,a,mp.snl2,p,L,N);
-  if(mp.iwind||mp.itriad) sources(z,a,mp,g,s,L,N);
-  if(lane.leader()) scalars(z,a,mp,p);
+  if(mp.iwind||mp.itriad) sources<Fast>(z,a,mp,g,s,L,N);
+  if(lane.leader()) {
+    scalars<Fast>(z,a,mp,p);
+    add(a.counts->shifted,z.cta_shifted);
+    add(a.counts->clamped,z.cta_clamped);
+    if(z.cta_max_ratio) max_cta(a.counts->max_ratio,z.cta_max_ratio);
+    add(a.counts->philim,z.cta_philim);
+    add(a.counts->dia_floor,z.cta_dia_floor);
+    add(a.counts->dcta_floor,z.cta_dcta_floor);
+    add(a.counts->bb_zero,z.cta_bb_zero);
+  }
   lane.barrier();
   moment_bar(z,a,mp,p,cold,g,L,N,post);
 }

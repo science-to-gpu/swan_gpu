@@ -169,7 +169,7 @@ def run_gpu(
 
 def check_gpu_idle() -> tuple[bool, dict[str, Any]]:
     """Inspect GPU utilization and active compute apps; allow up to 4s settle for nvidia-smi 1s util window when 0 apps run."""
-    gui_names = ("/usr/bin/ptyxis", "/usr/bin/gnome-shell", "/usr/libexec/Xorg", "/usr/bin/Xorg", "/usr/bin/Xwayland")
+    gui_names = ("/usr/bin/gnome-shell", "/usr/libexec/Xorg", "/usr/bin/Xorg", "/usr/bin/Xwayland")
     gpu_line = ""
     util_pct = 100
     apps: list[str] = []
@@ -1541,7 +1541,7 @@ def step_m1pos_iquad02_control(
             f"har_cap = {str(har_cap)!r}",
             f"hwork = {str(hwork)!r}",
             f"out_p = {str(abba_out)!r}",
-            "gui = ('/usr/bin/ptyxis', '/usr/bin/gnome-shell', '/usr/libexec/Xorg', '/usr/bin/Xorg', '/usr/bin/Xwayland')",
+            "gui = ('/usr/bin/gnome-shell', '/usr/libexec/Xorg', '/usr/bin/Xorg', '/usr/bin/Xwayland')",
             "util_pct, non_gui = 100, []",
             "for _i in range(8):",
             "    p_u = subprocess.run(['nvidia-smi', '--query-gpu=utilization.gpu', '--format=csv,noheader'], stdout=subprocess.PIPE, text=True, check=True)",

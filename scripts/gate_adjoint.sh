@@ -4,8 +4,9 @@
 set -euo pipefail
 source scripts/host.sh
 export PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-lane=diff-v3-polish
+lane=${SWG_ADJ_LANE:-diff-v3-polish}
 D="$SWG_DATA/$lane"
+export SWG_ADJ_DATA="$D"
 B="$D/build/release"
 C="$D/build/cpu"
 R="$D/receipts"
@@ -13,7 +14,7 @@ L="$D/logs"
 T="$D/snapshot"
 P=tests/adjoint/driver
 protocol=HEAD
-base=fd44a3ef386e4041dc5893a854be8ce4d09209e6
+base=${SWG_ADJ_BASE:-fd44a3ef386e4041dc5893a854be8ce4d09209e6}
 sha=$(git rev-parse HEAD)
 jobs=${SWG_ADJ_JOBS:-3}
 mkdir -p "$D/protocol" "$R" "$L" "$D/lib"
@@ -63,13 +64,14 @@ case "$1" in
     git archive "$protocol" tests/adjoint/g5_lite | tar -x -C "$D/protocol"
     timeout 240 cmake --preset cpu -B "$C" -DCMAKE_PROJECT_swan_gpu_INCLUDE="$PWD/src/adjoint/s1_cpu.cmake" \
       -DSWG_G5_EVAL="$D/protocol/tests/adjoint/g5_lite/g5_eval.cpp"
-    timeout 1500 ninja -C "$C" -j "$jobs" swangpu s1_derivatives g5_eval
+    timeout 1500 ninja -C "$C" -j "$jobs" swangpu s1_derivatives s1_thresh_shift g5_eval
     gpu configure cmake --preset cuda -B "$B" -DCMAKE_PROJECT_swan_gpu_INCLUDE="$PWD/src/adjoint/adjoint.cmake"
     gpu ptxas ninja -C "$B" -j "$jobs" swg_host swg_batch swg_adjoint
     grep -q 'Compiling entry function' "$L/$sha.ptxas"
     gpu controls ninja -C "$B" -j "$jobs" adj_mixed adj_shift adj_trace adj_trip adj_drop adj_boundary adj_diagnostics s2_cuda s2_narrow
     ;;
   seal)
+    # Local dev-host G5-lite only (g5_lite/common.py pins local oracle bbd80445; release.py & stage_b/fixtures.py accept .39 pin 013bcd2f).
     timeout 1600 python3 -I -B "$P/blind.py" seal
     ;;
   cpu)
@@ -80,13 +82,14 @@ case "$1" in
     gpu diagnostic bash -ec '"$1" "$2" >"$3"' _ "$B/adj_diagnostics" "$D/warm.0001.swgc" "$R/diagnostic.json"
     timeout 120 python3 -I -B tests/adjoint/g5_lite/test_verifier_mutants.py >"$L/$sha.verifier" 2>&1
     timeout 120 python3 -I -B "$P/recheck.py"
+    timeout 300 python3 -I -B "$P/release.py" thresh_shift
     timeout 2200 python3 -I -B "$P/release.py" anchors
     ;;
   live)
     bash scripts/gate_adjoint.sh cpu
     gpu images python3 -I -B "$P/release.py" images
     cp "$B/libswg_adjoint.so.1" "$D/lib/libswg_adjoint.so.1"
-    gpu checks python3 -I -B "$P/check.py" batch cases conventions
+    gpu checks python3 -I -B "$P/check.py" batch cases conventions target3 thresh_r reuse
     gpu negative python3 -I -B "$P/negative.py"
     gpu permutations python3 -I -B "$P/release.py" permutations
     for tool in initcheck memcheck racecheck; do
@@ -113,10 +116,12 @@ case "$1" in
     done
     ;;
   cold)
+    # Local dev-host G5-lite only (g5_lite/common.py pins local oracle bbd80445; remote .39 runs baseline/build/live/fd/timing/summary).
     timeout 4200 python3 -I -B "$P/blind.py" cold
     ;;
   summary)
     bash scripts/agent/pre_critic.sh --base main | tee "$L/$sha.pre"
+    timeout 60 python3 -I -B "$P/test_summary_mutants.py"
     python3 -I -B "$P/summary.py"
     ;;
   *) exit 2 ;;

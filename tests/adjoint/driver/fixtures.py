@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / 'tests/adjoint/stage_b'))
 import fixtures as fx  # noqa: E402
 from hotfile import _Recs  # noqa: E402
 
-D = fx.LANE = Path(os.environ["SWG_DATA"]) / "diff-v3-polish"
+D = fx.LANE = Path(os.environ.get("SWG_ADJ_DATA", Path(os.environ["SWG_DATA"]) / "diff-v3-polish"))
 fx.HOST = Path(sys.argv[1]).resolve()
 
 
@@ -91,11 +91,72 @@ def convention():
         fx.LANE, fx.inputs = D, original
 
 
+def varwi(base):
+    # Spatially varying wind field (VARWI=1, INPGRID WIND) on compact plane beach.
+    files = fx.compact(base)
+    nx, ny = 9, 7
+    ux = "".join(" ".join(f"{7.5 + 0.35*x + 0.15*y:.3f}" for x in range(nx)) + "\n" for y in range(ny))
+    uy = "".join(" ".join(f"{2.5 + 0.20*x - 0.10*y:.3f}" for x in range(nx)) + "\n" for y in range(ny))
+    files["wnd"] = (ux + uy).encode()
+    files["INPUT"] = files["INPUT"].replace(
+        b"WIND 9. 23.",
+        b"INPGRID WIND 0. 0. 0. 8 6 80. 80.\nREADINP WIND 1. 'wnd' 3 0 FREE",
+    )
+    original = fx.inputs
+    fx.inputs = lambda name: files
+    try:
+        return fx.generate("varwi_" + base)
+    finally:
+        fx.inputs = original
+
+
+def lta_off():
+    # Negative control for Target 3 LTA: identical to compact('lta') with TRIAD LTA removed.
+    files = fx.compact("lta")
+    assert b"TRIAD LTA\n" in files["INPUT"]
+    files["INPUT"] = files["INPUT"].replace(b"TRIAD LTA\n", b"")
+    original = fx.inputs
+    fx.inputs = lambda name: files
+    try:
+        return fx.generate("lta_off")
+    finally:
+        fx.inputs = original
+
+
+def compactK(base, k):
+    # Compact matched-K DIA-active decks for Target 1A stability-thresholded shift verification.
+    files = fx.compact(base)
+    inp = files["INPUT"].replace(b"1.4 9.", b"1.3 9.").replace(b"STAT 4", f"STAT {k}".encode())
+    if base == "westh":
+        inp = inp.replace(b"OFF QUAD\n", b"")
+    files["INPUT"] = inp
+    original = fx.inputs
+    fx.inputs = lambda name: files
+    try:
+        return fx.generate(f"{base}{k}")
+    finally:
+        fx.inputs = original
+
+
 if __name__ == "__main__":
-    proof = {"convention/surf": convention(), "fetch": fetch()}
-    for deck in sys.argv[2:] or ("surf", "warm", "westh", "komen", "wind", "madsen", "collins", "haringvliet01", "m1b_surf", "m1b_roi_surfspot_a"):
+    (D/"logs").mkdir(exist_ok=True, parents=True)
+    (D/"receipts").mkdir(exist_ok=True, parents=True)
+    proof = {"convention/surf": convention(), "fetch": fetch(),
+             "varwi_westh": varwi("westh"), "varwi_komen": varwi("komen"),
+             "lta_off": lta_off(),
+             "komen10": compactK("komen", 10), "komen25": compactK("komen", 25),
+             "westh15": compactK("westh", 15), "westh25": compactK("westh", 25)}
+    for deck in sys.argv[2:] or ("surf", "warm", "westh", "komen", "lta", "wind", "madsen", "collins", "haringvliet01", "m1b_surf", "m1b_roi_surfspot_a"):
         proof[deck] = fx.generate(deck)
         print(deck, proof[deck]["K"], proof[deck]["hot"][0], flush=True)
+    # Active-branch assertions for Target 3 fixtures (A5).
+    if "lta" in proof and "lta_off" in proof:
+        assert proof["lta"]["counters"]["triad_active"] > 0, proof["lta"]["counters"]
+        if isinstance(proof["lta_off"]["counters"], dict):
+            assert proof["lta_off"]["counters"].get("triad_active", 0) == 0, proof["lta_off"]["counters"]
+        assert proof["lta"]["reference"] != proof["lta_off"]["reference"], "TRIAD LTA had no effect on oracle"
+    assert proof["varwi_westh"]["counters"]["wind_tasks"] > 0 and proof["varwi_westh"]["counters"]["wcap_active"] > 0
+    assert proof["varwi_komen"]["counters"]["swind3"] > 0 and proof["varwi_komen"]["counters"]["snl2_tasks"] > 0
     # Change independent physical inputs in the actual serial text/hotfile
     # and keep the original capsule as the driver template.
     original = fx.inputs

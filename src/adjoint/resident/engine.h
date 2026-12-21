@@ -12,6 +12,7 @@ struct Options {
   int roi=0; // zero for the standalone CUDA witness
   uint64_t device_limit=0,pinned_limit=0;
   const int* group_map=nullptr;
+  bool lazy_resident=false;
 };
 struct Footprint {
   uint64_t ac2_offset=0,col_offset=0,summary_offset=0;
@@ -20,7 +21,7 @@ struct Footprint {
 Footprint footprint(const cpu::Model&,int batch,int seeds,const Options&);
 SwgAdjStatus status(const Counts&);
 struct Metrics {
-  uint64_t arena=0,plan=0,pinned=0,late=0,forward_launches=0,reverse_launches=0;
+  uint64_t arena=0,plan=0,allocated_bytes=0,pinned=0,late=0,forward_launches=0,reverse_launches=0;
   uint64_t d2d=0,spill_bytes=0;
   int recomputed=0;
   std::vector<int> stops;
@@ -40,9 +41,19 @@ struct Result {
 class Engine {
  public:
   Engine(const std::vector<cpu::Request>& requests,Options options);
+  // Untaped-first constructor: allocates only M1PosExec + tiny ROI metadata
+  // (no cpu::Model or resident adjoint arena until sync_resident() is called).
+  Engine(const std::vector<const M1PosInput*>& inputs,const std::vector<const M1PosTables*>& tables,
+         const std::vector<cpu::Seed>& loss,Convention convention,const Footprint& planned,Options options);
   ~Engine();
   Engine(const Engine&)=delete;
   Engine& operator=(const Engine&)=delete;
+  bool has_resident() const;
+  bool try_update_forward(const std::vector<const M1PosInput*>& inputs,
+                          const std::vector<const M1PosTables*>& tables,
+                          bool depth_changed,bool wind_changed,bool ac2_changed,
+                          std::string* why=nullptr);
+  bool sync_resident(const std::vector<cpu::Request>& requests);
   // untaped is an explicit validation/timing control, returning no gradients.
   Result run(bool untaped=false,unsigned permutation=0);
   Metrics forward(IO outputs,bool retain,uintptr_t stream);

@@ -37,44 +37,38 @@ __device__ inline real cons_dia(const Snl2Const& q,real dep,real k) {
   return q.snlc1*(1.f+(q.snlcs1/x)*(1.f-q.snlcs2*x)*math::strict::expf(x2));
 }
 
-// Evaluate the two compact stencils cooperatively before each
-// frequency owner factors its tridiagonal system.
-__device__ inline void damping(const Data& a,Slot& z,const Snl2Const& q,int p,int L,int N) {
+inline constexpr real kDiaShiftThresholdRatio = real(0.5);
+
+// Evaluate the two compact stencils AND thresholded shifts cooperatively
+// across all CTA threads before each frequency owner factors its system.
+__device__ inline void damping(const Data& a,Slot& z,const Snl2Const& q,int p,int L,int N,bool full) {
   if(!a.implicit||!z.dia.active) return;
   Stencil op{q,z,snl2_compact_geom(q,z.nd),L,N};
   real c=cons_dia(q,a.dep[p],z.mw.km_wam);
   BlockLane{}.for_bins(z.nf*N,[&](int off){
-    int i=off/N,r=off%N;
+    int i=off/N,r=off%N,d=dir(L,r,z.nd);
     auto& t=z.tmp[i*z.W+r];
     real pat=-t.shift;
-    t.shift=op.damping(i+1,L+r,c*a.af11[i+1-q.msc4mi])-pat;
-    if((a.next.fulcir||z.mask[dir(L,r,z.nd)])&&(!isfinite(pat)||pat<0)) add(a.counts->nonfinite);
-  });
-}
-__device__ inline bool prepare(Shift* t,const Slot& z,const Data& a,
-                               int L,int N,bool full) {
-  if(!a.implicit||!z.dia.active) return false;
-  real ratio=0;
-  unsigned active=0,clamped=0;
-  for(int r=0;r<N;++r) {
-    int d=dir(L,r,z.nd);
-    real damp=t[r].shift; t[r].shift=0;
-    if(!full&&!z.mask[d]) continue;
-    real diag=t[r].d,raw=damp;
-    if(!isfinite(raw)||!isfinite(diag)||!diag) {
-      add(a.counts->nonfinite); return false;
+    t.shift=0;
+    if(!full&&!z.mask[d]) return;
+    if(!isfinite(pat)||pat<0) { add(a.counts->nonfinite); return; }
+    real raw=op.damping(i+1,L+r,c*a.af11[i+1-q.msc4mi])-pat;
+    real diag=t.d;
+    if(!isfinite(raw)||!isfinite(diag)||!(diag>0.f)) { add(a.counts->nonfinite); return; }
+    // Stability-thresholded selective shift: for M_ii > 0 and raw >= 0,
+    // D(r) = max(0, (raw - r*M_ii)/(1+r)), r = 0.50, enforces |mu(D)| <= r.
+    real excess=raw-kDiaShiftThresholdRatio*diag;
+    real shift=excess>0.f?excess/(real(1)+kDiaShiftThresholdRatio):0.f;
+    t.shift=shift;
+    t.d+=shift;
+    if(shift>0.f) {
+      real rel=shift/diag;
+      if(!isfinite(rel)||!isfinite(t.d)) { add(a.counts->nonfinite); return; }
+      add_cta(z.cta_shifted,1);
+      max_cta(z.cta_max_ratio,__float_as_uint(rel));
     }
-    real shift=fmaxf(0.f,raw),rel=shift/fabsf(diag);
-    t[r].shift=shift;
-    t[r].d+=shift;
-    if(!isfinite(rel)||!isfinite(t[r].d)) { add(a.counts->nonfinite); return false; }
-    active+=shift>0;
-    clamped+=raw<0;
-    ratio=fmaxf(rel,ratio);
-  }
-  add(a.counts->shifted,active); add(a.counts->clamped,clamped);
-  if(active) atomicMax(&a.counts->max_ratio,__float_as_uint(ratio));
-  return active!=0;
+    if(raw<0) add_cta(z.cta_clamped,1);
+  });
 }
 
 __device__ inline void dia_bar(Slot& z,const Data& a,const Snl2Const& q,int p,int L,int N) {
@@ -84,7 +78,9 @@ __device__ inline void dia_bar(Slot& z,const Data& a,const Snl2Const& q,int p,in
   Stencil op{q,z,g,L,N};
   auto& s=z.dia;
   int m=z.nf,D=z.nd,ns=N+2*g.maxd,nu=ns+2*g.maxd;
-  auto by=z.bwork;
+  // Thomas rows are dead here; keep small by[m*N] in SMEM z.rows even when
+  // z.bwork falls back to global memory at 24 KiB (disjoint from bar = bwork + m*N).
+  auto by=reinterpret_cast<real*>(z.rows);
   lane.for_bins(m*N,[&](int off) {
     int i=off/N+1,r=off%N,d=L+r,o=op.S(i,d),j=(i-1)*D+dir(L,r,D);
     auto& b=z.br[(i-1)*z.W+r];
@@ -101,7 +97,7 @@ __device__ inline void dia_bar(Slot& z,const Data& a,const Snl2Const& q,int p,in
   lane.barrier();
   real dep=a.dep[p],k=z.mw.km_wam,c=cons_dia(q,dep,k);
   int area=ns*q.ischg;
-  auto bar=by+m*N;
+  auto bar=z.bwork+m*N;
   auto seed=[&](int i,int d) {
     return i>0&&i<=m&&d>=L&&d<L+N?by[(i-1)*N+d-L]:0.f;
   };

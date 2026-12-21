@@ -30,11 +30,14 @@ __device__ inline void dcta_bar(Slot& z,const Data& a,int p,int L,int N) {
     real beta=0,bcg=0;
     for(int r=0;r<N;++r) {
       int j=i*D+dir(L,r,D);
-      real u=s.beta*cg[i],den=fmaxf(1.e-18f,z.old[j]),q=z.bn[j]/den;
+      const auto& rb=z.br[i*z.W+r];
+      real bp=a.next.ladds?rb.r+z.diag[j].r0t:rb.r;
+      real bn=a.next.ladds?rb.d-z.diag[j].r1t:rb.d;
+      real u=s.beta*cg[i],den=fmaxf(1.e-18f,z.old[j]),q=bn/den;
       if(z.old[j]>=1.e-18f) z.bo[j]-=q*((u*s.san[j])/den);
-      real bu=z.bp[j]*s.sap[j]+q*s.san[j];
+      real bu=bp*s.sap[j]+q*s.san[j];
       beta+=bu*cg[i]; bcg+=bu*s.beta;
-      row[i*z.W+r].r=q*u; row[i*z.W+r].d=z.bp[j]*u;
+      row[i*z.W+r].r=q*u; row[i*z.W+r].d=bp*u;
     }
     row[i*z.W].t=math::Strict::powf(k[i],power);
     row[i*z.W].n=pow_slope(k[i],power);
@@ -58,9 +61,13 @@ __device__ inline void dcta_bar(Slot& z,const Data& a,int p,int L,int N) {
       real b1=(x.r*sh+y.d*sl)*t.frintf;
       real b2=(x.d*sh+y.r*sl)*t.frintf;
       bql+=b1*e1*e3; bqh+=b2*e2*e3;
-      edge[(3*u)*M+j]=b1*(ql*e3);
-      edge[(3*u+1)*M+j]=b2*(qh*e3);
-      edge[(3*u+2)*M+j]=b1*e1*ql+b2*e2*qh;
+      edge[(3*j)*z.W+u]=b1*(ql*e3);
+      edge[(3*j+1)*z.W+u]=b2*(qh*e3);
+      edge[(3*j+2)*z.W+u]=b1*e1*ql+b2*e2*qh;
+    }
+    if(bql==0.f&&bqh==0.f) {
+      for(int slot=0;slot<6;++slot) freq[slot*M+j]=0.f;
+      return;
     }
     // FAC3WW, swancom4.ftn:3630-3700. Retain rounded denominators.
     real k3=(1.f-w)*k[r-1]+w*k[r];
@@ -94,21 +101,23 @@ __device__ inline void dcta_bar(Slot& z,const Data& a,int p,int L,int N) {
   lane.barrier();
   lane.for_bins(m*N,[&](int idx) {
     int i=idx/N,r=idx%N,d=dir(L,r,D),bin=i*D+d;
-    real old=z.bo[bin],bk=0,bc=0;
+    real old=z.bo[bin];
     for(int u=a.pair_ptr[i];u<a.pair_ptr[i+1];++u) {
       int code=a.pair_order[u],j=code/4,role=code%4;
-      real x=edge[(3*r+min(role,2))*M+j];
+      real x=edge[(3*j+min(role,2))*z.W+r];
       if(role>=2) x*=role==2?1.f-q1[j]:q1[j];
       old+=x*sig[i];
-      if(!r) {
-        bk+=freq[(role+2)*M+j];
-        if(role<2) bc+=freq[role*M+j];
-      }
     }
     z.bo[bin]=old;
-    if(!r) { z.bk[i]+=bk; z.bcg[i]+=bc; }
   });
   lane.for_bins(m,[&](int i) {
+    real bk=0,bc=0;
+    for(int u=a.pair_ptr[i];u<a.pair_ptr[i+1];++u) {
+      int code=a.pair_order[u],j=code/4,role=code%4;
+      bk+=freq[(role+2)*M+j];
+      if(role<2) bc+=freq[role*M+j];
+    }
+    z.bk[i]+=bk; z.bcg[i]+=bc;
     real sum=0;
     for(int j=i;j<M;j+=m) sum+=freq[6*M+j];
     z.aux[m+i]=sum;
@@ -152,8 +161,7 @@ __device__ inline void pull_wcap7(const Slot& z,const Data& a,const M1PosParams&
   real bkr=seed*B,bck=seed*kr*sm*(1.f-fr),bfac=seed*f2*fp*c;
   real bfr=seed*f2*fp*fac*mp.pwcap1-seed*kr*sm*ck;
   real bfp=seed*f2*e,bf2=seed*g+bfp*pow_slope(f2/sig,hp-1.f)/sig;
-  real bh=bfac*powf(real(bb),hp)*logf(real(bb))
-           +bfp*powf(real(f2/sig),hp-1.f)*logf(real(f2/sig));
+  real bh=bfac*fac*logf(real(bb))+bfp*fp*logf(real(f2/sig));
   real ba=bh*.5f*tanh_slope(arg)*25.76f/sig;
   real bbb=bfac*pow_slope(bb,hp)+slope_root(bb,bfr*.5f*tanh_slope(q)*10.f);
   real bc=bbb/mp.brkd*ef;
@@ -168,9 +176,8 @@ __device__ inline void pull_wcap7(const Slot& z,const Data& a,const M1PosParams&
 
 // SWAN 41.51 swancom3.ftn:2885-2909 SWIND5 and swancom1.ftn:1619-1642
 // PRECOR. Only the selected tuple receives a cotangent.
-__device__ inline void pull_swind5(real uf,real k,real sig,real co,int cap,real q,int i,SourceBars& v) {
+__device__ inline void pull_swind5(real uf,real k,real sig,real co,int cap,real tmp,real q,int i,SourceBars& v) {
   real a=cap==7?.00552f:.00544f;
-  real tmp=phys::swind5_temp3(uf,k,sig,cap);
   if((tmp*co-(cap==7?.000302f:.00031f))*sig<0) return;
   real bu=q*sig*co*(2.f*.04f*(uf*k/sig)+a)/sig;
   v.uf+=bu*k; v.k[i]+=bu*uf; v.cosdif+=q*sig*tmp;
@@ -359,6 +366,7 @@ __device__ inline void pull_lta(const Slot& z,const Data& a,const Data& b,
 // SWAN 41.51 swancom3.ftn:354-528 PRECOR, :1867 SWIND3, :2885 SWIND5.
 // Each frequency reduces directions privately. Only the leader commits
 // the common scalars, including any aliased USTAR column.
+template<bool Fast=false>
 __device__ inline void sources(Slot& z,const Data& a,const M1PosParams& mp,
                                const TTaskGeom& g,int s,int L,int N) {
   BlockLane lane;
@@ -380,8 +388,8 @@ __device__ inline void sources(Slot& z,const Data& a,const M1PosParams& mp,
       for(int r=0;r<N;++r) {
         int d=dir(L,r,D),j=i*D+d;
         const auto& row=z.br[i*z.W+r];
-        Diagnostic c=mp.ladds?z.diag[j]:Diagnostic{};
-        if(z.lta.active||z.dcta.active) { z.bp[j]=row.r+c.r0t; z.bn[j]=row.d-c.r1t; }
+        Diagnostic c=(!Fast&&mp.ladds)?z.diag[j]:Diagnostic{};
+        if constexpr(!Fast) if(z.lta.active) { z.bp[j]=row.r+c.r0t; z.bn[j]=row.d-c.r1t; }
         bc+=row.d+c.wcap;
         if(!mp.iwind) continue;
         w.cosdif=0;
@@ -389,37 +397,47 @@ __device__ inline void sources(Slot& z,const Data& a,const M1PosParams& mp,
         const auto& wp=a.wpt[p];
         real co=a.ecos[d]*wp.ctw+a.esin[d]*wp.stw;
         bool in=phys::w_in_range(d,wp.idwmin,wp.idwmax,D);
-        if(mp.iwind==2) {
-          real q=windbar.bin(mp,z,a,p,d,i,wind,co,br,bd,z.lim[j],w);
-          if(in) {
-            real bdd=q*z.f[i].alim;
-            if(mp.dirdis_pow) {
-              ba+=q*a.dirdis[p*D+d];
-              if(bdd&&co==0) add(a.counts->nondiff);
-              if(bdd&&co>0) w.cosdif+=bdd*.434917f*.6f*powf(co,.6f-1.f);
-            } else {
-              ba+=q*(2.f/mp.pi*(co*co));
-              w.cosdif+=bdd*(2.f/mp.pi)*2.f*co;
+        if constexpr(!Fast) {
+          if(mp.iwind==2) {
+            real q=windbar.bin(mp,z,a,p,d,i,wind,co,br,bd,z.lim[j],w);
+            if(in) {
+              real bdd=q*z.f[i].alim;
+              if(mp.dirdis_pow) {
+                ba+=q*a.dirdis[p*D+d];
+                if(bdd&&co==0) add(a.counts->nondiff);
+                if(bdd&&co>0) w.cosdif+=bdd*.434917f*.6f*powf(co,.6f-1.f);
+              } else {
+                ba+=q*(2.f/mp.pi*(co*co));
+                w.cosdif+=bdd*(2.f/mp.pi)*2.f*co;
+              }
             }
+          } else if(in&&mp.iwind==3) {
+            pull_swind3(mp,uf,a.k[o],a.sig[i],co,z.old[j],br,i,j,w);
+          } else if(in) {
+            real tmp=z.f[i].wind;
+            w.old[j]+=br*phys::swind5_swineb(tmp,co,a.sig[i],mp.iwcap);
+            pull_swind5(uf,a.k[o],a.sig[i],co,mp.iwcap,tmp,br*z.old[j],i,w);
           }
-        } else if(in&&mp.iwind==3) {
-          pull_swind3(mp,uf,a.k[o],a.sig[i],co,z.old[j],br,i,j,w);
         } else if(in) {
-          real tmp=phys::swind5_temp3(uf,a.k[o],a.sig[i],mp.iwcap);
+          real tmp=z.f[i].wind;
           w.old[j]+=br*phys::swind5_swineb(tmp,co,a.sig[i],mp.iwcap);
-          pull_swind5(uf,a.k[o],a.sig[i],co,mp.iwcap,br*z.old[j],i,w);
+          pull_swind5(uf,a.k[o],a.sig[i],co,mp.iwcap,tmp,br*z.old[j],i,w);
         }
         part.ct+=w.cosdif*a.ecos[d]; part.st+=w.cosdif*a.esin[d];
       }
-      if(mp.iwind==2)
-        windbar.alim1d(z.alpm,a.k[o],a.cg[o],a.sig[i],a.sigpkd[p],ba,i,w);
-      else if(mp.iwcap&&phys::swcap7_active(z.etot,z.mw,false)) {
-        if(mp.iwcap==7) pull_wcap7(z,a,mp,p,i,uf,bc,w);
-        else pull_wcap1(z,a,mp,p,i,bc,w);
+      if constexpr(!Fast) {
+        if(mp.iwind==2)
+          windbar.alim1d(z.alpm,a.k[o],a.cg[o],a.sig[i],a.sigpkd[p],ba,i,w);
+        else if(mp.iwcap&&phys::swcap7_active(z.etot,z.mw,false)) {
+          if(mp.iwcap==7) pull_wcap7(z,a,mp,p,i,uf,bc,w);
+          else pull_wcap1(z,a,mp,p,i,bc,w);
+        }
+      } else if(mp.iwcap&&phys::swcap7_active(z.etot,z.mw,false)) {
+        pull_wcap7(z,a,mp,p,i,uf,bc,w);
       }
 
       part.km=w.km; part.sm10=w.sm10; part.E=w.E; part.uf=w.uf;
-      part.alpm=windbar.alpm; part.fpm=windbar.fpm; part.u=windbar.u;
+      if constexpr(!Fast) { part.alpm=windbar.alpm; part.fpm=windbar.fpm; part.u=windbar.u; }
   });
   lane.barrier();
   if(z.dcta.active) dcta_bar(z,a,p,L,N);
@@ -436,15 +454,15 @@ __device__ inline void sources(Slot& z,const Data& a,const M1PosParams& mp,
       auto& part=partial[i];
       km+=part.km; sm10+=part.sm10; energy+=part.E;
       ct+=part.ct; st+=part.st; bu+=part.uf;
-      windbar.alpm+=part.alpm; windbar.fpm+=part.fpm; windbar.u+=part.u;
+      if constexpr(!Fast) { windbar.alpm+=part.alpm; windbar.fpm+=part.fpm; windbar.u+=part.u; }
     }
     moment.km_wam=km; moment.sm10=sm10; moment.E=energy;
     bw.ct=ct; bw.st=st; bw.uf[mp.wvar]=bu;
-    if(mp.iwind==2) {
+    if constexpr(!Fast) if(mp.iwind==2) {
       windbar.finish(mp,z,a,p,a.wpt[p],w);
       out.fpm+=windbar.fpm; out.alpmd+=windbar.alpmd; bw.speed+=w.wind10;
     }
-    if(z.lta.active) pull_lta(z,a,a,p,L,N,z.bp,z.bn,w,v);
+    if constexpr(!Fast) if(z.lta.active) pull_lta(z,a,a,p,L,N,z.bp,z.bn,w,v);
     out.depth+=w.dep; moment.sigm01+=w.sigm;
     // swancom1.ftn SINTGRL. Later sweeps can read the stored BIPH.
     if(mp.itriad) {
@@ -467,7 +485,7 @@ __device__ inline void sources(Slot& z,const Data& a,const M1PosParams& mp,
   lane.barrier();
   lane.for_bins(m,[&](int i) {
     v.k[p*m+i]+=z.bk[i]; v.cg[p*m+i]+=z.bcg[i];
-    if(mp.iwind==2&&i>=z.start) {
+    if constexpr(!Fast) if(mp.iwind==2&&i>=z.start) {
       real sig=a.sig[i],s=i==z.start?z.facint*mp.frintf:mp.frintf;
       real ba=z.betotw*(s*(sig*sig)*mp.ddir);
       if(i==m-1) ba+=z.betotw*(mp.pwtail6*(sig*sig)*mp.ddir);

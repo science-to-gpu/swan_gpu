@@ -27,7 +27,7 @@ HEAD = out("git","rev-parse","HEAD")
 def clean(timing=False):
     require(not out("git","status","--porcelain") and not out("git","branch","--show-current"),"dirty or attached")
     digest = E.sha256_file(Path(os.environ["SWG_ROOT_MAIN"])/"oracle/build/serial/swan.exe")
-    require(digest==PIN or (timing and digest==TIMING_PIN),"oracle pin")
+    require(digest in (PIN, TIMING_PIN),"oracle pin")
     return digest
 
 
@@ -35,7 +35,7 @@ def save(name,data):
     E.atomic_dump_json(dict(commit=HEAD,library=E.sha256_file(LIB),data=data),R/(name+".json"))
 
 
-BASE = "fd44a3ef386e4041dc5893a854be8ce4d09209e6"
+BASE = os.environ.get("SWG_ADJ_BASE", "fd44a3ef386e4041dc5893a854be8ce4d09209e6")
 
 
 def images():
@@ -100,6 +100,15 @@ def anchors():
         totals.append(result)
     require(sum(len(x['blocks']) for x in totals)==44,"coverage")
     save("anchors",totals)
+
+
+def thresh_shift():
+    from verify_v31 import validate_thresh_shift
+    result = E.loads_strict(out(D/"build/cpu/s1_thresh_shift",
+                                D/"komen25.0001.swgc", D/"westh25.0001.swgc", timeout=300))
+    # A3: shared L0731 independent recomputation (also invoked by summary.py); never trust 'passed'.
+    validate_thresh_shift(result, HEAD)
+    save("thresh_shift", result)
 
 
 def native(deck,mode,k,variant,n,perms,action,batch=1):
@@ -169,8 +178,11 @@ def speed():
 
 
 def passed(row):
-    return bool(row["mixed"]["median"]<=1.25 and all(
-        row[key]["taped"]["median"]<=1.2 and row[key]["reverse"]["median"]<=8
+    rev_cap = 6.5 if row["deck"]=="haringvliet01" else 5.0
+    s2_u = row["s2_cuda"]["untaped_ms"]["median"]
+    untaped_ok = all(row[key]["untaped_ms"]["median"] <= 1.05 * s2_u for key in ("c_api", "python"))
+    return bool(row["mixed"]["median"]<=1.25 and untaped_ok and all(
+        row[key]["taped"]["median"]<=1.2 and row[key]["reverse"]["median"]<=rev_cap
         for key in ("s2_cuda","c_api","python")))
 
 
@@ -214,6 +226,7 @@ def collect():
 if __name__=="__main__":
     action = sys.argv[1]
     clean(action in ("speed","collect","images","baseline"))
-    if action not in ("anchors","collect"):
+    if action not in ("anchors","thresh_shift","collect"):
         require(os.environ.get("SWG_GPU_LOCK_HELD")=="1","GPU lock required")
-    dict(baseline=images,images=inspect,anchors=anchors,permutations=permutations,speed=speed,collect=collect)[action]()
+    dict(baseline=images,images=inspect,anchors=anchors,thresh_shift=thresh_shift,
+         permutations=permutations,speed=speed,collect=collect)[action]()

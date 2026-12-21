@@ -15,7 +15,7 @@ from swg_batch.adjoint import AdjointEngine
 from swg_batch.dlpack import Buffer, from_dlpack, kDLCUDA
 from tests.lib import swg_evidence as E
 
-D = Path(os.environ["SWG_DATA"])/"diff-v3-polish"
+D = Path(os.environ.get("SWG_ADJ_DATA", Path(os.environ["SWG_DATA"])/"diff-v3-polish"))
 LIB = Path(os.environ.get("ADJ_LIB", D/"build/dev/libswg_adjoint.so"))
 
 

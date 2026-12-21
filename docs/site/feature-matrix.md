@@ -11,9 +11,9 @@ SWAN_GPU maintains a **machine-verified feature matrix** linking [`features.yaml
 
 ---
 
-## 1. Release Status Overview (`v3.0.0`)
+## 1. Release Status Overview (`v3.1.0`)
 
-**`v3.0.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `59` gpu-validated + `62` gpu-implemented + `7` host-io = `128`.
+**`v3.1.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `59` gpu-validated + `62` gpu-implemented + `7` host-io = `128`.
 - **`59` gpu-validated** (`46` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP: natively measured `[M]` on both `sm_61` and `sm_120` across all `59/59` values).
 - **`62` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
 - **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
@@ -33,7 +33,7 @@ The detailed per-option tables below list the validated rows; the `features.yaml
 
 ---
 
-## 2. Validated GPU Features in `v3.0.0` (`strict` FP, `sm_61` + `sm_120`)
+## 2. Validated GPU Features in `v3.1.0` (`strict` FP, `sm_61` + `sm_120`)
 
 ### Grids & Coordinate Systems
 
@@ -51,7 +51,7 @@ The detailed per-option tables below list the validated rows; the `features.yaml
 | SWAN Option | Value | Status | Notes |
 |---|---|---|---|
 | `MODE STATIONARY` (`NSTATC=0`) | `0` | **`gpu-validated`** | Full physics (`M1-POS`), coastal, transport, unstructured (`OPTG=5`), and `S2` obstacle/diffraction slices |
-| `MODE NONSTATIONARY` (`NSTATC=1`) | `1` | **`gpu-validated`** | Pure transport (`BSBT`, device `SNEXTI` handoff), Cartesian nonstationary full physics (`PROPSC=1` BSBT & `PROPSC=3` S&L, non-XNL), and in-scope nonstationary `OPTG=5` are `gpu-validated` in `v3.0.0`; nonstationary `IQUAD=51/52/53` XNL and nonstationary `S2` remain `gpu-implemented` (§3) |
+| `MODE NONSTATIONARY` (`NSTATC=1`) | `1` | **`gpu-validated`** | Pure transport (`BSBT`, device `SNEXTI` handoff), Cartesian nonstationary full physics (`PROPSC=1` BSBT & `PROPSC=3` S&L, non-XNL), and in-scope nonstationary `OPTG=5` are `gpu-validated` in `v3.1.0`; nonstationary `IQUAD=51/52/53` XNL and nonstationary `S2` remain `gpu-implemented` (§3) |
 | `INIT HOTSTART` (`ICOND=4`) | `4` | **`gpu-validated`** | Stationary & nonstationary hotstart continuation (non-XNL `M1-POS`; `IQUAD=51/52/53 × ICOND=4`, `OPTG=5 × ICOND=4`, and `S2 × ICOND=4` stay refused fail-closed) |
 | Dynamic depth (`DYNDEP=1`) + freq. shift (`ITFRE=1`) | `1` / `1` | **`gpu-validated`** | Nonstationary dynamic bathymetry (`SWSIP` frequency shift, non-XNL `M1-POS`; `ITFRE=0` stays `gpu-implemented`) |
 | `PROP BSBT` (`PROPSC=1`) | `PROPSC=1` | **`gpu-validated`** | Stationary & nonstationary transport; stationary Cartesian & spherical full physics; Cartesian nonstationary full physics; `S2` obstacles & diffraction |
@@ -83,11 +83,11 @@ The detailed per-option tables below list the validated rows; the `features.yaml
 
 ---
 
-## 3. `gpu-implemented` Features in `v3.0.0` (Validation Builds Only — Release Builds Fail Closed)
+## 3. `gpu-implemented` Features in `v3.1.0` (Validation Builds Only — Release Builds Fail Closed)
 
 All `62` rows below are ported and bit-exact in validation builds (CPU & CUDA, admitted only with `SWG_ADMIT=implemented`). A release build runs any deck requesting them **seamlessly on SWAN 41.51's embedded Fortran solver** (`SWG_FALLBACK=cpu`) until the row is promoted to `gpu-validated` (row by row, after critic-passed oracle evidence):
 
-| Feature Group | SWAN Switches | Evidence in `v3.0.0` | Status |
+| Feature Group | SWAN Switches | Evidence in `v3.1.0` | Status |
 |---|---|---|---|
 | **Curvilinear Grids & Ambient Currents** | `OPTG=3`, `ICUR=1`, `ITFRE=0`, `IREFR=0`, `BRESCL=0` | `0 / 83,046,352` bit diffs across 6 curvilinear/current decks | **`gpu-implemented`** |
 | **Extended Wind / Wcap / Breaking / Triads / ST6** | `IGEN=1,2,4`, `IWIND=1,2,4,8`, `IWCAP=2..5,8`, `IDRAG=2..6`, `ISURF=2,3,4,6,7`, `IFRSRF=1`, `IDISRF=1`, `IQUAD=1,3,4,8`, `ITRIAD=2,3,11`, `IBOT=4,5`, `IBIPH=0,2,3` | Subroutines verified bit-exact vs verbatim SWAN `.o` objects (`108/108` routines, `195/195` CUDA tests, `0` spills) | **`gpu-implemented`** |
@@ -106,11 +106,11 @@ python3 -I tools/matrix_census.py --root . --check
 
 ---
 
-## 5. Differentiable SWAN v1 Scope (`libswg_adjoint.so`, New in `v3.0.0`)
+## 5. Differentiable SWAN v1 Scope (`libswg_adjoint.so`, `v3.1.0`)
 
-`v3.0.0` keeps the forward SWAN 41.51 option census unchanged (`59` gpu-validated + `62` gpu-implemented + `7` host-io = `128`, `0` forward cubin diffs) and adds the reverse-mode adjoint library `libswg_adjoint.so` built by default in Release FP32 as a separate library (`SWG_BUILD_ADJOINT=ON`, `SWG_ADJ_ABI_VERSION=1`).
+`v3.1.0` keeps the forward SWAN 41.51 option census unchanged (`59` gpu-validated + `62` gpu-implemented + `7` host-io = `128`, `0` forward cubin diffs) and upgrades the reverse-mode adjoint library `libswg_adjoint.so` built by default in Release FP32 as a separate library (`SWG_BUILD_ADJOINT=ON`, `SWG_ADJ_ABI_VERSION=1`).
 
-- **Verified on both `sm_61` and `sm_120` `[M]`:** Stationary regular Cartesian `M1-POS` capsules (`mode="discrete"` for `IQUAD=0` or no-wind `IQUAD=2`; `mode="dia_implicit"` for wind + `IQUAD=2` DIA), `DCTA` (`ITRIAD=5`), parameters `depth`, `wlev`, `cf` + `VARFR`, `psurf`, uniform `wind`, `bc_spec`, `initial_ac2` (`ICOND=4`), `10` differentiable observables (`HS`, `HS2`, `TM01`, `DIR`, `DSPR`, `QB`, `DISSURF`, `UBOT`, `URMS`, `AC2`), `full_tape`/`revolve`/`host_spill` checkpointing, rotated/nautical/energy conventions, `20` repeated/permuted GPU backwards (`0` bit diffs), and `6/6` `compute-sanitizer` `0` (plus `130+130 UBSan+12` CPU `pybridge` contract suite PASS on both hosts).
-- **Card/host-scoped proofs & `[U]` gaps:** `44/44` FP64 derivative anchors (`352` pairs) verified on **CPU FP64 (dev host)**; `B4` (`43 PASS / 63 UNSCORED / 0 FAIL`) and synthetic-twin `G5-lite` (`6/6` starts) verified on **`sm_61`** (`sm_120` `[U]`); spatial `wind` (`VARWI`) GPU adjoint is **`[U]`** (CPU-contract-tested in `pybridge` only; all GPU receipt plans had `varwi=false`); `LTA` (`ITRIAD=1`) GPU adjoint has an `sm_61` engine-only receipt and is **`[U]`** on `sm_120`.
-- **Experimental:** `haringvliet01` in `dia_implicit` mode (`6.44–6.46×` `sm_61` / `4.64–6.89×` `sm_120` C/Py; internal `s2_cuda` `7.96×`/`8.32×` at `B=8` — same `4.03 s` reverse on `sm_120` `B=8` vs slower C/Py forward denominator — plus `PHILIM` kink-band sensitivity).
+- **Verified on both `sm_61` and `sm_120` `[M]`:** Stationary regular Cartesian `M1-POS` capsules (`mode="discrete"` for `IQUAD=0` or no-wind `IQUAD=2`; `mode="dia_implicit"` with `v3.1.0` selective shift `r=0.50` for wind + `IQUAD=2` DIA), **`DCTA` (`ITRIAD=5`) AND `LTA` (`ITRIAD=1`, incl. `B>1, G=1`)**, all `7` parameters (`depth`, `wlev`, `cf` + `VARFR`, `psurf`, uniform `wind` AND **spatial `VARWI` wind `[B, 2, N]`**, `bc_spec`, `initial_ac2` `ICOND=4`), `10` differentiable observables (`HS`, `HS2`, `TM01`, `DIR`, `DSPR`, `QB`, `DISSURF`, `UBOT`, `URMS`, `AC2`), `full_tape`/`revolve`/`host_spill` checkpointing, rotated/nautical/energy conventions, `4/4` matched-$K$ `thresh_r` oracles (`0/48,384` diffs, `L2 <= 1.22e-7`), `9/9` `VARWI`/`LTA` + `ITRIAD=0` negative control (`max VJP L2 = 1.811e-7`), **`B4` (`43 PASS / 63 UNSCORED / 0 FAIL`, max `1.613%`)**, `6/6` persistent-engine reuse/mutation checks, `20` repeated/permuted GPU backwards (`0` bit diffs), and `6/6` `compute-sanitizer` `0` errors/warnings/hazards (plus `s1_thresh_shift` CPU FP64 duality `G2 <= 1.96e-15`/`2.17e-15` and `130+130 UBSan+12` CPU `pybridge` contract suite PASS on both hosts).
+- **Card/host-scoped proofs & `[U]` gaps:** `44/44` FP64 derivative anchors (`352` pairs) verified on **CPU FP64 (dev host)**; synthetic-twin `G5-lite` (`6/6` starts, re-verified with `r=0.50`) verified on **`sm_61`** (`sm_120` `[U]`).
+- **Experimental:** `haringvliet01` in `dia_implicit` mode (`sm_61` `6.07–6.27×` C/Py, `s2` `6.10–6.37×`, `6/6` G6 PASS; `sm_120` `5.93–6.29×` C / `5.92–6.28×` Py, `s2` `6.35–6.76×` `< 8.0×` ADR-0009 bar, `5/6` under tightened `6.5×/1.05×` bar -> `g6_capi_sm120.json` `passed: false` on `B=8` `s2=6.76×` / C untaped `1.140×`, plus irreducible `PHILIM` kink-band non-smoothness under zero forward edits).
 - **Fail-closed refused / unverified:** `mode="ift"`, Exact 4-Wave `IQUAD=51–53`, `prod` FP builds, nonstationary/unstructured/curvilinear/S2 decks, and argmax observables (`RTP`/`PDIR`/`TPS`) fail closed; `torch_op` / `jax_op` carry `FRAMEWORK_VERIFIED = False`. See [Differentiable SWAN](differentiable-swan.md).

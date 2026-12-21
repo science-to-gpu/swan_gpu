@@ -25,9 +25,9 @@ This page is a structured, unambiguous operating reference written specifically 
   its own-host serial reference; never mix a card's speedup with another host's serial wall.
 - Speedup definition used everywhere in the hero data: `serial wall (1 core, full run) / (GPU solve wall / B)`.
 
-## `v3.0.0` Option Accounting (quote exactly)
+## `v3.1.0` Option Accounting (quote exactly)
 
-**`v3.0.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `59` gpu-validated + `62` gpu-implemented + `7` host-io = `128`.
+**`v3.1.0` option accounting — all `128` discrete values of the `36` SWAN 41.51 numerical switches, `0` gaps:** `59` gpu-validated + `62` gpu-implemented + `7` host-io = `128`.
 - **`59` gpu-validated** (`46` explicit `features.yaml` rows + `11` gated-off defaults + `2` implied): run on the GPU in *release* builds, critic-reviewed, `0` bit differences vs serial SWAN 41.51 (`strict` FP: natively measured `[M]` on both `sm_61` and `sm_120` across all `59/59` values).
 - **`62` gpu-implemented**: ported and bit-exact in validation, admitted on the GPU only by *validation* builds (`SWG_ADMIT=implemented`); release builds run these options on SWAN 41.51's embedded Fortran solver (fail-closed, never approximated).
 - **`7` host-io** (`NSTATC=-1`, `ICOND=0..3`, `BNAUT=0/1`): handled by SWAN's own Fortran front end before/after the solve.
@@ -37,12 +37,12 @@ This page is a structured, unambiguous operating reference written specifically 
 
 | User / Task Goal | Use This Entry Point (Stability Tier) | Why |
 |---|---|---|
-| Run a single standard SWAN 41.51 `INPUT` directory | `build/cuda/host/swangpu` *(public `v2.x` stable contract)* | Drop-in replacement for `swan.exe`; reads `INPUT`, writes `.mat`/`.tab`/`.spc`/`.hot`/`PRINT` + `swg_run.jsonl` (additive-only schema pinned by `tests/contracts/test_v2_contracts.py`). |
+| Run a single standard SWAN 41.51 `INPUT` directory | `build/cuda/host/swangpu` *(public `v2.x` / `v3.x` stable contract)* | Drop-in replacement for `swan.exe`; reads `INPUT`, writes `.mat`/`.tab`/`.spc`/`.hot`/`PRINT` + `swg_run.jsonl` (additive-only schema introduced in `v2.x`, continuing unchanged across `v3.x`, pinned by `tests/contracts/test_v2_contracts.py`). |
 | `.swn` directory sweeps, manifests & wave-energy matrices (e.g., `swan-agent`) | `tools/swg-batch {swanrun,run,compare,selftest}` *(recommended public batch CLI, `55/55` unit tests)* | Stages `<casename>.swn → INPUT`, auto-batches compatible stationary cases through persistent `swg-serve` (`--mode auto\|serve`, `.mat` outputs) or bounded `swangpu` workers (`--mode cli`, all SWAN outputs), forwards `SWG_BACKEND` consistently to `swangpu` + `swg-serve`, and supports `--resume` & bitwise `compare`. |
-| Guarantee GPU execution (never silently fall back to CPU) | `SWG_FALLBACK=none swangpu` *(public `v2.x` stable contract)* | Fails closed with status `-4` + exact refusal reason if any option is not `gpu-validated`. |
-| Persistent single-grid multi-sea-state / multi-hour daemon | `build/cuda/swg-serve --backend cuda --allow-root <DIR>` *(public `v2.x` stable `swg-serve/1` NDJSON)* | Persistent warm CUDA context, `load_stage21`/`run_stage21` v4 heterogeneous `G=B` batching (`heterogeneous_wlev: true`, `max_tile: "auto"`, SMEM `dsxs_fast` `DISSURF`, optional GPU `SPECOUT SPEC2D ABS\|REL`) and `load_p4`/`run_p4` `parent → nest` (`11.05 s` for `12×` pairs). |
-| In-memory inverse seabed / friction optimization across `B=64..100+` variants | `swg::batch::FullPhysEngine` (`src/batch/batch_fullphys.h`) or `python/swg_batch` *(operational / internal API)* | Resident `G ≥ 1` groups, `update_bathymetry()` / `update_friction()`, `ICOND=4` warm starts, VRAM tiling, direct VRAM ROI (`SwgRoiQty` / DLPack, 0 disk I/O), and operational coastal hourly helpers. Prefer `tools/swg-batch` or `swg-serve/1` for pinned `v2.x` external integration contracts. |
-| Exact reverse-mode gradients (`loss.backward()`) for bathymetry / parameter inversion | `libswg_adjoint.so` (`src/adjoint/abi/adj_capi.h`, `SWG_ADJ_ABI_VERSION=1`) or `from swg_batch import AdjointEngine` *(new in `v3.0.0`)* | Exact reverse-mode adjoint sensitivities (`depth`, `wlev`, `cf`, `psurf`, `wind`, `bc_spec`, `initial_ac2` from 9 ROI observables + `AC2`) with `0` forward cubin diffs (`mode="discrete"` or `"dia_implicit"`, no auto fallback; `ift`/`IQUAD=51–53`/`prod`/argmax refused fail-closed). See [Differentiable SWAN](differentiable-swan.md). |
+| Guarantee GPU execution (never silently fall back to CPU) | `SWG_FALLBACK=none swangpu` *(public `v2.x` / `v3.x` stable contract)* | Fails closed with status `-4` + exact refusal reason if any option is not `gpu-validated`. |
+| Persistent single-grid multi-sea-state / multi-hour daemon | `build/cuda/swg-serve --backend cuda --allow-root <DIR>` *(public `v2.x` / `v3.x` stable `swg-serve/1` NDJSON)* | Persistent warm CUDA context, `load_stage21`/`run_stage21` v4 heterogeneous `G=B` batching (`heterogeneous_wlev: true`, `max_tile: "auto"`, SMEM `dsxs_fast` `DISSURF`, optional GPU `SPECOUT SPEC2D ABS\|REL`) and `load_p4`/`run_p4` `parent → nest` (`11.05 s` for `12×` pairs). |
+| In-memory inverse seabed / friction optimization across `B=64..100+` variants | `swg::batch::FullPhysEngine` (`src/batch/batch_fullphys.h`) or `python/swg_batch` *(operational / internal API)* | Resident `G ≥ 1` groups, `update_bathymetry()` / `update_friction()`, `ICOND=4` warm starts, VRAM tiling, direct VRAM ROI (`SwgRoiQty` / DLPack, 0 disk I/O), and operational coastal hourly helpers. Prefer `tools/swg-batch` or `swg-serve/1` for pinned `v2.x` / `v3.x` external integration contracts. |
+| Exact reverse-mode gradients (`loss.backward()`) for bathymetry / parameter inversion | `libswg_adjoint.so` (`src/adjoint/abi/adj_capi.h`, `SWG_ADJ_ABI_VERSION=1`) or `from swg_batch import AdjointEngine` *(upgraded in `v3.1.0`)* | Exact reverse-mode adjoint sensitivities (`depth`, `wlev`, `cf`, `psurf`, uniform & spatial `VARWI` `wind`, `bc_spec`, `initial_ac2`, incl. `LTA`/`DCTA` triads, from 9 ROI observables + `AC2`) with `0` forward cubin diffs (`mode="discrete"` or `"dia_implicit"` with `r=0.50` selective shift, persistent `SwgAdjEngine`, no auto fallback; `ift`/`IQUAD=51–53`/`prod`/argmax refused fail-closed). See [Differentiable SWAN](differentiable-swan.md). |
 | Reproducible containerized deployment | `podman build -f docker/Dockerfile --build-arg SWG_CUDA_ARCH=<arch>` *(recipe verified `[M]` by rootless Podman `sm_61` build + CPU-only smoke; Docker engine & in-container GPU `[U]`)* | Multi-stage CUDA image packaging release + validation binaries, pristine serial oracle, `tools/`, and `BUILD_INFO.json` (no untested prebuilt fatbins published). |
 | Verify GPU output against official SWAN 41.51 | `PYTHONPATH=tools python3 -m swgcmp compare <ref> <cand> --mode strict --out cmp.json` | Machine-readable JSON verdict (`verdict == "PASS"`, `fields_failed == 0`, exit code `0`). |
 | Replay or localize a divergence without Fortran | `build/cuda/swg-replay` on capsule captured with `SWG_CAPSULE=<prefix>` | Isolates divergence to exact `(sweep, task, phase, bin)`. |
@@ -57,18 +57,18 @@ This page is a structured, unambiguous operating reference written specifically 
   ```bash
   SWG_FALLBACK=none SWG_RUN_RECORD=swg_run.jsonl /path/to/swangpu
   ```
-- **Stability contract (`v2.x`, additive-only):** `swg_run.jsonl` (pinned keys: `advance_status` `0`/`1`/`-4`, `gpu_admitted`, `backend`, `reason`, `error`, `binary`, `admission`, `fp_profile`, `solve`, `gate_rows`, `blockers`) and `swg-serve/1` NDJSON replies/errors are contract-tested by `python3 -I -B -W error tests/contracts/test_v2_contracts.py --selftest` (`819/819` probes) and `--live` (CPU + CUDA). New keys may be added in `v2.x`; pinned keys are never removed, renamed, or retyped.
+- **Stability contract (`v2.x` / `v3.x`, additive-only):** `swg_run.jsonl` (pinned keys: `advance_status` `0`/`1`/`-4`, `gpu_admitted`, `backend`, `reason`, `error`, `binary`, `admission`, `fp_profile`, `solve`, `gate_rows`, `blockers`) and `swg-serve/1` NDJSON replies/errors (introduced in `v2.x`, continuing unchanged across `v3.x`) are contract-tested by `python3 -I -B -W error tests/contracts/test_v2_contracts.py --selftest` (`1059/1059` probes) and `--live` (CPU + CUDA). New keys may be added in `v2.x` / `v3.x`; pinned keys are never removed, renamed, or retyped.
 - **Success check (MUST check ALL 3):**
   1. Process exit code is `0`
   2. File `norm_end` exists in the run directory (SWAN's normal-termination marker)
   3. `swg_run.jsonl` dispatch record has `advance_status == 0`, `error == null`, and `backend == "cuda"` (if GPU was required)
 - **ABI status codes (`src/abi/swg.h`, logged as `advance_status` in `swg_run.jsonl`):**
   - `0` (`SWG_OK`): Solved by `libswg` (`cuda` or `cpu`).
-  - `1` (`SWG_CPU_PATH`): Gate refused GPU; embedded SWAN 41.51 Fortran solver ran (`SWG_FALLBACK=cpu`).
+  - `1` (`SWG_CPU_PATH`): Selects embedded SWAN 41.51 Fortran fallback (`SWG_FALLBACK=cpu`; verify run completion from expected outputs & termination diagnostics).
   - `-1` (`SWG_ERR_ARG`): Invalid argument or missing host array.
   - `-2` (`SWG_ERR_STATE`): Invalid handle/spec lifecycle state.
   - `-3` (`SWG_ERR_IO`): Capsule or file I/O error.
-  - `-4` (`SWG_ERR_NO_FALLBACK`): Gate refused GPU and `SWG_FALLBACK=none` (fail closed).
+  - `-4` (`SWG_ERR_NO_FALLBACK`): Fail-closed refusal or run-time abandonment under `SWG_FALLBACK=none` (no solver completed this dispatch, no Fortran fallback ran, no scored wave outputs; a device attempt may have occurred before abandonment; ignore `"backend": "fortran"`).
   - `-5` (`SWG_ERR_ADMISSION`): Admission or resource check failed.
   - `-6` (`SWG_ERR_FORMAT`): Malformed capsule/format.
   - `-7` (`SWG_ERR_INTERNAL`): Internal solver error.

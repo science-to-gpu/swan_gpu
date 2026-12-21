@@ -47,6 +47,8 @@ import tempfile
 import threading
 import time
 
+sys.dont_write_bytecode = True   # never write __pycache__/*.pyc (incl. inside sealed exports)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 THIS = os.path.abspath(__file__)
 REPO = os.path.dirname(HERE)
@@ -846,7 +848,7 @@ def gpu_phase(a, pre, log):
     args["inner_out"] = outf
     atomic_dump_json(args, argf)
     cmd = ["setsid", "-w", a.gpu_run, "--label", a.label, "--timeout", str(tmo), "--wait", str(a.lock_wait), "--",
-           sys.executable, "-I", THIS, "--gpu-inner", argf]
+           sys.executable, "-I", "-B", THIS, "--gpu-inner", argf]
     log(f"GPU phase: one locked child (timeout {tmo} s, lock wait <= {a.lock_wait} s)")
     rc, o = run(cmd, timeout=tmo + a.lock_wait + 120)
     sys.stdout.write(o if o.endswith("\n") or not o else o + "\n")
@@ -1401,17 +1403,17 @@ def selftest():
     probe("idle.desktop_only_ok", judge_idle([["11", "/usr/bin/gjs", "136"], ["12", "ptyxis", "20"]])[0])
     probe("idle.empty_ok", judge_idle([])[0])
     probe("idle.foreign_refused", not judge_idle([["11", "/usr/bin/gjs", "136"], ["99", "/x/m1pos_bench", "1100"]])[0])
-    # R3 A1: verbatim .39 pre-run rows (pre_run_nvidia_smi_220354Z.txt, user path sanitized) -> desktop GPU children
+    # R3 A1: synthetic desktop GPU-process rows (driver 595+ long Wayland argv, sanitized user path) -> desktop GPU children
     v39 = [
-        ['9602', '/opt/Signal/signal-desktop --type=gpu-process --gpu-recent-crash-count=0 --ozone-platform=wayland --render-node-override=/dev/dri/renderD128 --enable-crash-reporter=47264743-0c54-4076-ad73-d93c6a058236?no_channel --user-data-dir=/home/u/.config/Signal --gpu-preferences=YAAAAAAAAAAgAQAEAAAAAAAAAAAAAGAASAAAAAAAAAABAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAMAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAMAAAAAQAAAAAAAAAAAAAACAAAAAAAAAAIAAAAAAAAAA== --shared-files --field-trial-handle=3?i?10209769716781767198?17931577151913641901?262144 --enable-features=GlobalShortcutsPortalPreferredTrigger?PdfUseShowSaveFilePicker --disable-features=DropInputEventsWhilePaintHolding?HardwareMediaKeyHandling?LocalNetworkAccessChecks?ScreenAIOCREnabled?SpareRendererForSitePerProcess?TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=7?i?9979112460247938666?9355585777857172961?4 --trace-process-track-uuid=3190708988185955192', '146'],
-        ['2189130', '/opt/google/chrome/chrome --type=gpu-process --gpu-recent-crash-count=0 --ozone-platform=wayland --render-node-override=/dev/dri/renderD128 --crashpad-handler-pid=2189073 --enable-crash-reporter=? --change-stack-guard-on-fork=enable --gpu-preferences=YAAAAAAAAACgAACBAAAAAAAAAAAAAGAASAAAAAAAAAABAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAMAAAAAQAAAAAAAAAAAAAACAAAAAAAAAAIAAAAAAAAAA== --shared-files --metrics-shmem-handle=4?i?6267643779640128381?16822666736912822942?262144 --field-trial-handle=3?i?6266631906381440202?6346086632712906343?262144 --variations-seed-version=20261204-170053.232000-production --pseudonymization-salt-handle=7?i?15768786472885355456?1130005469908718941?4 --trace-process-track-uuid=3190708988185955192', '344'],
-        ['2216887', '/usr/lib/claude-desktop/claude-desktop --type=gpu-process --gpu-recent-crash-count=0 --ozone-platform=wayland --render-node-override=/dev/dri/renderD128 --crashpad-handler-pid=2216831 --enable-crash-reporter=6ee187a9-cd64-41f6-bab2-66340ebf2865?no_channel --user-data-dir=/home/u/.config/Claude --gpu-preferences=YAAAAAAAAAAgAQAEAAAAAAAAAAAAAGAASAAAAAAAAAABAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAMAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAMAAAAAQAAAAAAAAAAAAAACAAAAAAAAAAIAAAAAAAAAA== --shared-files --field-trial-handle=3?i?8561860509556701046?17599975809232255609?262144 --enable-features=DocumentPolicyIncludeJSCallStacksInCrashReports?GlobalShortcutsPortal?GlobalShortcutsPortalPreferredTrigger?IsolatesPriorityUseProcessPriority?PdfUseShowSaveFilePicker --disable-features=BackForwardCache?DocumentIsolationPolicy?DocumentPictureInPictureAPI?DropInputEventsWhilePaintHolding?FileSystemAccessLocal?LocalNetworkAccessChecks?ScreenAIOCREnabled?SharedWorkerExtendedLifetime?SpareRendererForSitePerProcess?TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=7?i?9292526631651188918?14817980816974839037?4 --trace-process-track-uuid=3190708988185955192 --disable-logging', '480'],
+        ['1001', '/usr/bin/signal-desktop --type=gpu-process --gpu-recent-crash-count=0 --ozone-platform=wayland --render-node-override=/dev/dri/renderD128 --user-data-dir=/home/u/.config/AppA --shared-files --enable-features=SyntheticPortalA?SyntheticPickerB --disable-features=SyntheticFeatureC?SyntheticFeatureD --synthetic-handle=3?i?placeholder_a?placeholder_b?262144', '146'],
+        ['1002', '/opt/google/chrome/chrome --type=gpu-process --gpu-recent-crash-count=0 --ozone-platform=wayland --render-node-override=/dev/dri/renderD128 --change-stack-guard-on-fork=enable --shared-files --synthetic-payload=synthetic_placeholder_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --synthetic-handle=4?i?placeholder_c?placeholder_d?262144', '344'],
+        ['1003', '/usr/bin/claude-desktop --type=gpu-process --gpu-recent-crash-count=0 --ozone-platform=wayland --render-node-override=/dev/dri/renderD128 --user-data-dir=/home/u/.config/AppB --shared-files --enable-features=SyntheticPortalA?SyntheticPriorityB --disable-features=SyntheticFeatureE?SyntheticFeatureF --synthetic-handle=7?i?placeholder_e?placeholder_f?4 --disable-logging', '480'],
     ]
     ok39, f39, d39 = judge_idle(v39)
-    probe("idle.v39_verbatim_desktop_ok", ok39 and not f39 and len(d39) == 3
+    probe("idle.v39_synthetic_desktop_ok", ok39 and not f39 and len(d39) == 3
           and all(e["wayland_gpu_process"] is True and "/home/u/" not in json.dumps(e) for e in d39)
-          and [e["exe"] for e in d39] == ["/opt/Signal/signal-desktop", "/opt/google/chrome/chrome",
-                                          "/usr/lib/claude-desktop/claude-desktop"])
+          and [e["exe"] for e in d39] == ["/usr/bin/signal-desktop", "/opt/google/chrome/chrome",
+                                          "/usr/bin/claude-desktop"])
     probe("idle.receipt_never_leaks_home",
           "/home/u/" not in json.dumps(judge_idle([["99", "/home/u/b/m1pos_bench --batch 8", "5"]])))
     W = " --type=gpu-process --ozone-platform=wayland --render-node-override=/dev/dri/renderD128"
@@ -1464,7 +1466,7 @@ def selftest():
           and not judge_idle([["21", "/opt/google/chrome/chrome --test-type=browser" + W, "344"]])[0]
           and not judge_idle([["21", "/opt/google/chrome/chrome --webdriver-port=1" + W, "344"]])[0]
           and not judge_idle([["21", "/opt/google/chrome/chrome --remote-debugging-port" + W, "344"]])[0])
-    probe("idle.r4_v39_verbatim_still_ok", judge_idle(v39)[0])
+    probe("idle.r4_v39_synthetic_still_ok", judge_idle(v39)[0])
     # R5 P3-1: path-bearing compositor names are normalized and prefix-checked BEFORE the DESKTOP_APPS lookup
     probe("idle.r5_compositor_traversal_refused", not judge_idle([["21", "/opt/../../tmp/gjs", "344"]])[0])
     probe("idle.r5_compositor_tmp_refused", not judge_idle([["21", "/tmp/gjs", "344"]])[0])
@@ -1475,7 +1477,7 @@ def selftest():
     probe("idle.r5_compositor_system_path_ok", judge_idle([["21", "/usr/bin/gjs", "136"]])[0])
     probe("idle.r5_compositor_bare_name_ok", judge_idle([["12", "ptyxis", "20"]])[0]
           and judge_idle([["12", "gnome-shell", "20"]])[0] and not judge_idle([["12", "ptyxis --x", "20"]])[0])
-    probe("idle.r5_v39_verbatim_still_ok", judge_idle(v39)[0] and len(judge_idle(v39)[2]) == 3)
+    probe("idle.r5_v39_synthetic_still_ok", judge_idle(v39)[0] and len(judge_idle(v39)[2]) == 3)
     # R5 P3-2: loss-free CSV parsing of process_name (commas and spaces kept verbatim)
     raw = "42, /tmp/build, local/m1pos_bench --flag a, b, 1000"
     probe("smi.r5_csv_process_name_verbatim",
@@ -1736,7 +1738,7 @@ def selftest():
             ex = required_exes(ns.root, ns.build, receipt)
             atomic_dump_json({"ident": prestage_ident(ns, ex, sha256(ser)), "capsule_sha256": sha256(capf), "serial_wall_s": 20.0,
                               "serial_outputs_sha256": so, "savepoint": None, "savepoint_bytes": 0}, os.path.join(work, "prestage.json"))
-            r = subprocess.run([sys.executable, "-I", THIS, "--root", root, "--build", build, "--work", work, "--case", "haringvliet01",
+            r = subprocess.run([sys.executable, "-I", "-B", THIS, "--root", root, "--build", build, "--work", work, "--case", "haringvliet01",
                                 "--prestage-only", "--allow-dirty", "--cpus", "0", "--timing-cpu", "0", "--ref-receipt", receipt],
                                capture_output=True, text=True, timeout=120)
             return r.returncode, r.stdout + r.stderr

@@ -160,7 +160,7 @@ __device__ inline void adddis(Slot& z,const M1PosParams& mp,const Data& a,const 
 
 // SWAN 41.51 swancom1.ftn:3289-3542 SWOMPU, :7293-7630 SOURCE.
 // Pre supplies only the owner. Post supplies all completed upstream reads.
-template<bool Backward>
+template<bool Backward,bool Fast=false>
 __device__ inline void replay(const Data& a,Slot& z,const M1PosParams& mp,
     const TTaskGeom& g,const TTaskState& st,int sweep,bool predictor,Epoch pre,Epoch post) {
   using namespace phys;
@@ -177,6 +177,10 @@ __device__ inline void replay(const Data& a,Slot& z,const M1PosParams& mp,
   lane.for_bins(mp.ncols_dev,[&](int c) {
     col(c)=(!sweep&&((a.zero>>c)&1u))?0.f:pre.col[c*n+p];
   });
+  if constexpr(Backward) if(lane.leader()) {
+    z.cta_shifted=z.cta_clamped=z.cta_max_ratio=z.cta_philim=0;
+    z.cta_dia_floor=z.cta_dcta_floor=z.cta_bb_zero=0;
+  }
   lane.for_bins(D,[&](int d){ z.mask[d]=t_anybin(cg[0],ec[d],es[d],g.rdx,g.rdy); });
   lane.barrier();
   lane.for_bins(nb,[&](int j) {
@@ -197,7 +201,7 @@ __device__ inline void replay(const Data& a,Slot& z,const M1PosParams& mp,
   real dep=a.dep[p];
   auto ac=[&](int d,int i){return z.old[i*D+d];};
   // WINDP2 swancom3.ftn:1300-1333. Preserve the IDDUM reduction.
-  if(mp.iwind==2) {
+  if constexpr(!Fast) if(mp.iwind==2) {
     lane.for_bins(m,[&](int i) {
       real sum=0;
       for(int r=wp->idwmin;r<=wp->idwmax;++r) sum+=ac(w_wrap(r,D),i);
@@ -221,13 +225,13 @@ __device__ inline void replay(const Data& a,Slot& z,const M1PosParams& mp,
     if(mp.isurf&&z.etot>0) col(kColQB)=frabre(z.hm,z.etot,mp.kteta,&arm);
     z.qb=col(kColQB);
     z.surf=mp.isurf?ssurf_scalars(z.etot,z.hm,z.qb,w.sigm01,mp.kteta,a.alpha,mp.pi):SurfScalars{};
-    if(mp.ibot>=2) {
+    if constexpr(!Fast) if(mp.ibot>=2) {
       real abr=z.ab2>0?sqrtf(2.f*z.ab2):.001f;
       auto c=m1_sbot_cfbot(mp.ibot,a.friction[p],mp.pbot4,ubot,abr,mp.grav);
       if(c.noconv) add(a.counts->newton);
       z.cfbot=c.cfbot;
     }
-    if(mp.iwind==2) {
+    if constexpr(!Fast) if(mp.iwind==2) {
       z.start=m-1;
       z.facint=0;
       z.crossed=false;
@@ -251,21 +255,26 @@ __device__ inline void replay(const Data& a,Slot& z,const M1PosParams& mp,
   lane.barrier();
   bool cap=mp.iwcap&&swcap7_active(z.etot,w,false);
   lane.for_bins(m,[&](int i) {
-    if(mp.iwind==2) z.f[i].alim=wndpar_alim1d<M>(z.alpm,kw[i],cg[i],a.sig[i],a.sigpkd[p]);
+    if constexpr(!Fast) if(mp.iwind==2) z.f[i].alim=wndpar_alim1d<M>(z.alpm,kw[i],cg[i],a.sig[i],a.sigpkd[p]);
+    else if(mp.limiter) z.f[i].alim=fabsf(mp.pn20*.0081f/(2.f*a.sig[i]*(kw[i]*kw[i]*kw[i])*cg[i]));
+    if constexpr(Fast) if(mp.limiter) z.f[i].alim=fabsf(mp.pn20*.0081f/(2.f*a.sig[i]*(kw[i]*kw[i]*kw[i])*cg[i]));
+    if(wp&&mp.iwind==5) z.f[i].wind=swind5_temp3(uf,kw[i],a.sig[i],mp.iwcap);
     z.f[i].cap=0;
     if(!cap) return;
-    if(mp.iwcap==7) {
+    if(Fast||mp.iwcap==7) {
       bool frozen=mp.frozen_p&&a.hp;
       int j=p*m+i;
       if constexpr(Backward) {
-        real ef=0;
-        for(int d=0;d<D;++d) ef+=ac(d,i)*a.sig[i]*mp.pi2*mp.ddir;
-        real bb=(1.f/mp.pi2)*cg[i]*(kw[i]*kw[i]*kw[i])*ef/mp.brkd;
-        if(bb<=0) add(a.counts->bb_zero);
+        if(z.f[i].l<1.e-20f) {
+          real ef=0;
+          for(int d=0;d<D;++d) ef+=ac(d,i)*a.sig[i]*mp.pi2*mp.ddir;
+          real bb=(1.f/mp.pi2)*cg[i]*(kw[i]*kw[i]*kw[i])*ef/mp.brkd;
+          if(bb<=0) add_cta(z.cta_bb_zero);
+        }
       }
       z.f[i].cap=swcap7_wcap<M>(ac,i,D,a.sig[i],kw[i],cg[i],uf,z.etot,w,mp.pi2,mp.ddir,mp.grav,
         mp.pwcap1,mp.brkd,frozen,frozen?a.hp[j]:0.f,frozen?a.fp[j]:0.f,frozen?a.f2[j]:0.f);
-    } else {
+    } else if constexpr(!Fast) {
       real stp=w.km_wam*sqrtf(z.etot);
       real term=M::powf(stp/sqrtf(mp.pwcap2),2.f*mp.pwcap9);
       real kr=kw[i]/w.km_wam;
@@ -276,7 +285,7 @@ __device__ inline void replay(const Data& a,Slot& z,const M1PosParams& mp,
   DctaPrepared dcta{};
   Snl2Prepared dia{};
   unsigned events=0;
-  if(mp.itriad==1)
+  if constexpr(!Fast) if(mp.itriad==1)
     events|=lta_prepare(lane,mp.triad,D,m,ac,a.sig,&a.qtl2[p*2*m],
                          w.sigm01,z.urs,z.biph,L,H,z.tri,z.work,&lta);
   if(mp.itriad==5)
@@ -289,7 +298,9 @@ __device__ inline void replay(const Data& a,Slot& z,const M1PosParams& mp,
     z.lta=lta; z.dcta=dcta; z.dia=dia;
     if(events&kNlEvUncovered) add(a.counts->invalid);
   }
-  lane.for_bins(nb,[&](int j){ z.solved[j]=z.old[j]; if(mp.ladds) z.terms[j]={}; });
+  if(Backward||z.capped||z.solved!=z.predicted||(!Fast&&mp.ladds)) {
+    lane.for_bins(nb,[&](int j){ z.solved[j]=z.old[j]; if constexpr(!Fast) if(mp.ladds) z.terms[j]={}; });
+  }
   lane.barrier();
   bool sord=st.flags&kTSordup,zero=st.flags&kTCadZero;
   real facta=mp.pwind1*mp.pi*(mp.pwind9*mp.pwind9)*(mp.pwind11*mp.pwind11)/(mp.grav*mp.grav);
@@ -305,12 +316,6 @@ __device__ inline void replay(const Data& a,Slot& z,const M1PosParams& mp,
     } else h.cx=h.cy=h.ca=real(0);
   });
   lane.barrier();
-  lane.for_bins(nb,[&](int j) {
-    int i=j/D,d=j%D;
-    auto& h=z.f[i];
-    z.cad[j]=zero?real(0):h.ca*(es[d]*h.cx-ec[d]*h.cy);
-  });
-  lane.barrier();
   lane.for_bins(m*N,[&](int off) {
       int i=off/N,r=off%N,d=dir(L,r,D),j=i*D+d;
       auto& h=z.f[i];
@@ -320,7 +325,7 @@ __device__ inline void replay(const Data& a,Slot& z,const M1PosParams& mp,
       real v=z.old[j];
       if(mp.ibot&&a.sbot[p*m+i].on) {
         real fac=a.facb[p*m+i];
-        if(mp.ibot>=2) fac=z.cfbot*fac;
+        if constexpr(!Fast) if(mp.ibot>=2) fac=z.cfbot*fac;
         y.d=y.d+fac;
         c.d1b=c.d1b+fac;
       }
@@ -328,35 +333,40 @@ __device__ inline void replay(const Data& a,Slot& z,const M1PosParams& mp,
       if(wp) {
         bool in=w_in_range(d,wp->idwmin,wp->idwmax,D);
         real co=ec[d]*a.wind[p].ct+es[d]*a.wind[p].st;
-        if(mp.iwind==2) {
-          if(in) {
-            real dd=mp.dirdis_pow?a.dirdis[p*D+d]:real(2)/mp.pi*(co*co);
-            c.alim=h.alim*dd;
-            c.grow=v<=c.alim;
+        if constexpr(!Fast) {
+          if(mp.iwind==2) {
+            if(in) {
+              real dd=mp.dirdis_pow?a.dirdis[p*D+d]:real(2)/mp.pi*(co*co);
+              c.alim=h.alim*dd;
+              c.grow=v<=c.alim;
+            }
+            auto wind=wndpar_bin(c.grow,v,c.alim,co,sig,a.sigpkd[p],a.wind[p].speed,kw[i],
+              facta,2.f*mp.pi,mp.pwind2,mp.pwind3,mp.pwind4,mp.pwind9,mp.grav);
+            y.r=y.r+wind.exp_; y.d=y.d+wind.imp_;
+            c.g0=c.g0+wind.exp_; c.g1=c.g1-wind.imp_;
+          } else if(in) {
+            real rate;
+            if(mp.iwind==3) {
+              real pr=0.25f*mp.pwind9*((28.f*uf*(kw[i]/sig))*co-1.f)*sig;
+              rate=pr>real(0)?pr:real(0);
+            } else rate=swind5_swineb(h.wind,co,sig,mp.iwcap);
+            y.r=y.r+rate*v;
+            c.g0=c.g0+rate*v;
           }
-
-          auto wind=wndpar_bin(c.grow,v,c.alim,co,sig,a.sigpkd[p],a.wind[p].speed,kw[i],
-            facta,2.f*mp.pi,mp.pwind2,mp.pwind3,mp.pwind4,mp.pwind9,mp.grav);
-          y.r=y.r+wind.exp_; y.d=y.d+wind.imp_;
-          c.g0=c.g0+wind.exp_; c.g1=c.g1-wind.imp_;
         } else if(in) {
-          real rate;
-          if(mp.iwind==3) {
-            real pr=0.25f*mp.pwind9*((28.f*uf*(kw[i]/sig))*co-1.f)*sig;
-            rate=pr>real(0)?pr:real(0);
-          } else rate=swind5_swineb(swind5_temp3(uf,kw[i],sig,mp.iwcap),co,sig,mp.iwcap);
+          real rate=swind5_swineb(h.wind,co,sig,mp.iwcap);
           y.r=y.r+rate*v;
           c.g0=c.g0+rate*v;
         }
       }
       if(cap) y.d=y.d+h.cap;
-      if(z.lta.active) lta_bin(mp.triad,z.lta,D,d,i,sig,cg[i],v,y.r,y.d,c.r0t,c.r1t);
-      if constexpr(Backward) if(z.dcta.active&&v<1.e-18f) add(a.counts->dcta_floor);
+      if constexpr(!Fast) if(z.lta.active) lta_bin(mp.triad,z.lta,D,d,i,sig,cg[i],v,y.r,y.d,c.r0t,c.r1t);
+      if constexpr(Backward) if(z.dcta.active&&v<1.e-18f) add_cta(z.cta_dcta_floor);
       if(z.dcta.active) dcta_bin(z.dcta,D,d,i,cg[i],v,y.r,y.d,c.r0t,c.r1t);
       if(z.dia.active) {
         bool floor=false;
         snl2_bin(mp.snl2,z.dia,i+1,L+r,sig,v,y.r,y.d,c.r0q,c.r1q,&floor);
-        if constexpr(Backward) if(floor||(c.r0q==0&&v*(sig*mp.snl2.jacobi)<=1.e-18f)) add(a.counts->dia_floor);
+        if constexpr(Backward) if(floor||(c.r0q==0&&v*(sig*mp.snl2.jacobi)<=1.e-18f)) add_cta(z.cta_dia_floor);
       }
       auto edge=[&](int q) {
         return action_edge(g,(q==2||q==6),a.cg[(g.k[q]-1)*m+i],ec[d],es[d],up(q,j),q>=5);
@@ -378,7 +388,8 @@ __device__ inline void replay(const Data& a,Slot& z,const M1PosParams& mp,
       if(z.mask[d]) {
         bool hasl=mp.fulcir||d>0,hasr=mp.fulcir||d<D-1;
         int dl=(d+D-1)%D,dr=(d+1)%D;
-        real mid=z.cad[j],left=hasl?z.cad[i*D+dl]:mid,right=hasr?z.cad[i*D+dr]:mid;
+        auto cad_at=[&](int dd){return zero?real(0):h.ca*(es[dd]*h.cx-ec[dd]*h.cy);};
+        real mid=cad_at(d),left=hasl?cad_at(dl):mid,right=hasr?cad_at(dr):mid;
         Side lo=side(a.params,left,mid),hi=side(a.params,mid,right);
         real r1{},r2{},d1=-lo.right*mid,d2=hi.left*mid;
         if(!hasl&&mid<real(0)) d1=-lo.left*left-lo.right*mid;
@@ -400,7 +411,7 @@ __device__ inline void replay(const Data& a,Slot& z,const M1PosParams& mp,
         z.tmp[i*z.W+r].d=y.d;
         z.tmp[i*z.W+r].shift=c.r1q;
       }
-      if(mp.ladds||mp.iwind==2) z.terms[j]=c;
+      if constexpr(!Fast) if(mp.ladds||mp.iwind==2) z.terms[j]=c;
   });
   lane.barrier();
   lane.for_bins(m,[&](int i) {
@@ -417,22 +428,24 @@ __device__ inline void replay(const Data& a,Slot& z,const M1PosParams& mp,
     }
   });
   lane.barrier();
-  if(mp.ladds&&lane.leader()) adddis(z,mp,a,st);
-  lane.barrier();
+  if constexpr(!Fast) {
+    if(mp.ladds&&lane.leader()) adddis(z,mp,a,st);
+    lane.barrier();
+  }
 }
 
 // swancom1.ftn PHILIM, swancom3.ftn WINDP3.
+template<bool Fast=false>
 __device__ inline real output(const Data& a,const Slot& z,const M1PosParams& mp,
                               int p,int i,int d,int L,int H) {
   int j=i*z.nd+d;
   real x=z.solved[j];
   if(mp.limiter&&z.mask[d]) {
-    int o=p*z.nf+i;
-    real k=a.k[o],lim=fabsf(mp.pn20*.0081f/(2.f*a.sig[i]*(k*k*k)*a.cg[o]));
+    real lim=z.f[i].alim;
     if(x>z.old[j]+lim) x=z.old[j]+lim;
     if(z.qb<mp.pn28&&x<z.old[j]-lim) x=z.old[j]-lim;
   }
-  if(mp.iwind==2&&phys::t_in_sector(d+1,L,H,z.nd)) {
+  if constexpr(!Fast) if(mp.iwind==2&&phys::t_in_sector(d+1,L,H,z.nd)) {
     auto& c=z.terms[j];
     if(c.grow?x>c.alim:x<c.alim) x=c.alim;
   }

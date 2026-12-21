@@ -79,63 +79,254 @@ struct Saved {
   std::vector<cpu::X> starts;
   int K;
 };
+#ifdef SWG_ADJ_CUDA
+struct CachedCuda {
+  int B=0,G=0;
+  unsigned obs=0;
+  std::vector<int> groups;
+  Inputs ex_inputs,res_inputs;
+  bool ex_valid=false,res_valid=false;
+  // Destruction order: engine destroyed BEFORE requests/epochs (preserves ex->tab_).
+  std::vector<std::shared_ptr<Epoch>> create_epochs;
+  std::vector<std::shared_ptr<Epoch>> current_epochs;
+  std::vector<cpu::Request> current_requests;
+  std::unique_ptr<gpu::Engine> engine;
+};
+#endif
 struct Lease {
   const Deck& d;
   int B,G;
   unsigned params,obs;
   std::vector<int> groups;
-  std::vector<std::unique_ptr<Epoch>> epochs;
+  std::vector<std::shared_ptr<Epoch>> epochs;
   std::vector<cpu::Request> requests;
   std::vector<Saved> saved;
+  bool recycle_ok=true;
 #ifdef SWG_ADJ_CUDA
+  std::unique_ptr<CachedCuda> cached;
   std::vector<std::unique_ptr<gpu::Engine>> engines;
+  Lease(const Deck& deck,const SwgAdjForwardRequest& r,std::unique_ptr<CachedCuda> reuse=nullptr)
+      :d(deck),B(r.batch_size),G(r.n_groups),params(r.param_mask),obs(r.obs_mask),groups(B),
+       cached(std::move(reuse)) {
+#else
+  Lease(const Deck& deck,const SwgAdjForwardRequest& r)
+      :d(deck),B(r.batch_size),G(r.n_groups),params(r.param_mask),obs(r.obs_mask),groups(B) {
 #endif
-  Lease(const Deck& deck,const SwgAdjForwardRequest& r):d(deck),B(r.batch_size),G(r.n_groups),
-      params(r.param_mask),obs(r.obs_mask),groups(B) {
     for(int j=0;j<B;++j) {
       int g=r.case_groups?r.case_groups[j]:(G==1?0:j);
       valid(g>=0&&g<G,"case group");
       supported(!deck.cfg.backend||!deck.tile(G)||g==j,"tiled groups must be canonical");
       groups[j]=g;
     }
-  }
-  void prepare(const Inputs& values) {
-    for(int j=0;j<B;++j) epochs.emplace_back(std::make_unique<Epoch>(d,values,j,groups[j]));
 #ifdef SWG_ADJ_CUDA
-    if(d.cfg.backend&&B>1&&!d.tile(G)) {
-      auto& first=*epochs.front();
-      M1PosRebindTemplate tpl;
-      std::string err;
-      supported(m1pos_rebind_template_build(first.in,&first.tables,&tpl,&err),err);
-      for(int j=1;j<B;++j) {
-        auto& e=*epochs[j];
-        M1PosRebindScratch scratch;
-        supported(m1pos_fast_rebind(tpl,e.in,{},&e.tables,&scratch,&err),err);
-      }
+    if(cached&&(deck.tile(G)||!deck.cfg.backend||cached->B!=B||cached->G!=G||
+                cached->obs!=obs||cached->groups!=groups)) {
+      cached.reset();
     }
 #endif
-    for(auto& e:epochs) {
-      e->finish();
-      auto o=d.options(G);
-      cpu::Request req{*e->model,{},o.K,o.tape==gpu::Tape::Binomial?o.starts:0};
-      req.linear.mode=o.mode; req.convention=d.convention; req.monitor_increments=true;
-      for(int i=0;i<9;++i) if(obs&(1u<<i))
-        for(int p:d.roi) req.loss.push_back({{Quantity(i),p},0});
-      requests.push_back(std::move(req));
+  }
+
+  std::vector<cpu::Seed> build_loss() const {
+    std::vector<cpu::Seed> loss;
+    for(int i=0;i<9;++i) if(obs&(1u<<i))
+      for(int p:d.roi) loss.push_back({{Quantity(i),p},0});
+    return loss;
+  }
+
+  std::vector<std::shared_ptr<Epoch>> build_epochs(const Inputs& values) const {
+    std::vector<std::shared_ptr<Epoch>> out(B);
+    std::vector<int> rep(G,-1);
+    const size_t n=d.in.t.mcgrd,nb=d.in.t.nbins(),nbc=d.base->boundary.size();
+    const size_t wind_stride=values[3].empty()?0:(d.cfg.varwi?2*n:2);
+    const size_t bc_stride=values[4].empty()?0:(nbc*nb);
+    const size_t init_stride=values[5].empty()?0:(n*nb);
+    for(int j=0;j<B;++j) {
+      int g=groups[j];
+      if(rep[g]<0) {
+        out[j]=std::make_shared<Epoch>(d,values,j,g);
+        rep[g]=j;
+      } else {
+        int r=rep[g];
+        bool wind_diff=wind_stride&&!same_slice(values[3],size_t(j)*wind_stride,size_t(r)*wind_stride,wind_stride);
+        bool bc_diff=bc_stride&&!same_slice(values[4],size_t(j)*bc_stride,size_t(r)*bc_stride,bc_stride);
+        bool init_diff=init_stride&&!same_slice(values[5],size_t(j)*init_stride,size_t(r)*init_stride,init_stride);
+        if(!wind_diff&&!bc_diff&&!init_diff) out[j]=out[r];
+        else out[j]=std::make_shared<Epoch>(d,*out[r],values,j,wind_diff);
+      }
     }
+    // Common-template fallback for untiled G > 1 when group schedule tokens
+    // diverge or are zero (e.g. a group fell back from deck.rebind_tpl).
+    if(d.cfg.backend&&!d.tile(G)&&G>1) {
+      uint64_t tok0=out[0]->tables.sched_token;
+      bool aligned=tok0!=0;
+      for(int j=1;j<B&&aligned;++j) aligned=(out[j]->tables.sched_token==tok0);
+      if(!aligned) {
+        M1PosRebindTemplate tpl;
+        M1PosRebindScratch scratch;
+        std::string err;
+        supported(m1pos_rebind_template_build(out[0]->in,&out[0]->tables,&tpl,&err),err);
+        for(int g=0;g<G;++g) {
+          int r=rep[g];
+          if(r<0||r==0) continue;
+          supported(m1pos_fast_rebind(tpl,out[r]->in,{},&out[r]->tables,&scratch,&err),err);
+        }
+        for(int j=0;j<B;++j) {
+          int r=rep[groups[j]];
+          if(j==r||out[j]==out[r]) continue;
+          out[j]->tables=out[r]->tables;
+          if(out[j]->in.t.iwind&&!values[3].empty()) {
+            auto& in=out[j]->in;
+            const float* wx=in.varwi?in.t.col(in.jwx2):nullptr;
+            const float* wy=in.varwi?in.t.col(in.jwy2):nullptr;
+            supported(build_m1pos_forcing(in,out[j]->tables.t,wx,wy,in.u10,in.wdic,in.varwi!=0,&out[j]->tables.forcing,&err),err);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  std::vector<cpu::Request> build_requests(const std::vector<std::shared_ptr<Epoch>>& eps) const {
+    auto o=d.options(G);
+    auto loss=build_loss();
+    std::vector<cpu::Request> out;
+    out.reserve(eps.size());
+    for(auto& e:eps) {
+      e->finish();
+      cpu::Request req{*e->model,loss,o.K,o.tape==gpu::Tape::Binomial?o.starts:0};
+      req.linear.mode=o.mode; req.convention=d.convention; req.monitor_increments=true;
+      out.push_back(std::move(req));
+    }
+    return out;
+  }
+
+  void prepare(const Inputs& values,bool retain=true) {
+#ifdef SWG_ADJ_CUDA
+    if(d.cfg.backend&&!d.tile(G)) {
+      std::vector<std::shared_ptr<Epoch>> built;
+      if(cached&&cached->ex_valid) {
+        if(same_inputs(values,cached->ex_inputs)) {
+          if(retain&&(!cached->engine->has_resident()||!cached->res_valid||!same_inputs(values,cached->res_inputs))) {
+            if(cached->current_requests.empty()) cached->current_requests=build_requests(cached->current_epochs);
+            if(cached->engine->sync_resident(cached->current_requests)) {
+              cached->res_inputs=values; cached->res_valid=true;
+            } else {
+              built=cached->current_epochs;
+              cached.reset();
+            }
+          }
+          if(cached) return;
+        } else {
+          built=build_epochs(values);
+          bool depth_chg=!same_vec(values[0],cached->ex_inputs[0])||!same_vec(values[1],cached->ex_inputs[1])||
+                         (!same_vec(values[2],cached->ex_inputs[2])&&(d.in.varfr||d.in.t.ibot==1));
+          bool params_cf_chg=!same_vec(values[2],cached->ex_inputs[2])&&!d.in.varfr&&d.in.t.ibot>1;
+          bool wind_chg=!same_vec(values[3],cached->ex_inputs[3]);
+          bool ac2_chg=!same_vec(values[4],cached->ex_inputs[4])||!same_vec(values[5],cached->ex_inputs[5]);
+          bool psurf_chg=!same_vec(values[6],cached->ex_inputs[6]);
+          std::vector<const M1PosInput*> ins(B);
+          std::vector<const M1PosTables*> tabs(B);
+          for(int j=0;j<B;++j) { ins[j]=&built[j]->in; tabs[j]=&built[j]->tables; }
+          std::string why;
+          bool ok=!psurf_chg&&!params_cf_chg&&
+                  cached->engine->try_update_forward(ins,tabs,depth_chg,wind_chg,ac2_chg,&why);
+          if(ok) {
+            cached->current_epochs=built;
+            cached->current_requests.clear();
+            cached->ex_inputs=values;
+            cached->res_valid=false;
+            if(retain) {
+              cached->current_requests=build_requests(cached->current_epochs);
+              if(cached->engine->sync_resident(cached->current_requests)) {
+                cached->res_inputs=values; cached->res_valid=true;
+              } else ok=false;
+            }
+          }
+          if(ok) return;
+          cached.reset();
+        }
+      }
+      if(built.empty()) built=build_epochs(values);
+      auto c=std::make_unique<CachedCuda>();
+      c->B=B; c->G=G; c->obs=obs; c->groups=groups;
+      c->create_epochs=built;
+      c->current_epochs=built;
+      c->ex_inputs=values;
+      c->ex_valid=true;
+      auto o=d.options(G);
+      o.group_map=groups.data();
+      if(retain) {
+        c->current_requests=build_requests(c->current_epochs);
+        c->engine=std::make_unique<gpu::Engine>(c->current_requests,o);
+        c->res_inputs=values; c->res_valid=true;
+      } else {
+        std::vector<const M1PosInput*> ins(B);
+        std::vector<const M1PosTables*> tabs(B);
+        for(int j=0;j<B;++j) { ins[j]=&built[j]->in; tabs[j]=&built[j]->tables; }
+        auto loss=build_loss();
+        auto& b0=built[0]->tables;
+        gpu::Footprint fp;
+        if(b0.t.max_width==d.tables.t.max_width&&b0.ws_reals==d.tables.ws_reals&&
+           b0.t.max_sector_dirs==d.tables.t.max_sector_dirs&&
+           !std::memcmp(&b0.base,&d.tables.base,sizeof(b0.base))) {
+          fp=gpu::footprint(*d.base,B,int(loss.size()),o);
+        } else {
+          built[0]->finish();
+          fp=gpu::footprint(*built[0]->model,B,int(loss.size()),o);
+        }
+        o.lazy_resident=true;
+        c->engine=std::make_unique<gpu::Engine>(ins,tabs,loss,d.convention,fp,o);
+      }
+      cached=std::move(c);
+      return;
+    }
+#endif
+    epochs=build_epochs(values);
+#ifdef SWG_ADJ_CUDA
+    if(d.cfg.backend&&d.tile(G)&&!retain) return;
+#endif
+    requests=build_requests(epochs);
   }
   void forward(const Tensors& out,bool retain,Record& log) {
 #ifdef SWG_ADJ_CUDA
     if(d.cfg.backend) {
-      int width=d.tile(G)?1:B;
-      for(int j=0;j<B;j+=width) {
-        std::vector<cpu::Request> tile(requests.begin()+j,requests.begin()+j+width);
-        auto o=d.options(width==B?G:1);
-        if(width==B) o.group_map=groups.data();
+      if(!d.tile(G)) {
+        try {
+          auto metrics=cached->engine->forward(out.bindings(d.plan,0,B,G),retain,log.r.stream_handle_observed);
+          log.collect(metrics,0);
+        } catch(...) { recycle_ok=false; throw; }
+        return;
+      }
+      if(!retain) {
+        auto loss=build_loss();
+        auto o=d.options(1);
+        o.lazy_resident=true;
+        for(int j=0;j<B;++j) {
+          std::vector<const M1PosInput*> ins{&epochs[j]->in};
+          std::vector<const M1PosTables*> tabs{&epochs[j]->tables};
+          auto& bj=epochs[j]->tables;
+          gpu::Footprint fp;
+          if(bj.t.max_width==d.tables.t.max_width&&bj.ws_reals==d.tables.ws_reals&&
+             bj.t.max_sector_dirs==d.tables.t.max_sector_dirs&&
+             !std::memcmp(&bj.base,&d.tables.base,sizeof(bj.base))) {
+            fp=gpu::footprint(*d.base,1,int(loss.size()),o);
+          } else {
+            epochs[j]->finish();
+            fp=gpu::footprint(*epochs[j]->model,1,int(loss.size()),o);
+          }
+          auto engine=std::make_unique<gpu::Engine>(ins,tabs,loss,d.convention,fp,o);
+          auto metrics=engine->forward(out.bindings(d.plan,j,B,G),false,log.r.stream_handle_observed);
+          log.collect(metrics,j);
+        }
+        return;
+      }
+      for(int j=0;j<B;++j) {
+        std::vector<cpu::Request> tile(requests.begin()+j,requests.begin()+j+1);
+        auto o=d.options(1);
         auto engine=std::make_unique<gpu::Engine>(tile,o);
         auto metrics=engine->forward(out.bindings(d.plan,j,B,G),retain,log.r.stream_handle_observed);
         log.collect(metrics,j);
-        if(retain) engines.push_back(std::move(engine));
+        engines.push_back(std::move(engine));
       }
       return;
     }
@@ -177,6 +368,15 @@ struct Lease {
     log.r.g4_terminal_zero=1;
 #ifdef SWG_ADJ_CUDA
     if(d.cfg.backend) {
+      if(!d.tile(G)) {
+        try {
+          auto result=cached->engine->backward(cot.bindings(d.plan,0,B,G),grad.bindings(d.plan,0,B,G,true),
+                                               log.r.stream_handle_observed);
+          log.collect(result,0);
+          require(int(result.stops.size())==B,"incomplete device batch");
+        } catch(...) { recycle_ok=false; throw; }
+        return;
+      }
       int j=0;
       for(auto& engine:engines) {
         auto result=engine->backward(cot.bindings(d.plan,j,B,G),grad.bindings(d.plan,j,B,G,true),

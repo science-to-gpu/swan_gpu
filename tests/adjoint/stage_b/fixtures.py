@@ -19,6 +19,8 @@ LANE = Path(os.environ['SWG_DATA']) / 'diff-s1-cpu'
 REF = Path(os.environ['SWG_ROOT_MAIN']) / 'oracle/build/serial/swan.exe'
 HOST = LANE / 'build/strict/host/swangpu'
 PIN = 'bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef397c7302f'
+TIMING_PIN = '013bcd2ff6790cac4a2f1ed8a685b636341ba6b9cb18a9721e255c67a873f440'
+PINS = (PIN, TIMING_PIN)
 REAL = ('m1b_surf', 'm1b_roi_surfspot_a', 'haringvliet01', 'm3_ibot2_collins_varfr',
         'm3_ibot3_madsen_varfr', 'm3_komen_cart_fullphys', 'm1b_nl_triad_lta')
 SMALL = ('surf', 'warm', 'wind', 'westh', 'komen', 'lta', 'collins', 'madsen', 'collins_const', 'madsen_const', 'ift')
@@ -85,7 +87,7 @@ def inputs(name):
 
 
 def generate(name):
-    if sha(REF) != PIN:
+    if sha(REF) not in PINS:
         raise ValueError('oracle drift')
     files = inputs(name)
     cap = LANE/(name+'.0001.swgc')

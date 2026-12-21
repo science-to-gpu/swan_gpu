@@ -10,11 +10,13 @@ inline void check(cudaError_t status) {
 struct Memory {
   void* device=nullptr;
   void* pinned=nullptr;
-  ~Memory() {
-    if(device) cudaFree(device);
-    if(pinned) cudaFreeHost(pinned);
+  void release() {
+    if(device) { cudaFree(device); device=nullptr; }
+    if(pinned) { cudaFreeHost(pinned); pinned=nullptr; }
   }
+  ~Memory() { release(); }
   void allocate(size_t size,size_t spill) {
+    release();
     check(cudaMalloc(&device,size));
     if(spill) check(cudaHostAlloc(&pinned,spill,cudaHostAllocDefault));
   }
@@ -25,7 +27,10 @@ struct Layout {
   Plan plan;
   char* base;
   size_t limit;
-  explicit Layout(void* ptr=nullptr,size_t bytes=0):base(static_cast<char*>(ptr)),limit(bytes) {}
+  std::vector<char>* stage=nullptr;
+  size_t stage_lo=SIZE_MAX,stage_hi=0;
+  explicit Layout(void* ptr=nullptr,size_t bytes=0,std::vector<char>* host_stage=nullptr)
+      :base(static_cast<char*>(ptr)),limit(bytes),stage(host_stage) {}
   template<class T> T* take(size_t n,const T* init=nullptr) {
     if(!n) return nullptr;
     auto offset=plan.arena;
@@ -33,12 +38,34 @@ struct Layout {
     if(!base) return nullptr;
     require(plan.arena<=limit,"resident arena overflow");
     auto out=reinterpret_cast<T*>(base+offset);
+    if(init) {
 #ifdef SWG_ADJ_TEST_HOST_REPLAY
-    if(init) std::memcpy(out,init,n*sizeof(T));
+      std::memcpy(out,init,n*sizeof(T));
 #else
-    if(init) check(cudaMemcpy(out,init,n*sizeof(T),cudaMemcpyHostToDevice));
+      if(stage) {
+        size_t len=n*sizeof(T);
+        if(stage_lo==SIZE_MAX) stage_lo=offset;
+        require(offset>=stage_lo,"non-monotonic staged layout");
+        size_t rel=offset-stage_lo;
+        if(rel+len>stage->size()) stage->resize(rel+len);
+        std::memcpy(stage->data()+rel,init,len);
+        stage_hi=std::max(stage_hi,offset+len);
+      } else check(cudaMemcpy(out,init,n*sizeof(T),cudaMemcpyHostToDevice));
 #endif
+    }
     return out;
+  }
+  void flush(cudaStream_t stream) {
+#ifndef SWG_ADJ_TEST_HOST_REPLAY
+    if(stage&&stage_lo!=SIZE_MAX&&stage_hi>stage_lo) {
+      check(cudaMemcpyAsync(base+stage_lo,stage->data(),stage_hi-stage_lo,cudaMemcpyHostToDevice,stream));
+      check(cudaStreamSynchronize(stream));
+      stage->clear();
+      stage_lo=SIZE_MAX; stage_hi=0;
+    }
+#else
+    (void)stream;
+#endif
   }
   template<class T> const T* copy(const std::vector<T>& x) { return take(x.size(),x.data()); }
   Slot scratch(const M1PosTables& b) {
@@ -57,6 +84,7 @@ struct Layout {
     z.bk=take<real>(m); z.bcg=take<real>(m);
     auto& t=b.base.triad;
     z.aux=take<real>(2*std::max(m,size_t(std::max(t.lta_rows,0))));
+    z.freq_ids=take<int32_t>(2*m);
     if(b.base.itriad==5) z.bq=take<real>((7+3*size_t(z.W))*size_t(t.msc4d));
     if(b.base.iquad==2) {
       auto g=snl2_compact_geom(b.base.snl2,z.nd);

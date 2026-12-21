@@ -35,7 +35,7 @@ __global__ void terminal(const Data* cases,Epoch end,size_t na,size_t nc,IO io) 
   const int D=t.mdc,m=t.msc;
   auto s=t.sig;
   auto a=end.a+size_t(blockIdx.y)*na+size_t(first)*D*m;
-  auto y=t.bars.x.a+size_t(first)*D*m;
+  auto y=Output?static_cast<real*>(nullptr):(t.bars.x.a+size_t(first)*D*m);
   for(int j=t.offsets[index];j<t.offsets[index+1];++j) {
     auto u=t.seeds[j];
     auto q=u.node.q;

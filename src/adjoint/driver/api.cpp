@@ -11,6 +11,9 @@ namespace {
 struct Engine {
   Deck deck;
   std::mutex mutex;
+#ifdef SWG_ADJ_CUDA
+  std::unique_ptr<CachedCuda> cache;
+#endif
   std::map<SwgAdjLease*,std::unique_ptr<Lease>> leases;
   bool closed=false;
   explicit Engine(const Config& c):deck(c) {}
@@ -111,14 +114,25 @@ template<class Req> int execute(SwgAdjEngine* h,const Req* req,SwgAdjLease* leas
                  (!cfg.host_budget_bytes||plan.host_pinned_bytes<=cfg.host_budget_bytes/copies),
                  Status::oom,"live leases exceed memory budget");
         }
+        auto values=params.download(r.stream_handle);
+#ifdef SWG_ADJ_CUDA
+        std::unique_ptr<CachedCuda> reuse=cfg.backend?std::move(e.cache):nullptr;
+        auto tape=std::make_unique<Lease>(deck,r,std::move(reuse));
+#else
         auto tape=std::make_unique<Lease>(deck,r);
-        tape->prepare(params.download(r.stream_handle));
+#endif
+        tape->prepare(values,r.retain_lease);
         tape->forward(outputs,r.retain_lease,log);
         if(r.retain_lease) {
           auto id=issue<SwgAdjLease>();
           e.leases.emplace(id,std::move(tape));
           *out=id;
         }
+#ifdef SWG_ADJ_CUDA
+        else if(cfg.backend&&tape->recycle_ok&&tape->cached&&!e.cache) {
+          e.cache=std::move(tape->cached);
+        }
+#endif
       } else {
         auto it=e.leases.find(lease);
         ensure(it!=e.leases.end(),Status::lease,"foreign or released lease");
@@ -130,7 +144,12 @@ template<class Req> int execute(SwgAdjEngine* h,const Req* req,SwgAdjLease* leas
         check_telemetry(cfg,log);
         log.begin(spans,r.case_capacity);
         tape.backward(seeds,gradients,log);
-        if(r.release_lease) e.leases.erase(it);
+        if(r.release_lease) {
+#ifdef SWG_ADJ_CUDA
+          if(cfg.backend&&tape.recycle_ok&&tape.cached&&!e.cache) e.cache=std::move(tape.cached);
+#endif
+          e.leases.erase(it);
+        }
       }
     });
     log.finish(rc);
@@ -219,12 +238,21 @@ int32_t swg_adj_wait(SwgAdjEngine* h,uintptr_t stream) {
 }
 int32_t swg_adj_release(SwgAdjEngine* h,SwgAdjLease* lease) {
   return locked(h,[&](Engine& e){
-    swg::adj::ensure(e.leases.erase(lease)==1,swg::adj::Status::lease,"unknown lease");
+    auto it=e.leases.find(lease);
+    swg::adj::ensure(it!=e.leases.end(),swg::adj::Status::lease,"unknown lease");
+#ifdef SWG_ADJ_CUDA
+    if(e.deck.cfg.backend&&it->second->recycle_ok&&it->second->cached&&!e.cache)
+      e.cache=std::move(it->second->cached);
+#endif
+    e.leases.erase(it);
   });
 }
 int32_t swg_adj_destroy(SwgAdjEngine* h) {
   return locked(h,[&](Engine& e){
     swg::adj::ensure(e.leases.empty(),swg::adj::Status::lease,"live leases");
+#ifdef SWG_ADJ_CUDA
+    e.cache.reset();
+#endif
     std::lock_guard<std::mutex> guard(registry_mutex);
     e.closed=true;
     registry.erase(h);

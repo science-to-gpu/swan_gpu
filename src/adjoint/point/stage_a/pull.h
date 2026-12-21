@@ -16,7 +16,10 @@ SWG_FN int pull_thomas(const Row<real>* a,RowBar<A>* b,int n) {
     if(!ok) { ++guards; d=::copysignf(1.e-20f,d); }
     A z=b[j].x/d;
     b[j].r+=z;
-    if(ok) b[j].d-=z*(A(a[j].n)/d);
+    if(ok) {
+      if constexpr(sizeof(A)==sizeof(real)) b[j].d-=z*a[j].x;
+      else b[j].d-=z*(A(a[j].n)/d);
+    }
     if(j+1<n) {
       b[j].u-=z*a[j+1].x;
       b[j+1].x-=z*a[j].u;
@@ -28,10 +31,14 @@ SWG_FN int pull_thomas(const Row<real>* a,RowBar<A>* b,int n) {
     bool ok=::fabsf(d)>1.e-20f;
     if(!ok) { ++guards; d=::copysignf(1.e-20f,d); }
     A bt=-a[i].u*b[j].d-a[i].r*b[j].r;
+    A q=bt/d;
     b[i].u-=a[j].t*b[j].d;
     b[i].r-=a[j].t*b[j].r;
-    b[j].l+=bt/d;
-    if(ok) b[i].d-=(bt/d)*(A(a[j].l)/d);
+    b[j].l+=q;
+    if(ok) {
+      if constexpr(sizeof(A)==sizeof(real)) b[i].d-=q*a[j].t;
+      else b[i].d-=q*(A(a[j].l)/d);
+    }
   }
   return guards;
 }

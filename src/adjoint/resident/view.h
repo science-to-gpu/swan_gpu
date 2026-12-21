@@ -91,6 +91,21 @@ struct Diagnostic { real s0,s1,bot,t01,t11,t02,t12,l,u,wcap,g0,g1,r0t,r1t; };
 struct Moment { Acc temp1,temp2,qb,hm,E,sigm01,sm10,km_wam,ub2,ab2; };
 struct Partial { real temp1,temp2,bcf,fac,ct,st,uf,km,sm10,E,alpm,fpm,u; };
 struct Shift { real shift,d,r; };
+#ifdef __CUDACC__
+__host__ __device__
+#endif
+inline int32_t partition_dia_freqs(const Shift* tmp,int W,int nf,int N,
+                                   int32_t* live_ids,int32_t* plain_ids) {
+  int32_t nl=0,np=0;
+  for(int32_t i=0;i<nf;++i) {
+    bool live=false;
+    const Shift* t=tmp+size_t(i)*size_t(W);
+    for(int r=0;r<N;++r) live|=t[r].shift>0.f;
+    if(live) live_ids[nl++]=i;
+    else plain_ids[np++]=i;
+  }
+  return nl;
+}
 struct Step { real u,n,d; };
 // Scratch capacity follows the maximum live level width, independent of K.
 struct Slot {
@@ -111,12 +126,22 @@ struct Slot {
   int start;
   real facint,etotw,betotw;
   real *bo,*bcad,*bwork,*q0,*q1,*sgn,*bp,*bn,*lim,*bq,*aux,*bk,*bcg;
+  int32_t* freq_ids;
   RowBar<real>* br;
   Diagnostic* diag;
   Step* steps;
   Partial* partial;
   Moment moment;
   Acc be;
+  unsigned cta_shifted,cta_clamped,cta_max_ratio,cta_philim;
+  unsigned cta_dia_floor,cta_dcta_floor,cta_bb_zero,cta_pad;
+};
+struct QueueSweep {
+  const int32_t *indeg0,*roots,*succ_ptr,*succ;
+  int32_t ntasks,nroots;
+};
+struct QueueState {
+  int32_t *ctl,*slot,*indeg;
 };
 struct Launch {
   const Data* cases;

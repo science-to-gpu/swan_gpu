@@ -436,10 +436,10 @@
     "values": "NVIDIA GeForce GTX 1080 Ti, 580.196.07, 52, 0 %, 545 MiB, 11264 MiB, P0, 1265 MHz, 4957 MHz, 59.91 W",
     "utilization_pct": 0,
     "compute_apps": [
-     "392161, /usr/bin/ptyxis, 80 MiB"
+     "0, desktop-compositor-redacted, 80 MiB"
     ],
     "desktop_apps": [
-     "392161, /usr/bin/ptyxis, 80 MiB"
+     "0, desktop-compositor-redacted, 80 MiB"
     ],
     "other_compute_apps": [],
     "idle": true,
@@ -454,10 +454,10 @@
     "values": "NVIDIA GeForce GTX 1080 Ti, 580.196.07, 54, 3 %, 545 MiB, 11264 MiB, P0, 1809 MHz, 4957 MHz, 84.89 W",
     "utilization_pct": 3,
     "compute_apps": [
-     "392161, /usr/bin/ptyxis, 80 MiB"
+     "0, desktop-compositor-redacted, 80 MiB"
     ],
     "desktop_apps": [
-     "392161, /usr/bin/ptyxis, 80 MiB"
+     "0, desktop-compositor-redacted, 80 MiB"
     ],
     "other_compute_apps": [],
     "idle": false,
@@ -476,10 +476,10 @@
     "values": "NVIDIA GeForce GTX 1080 Ti, 580.196.07, 53, 0 %, 545 MiB, 11264 MiB, P0, 1809 MHz, 4957 MHz, 85.29 W",
     "utilization_pct": 0,
     "compute_apps": [
-     "392161, /usr/bin/ptyxis, 80 MiB"
+     "0, desktop-compositor-redacted, 80 MiB"
     ],
     "desktop_apps": [
-     "392161, /usr/bin/ptyxis, 80 MiB"
+     "0, desktop-compositor-redacted, 80 MiB"
     ],
     "other_compute_apps": [],
     "idle": true,
@@ -494,10 +494,10 @@
     "values": "NVIDIA GeForce GTX 1080 Ti, 580.196.07, 55, 3 %, 545 MiB, 11264 MiB, P0, 1809 MHz, 4957 MHz, 85.19 W",
     "utilization_pct": 3,
     "compute_apps": [
-     "392161, /usr/bin/ptyxis, 80 MiB"
+     "0, desktop-compositor-redacted, 80 MiB"
     ],
     "desktop_apps": [
-     "392161, /usr/bin/ptyxis, 80 MiB"
+     "0, desktop-compositor-redacted, 80 MiB"
     ],
     "other_compute_apps": [],
     "idle": false,

@@ -3,6 +3,7 @@
 #include "adjoint/cuda/kernels.h"
 
 #include "adjoint/resident/native_plan.h"
+#include "sched/ready_queue.h"
 #include <chrono>
 #include <limits>
 
@@ -48,6 +49,22 @@ size_t product(size_t n,size_t width) {
   require(width&&n<=std::numeric_limits<size_t>::max()/width,"size overflow");
   return n*width;
 }
+uint32_t projection_tables(const M1PosInput& in,const M1PosTables& b) {
+  auto& t=in.t;
+  int ids[]={t.jhs,t.jubot,t.jpbot,t.jqb,t.jursel,t.jbiph};
+  uint32_t mask=b.extra_zero<<kNumCols;
+  for(int j=0;j<kNumCols;++j)
+    if(std::find(t.zero_cols.begin(),t.zero_cols.end(),ids[j])!=t.zero_cols.end()||
+       (t.itriad&&(j==kColURSELL||j==kColBIPH))) mask|=1u<<j;
+  return mask;
+}
+cpu::X make_start_state(const M1PosInput& in,const M1PosTables& b) {
+  cpu::X x(b);
+  M1PosSolver solver(in,b,nullptr,{});
+  solver.pack_m1cols(in.t.compda,x.col.data());
+  std::copy_n(in.t.ac2,x.a.size(),x.a.begin());
+  return x;
+}
 } // namespace
 
 // Independent dimension accounting. Only single-point/single-case region
@@ -81,6 +98,23 @@ Footprint footprint(const cpu::Model& m,int B,int seeds,const Options& opt) {
   common.take<Data>(B);
   common.take<Counts>(B);
   common.take<Acc>(G*n);
+  size_t max_tasks=0;
+  for(int s=0;s<4;++s) {
+    auto& e=b.t.exec_sched[s];
+    auto& r=m.dag[s];
+    max_tasks=std::max(max_tasks,size_t(e.ntasks));
+    common.take<int32_t>(e.indeg.size());
+    common.take<int32_t>(e.roots.size());
+    common.take<int32_t>(e.succ_ptr.size());
+    common.take<int32_t>(e.succ.size());
+    common.take<int32_t>(r.rev_indeg.size());
+    common.take<int32_t>(r.rev_roots.size());
+    common.take<int32_t>(r.rev_succ_ptr.size());
+    common.take<int32_t>(r.rev_succ.size());
+  }
+  common.take<int32_t>(8); // kCtlWords
+  common.take<int32_t>(product(max_tasks,B)); // q_slot
+  common.take<int32_t>(product(max_tasks,B)); // q_indeg
   Layout bars;
   bars.take<real>(seeds);
   bars.take<real>(m.boundary.size()*t.nbins());
@@ -133,12 +167,18 @@ struct Fence {
 
 struct Engine::Impl {
   std::vector<cpu::Request> requests;
-  const cpu::Model& m;
+  const cpu::Model* cur_m=nullptr;
+  const M1PosInput* cur_in=nullptr;
+  const M1PosTables* cur_b=nullptr;
+  const M1PosTables* create_b=nullptr;
+  uint32_t create_zero=0;
   Options opt;
+  std::vector<int> group_map_owned;
   Schedule schedule;
-  int B,G,n,blocks=0,seeds=0;
-  size_t na,nc,stride,reset=0,reset_bytes=0,bytes=0,pinned=0;
-  Memory mem;
+  int B,G,n,blocks=0,seeds=0,sm_count=0;
+  size_t na,nc,stride,reset=0,reset_bytes=0,bytes=0,pinned=0,untaped_bytes=0;
+  Memory mem,untaped_mem;
+  bool resident_ready=false;
   std::unique_ptr<M1PosExec> ex;
   std::vector<Data> data;
   std::vector<int> stops;
@@ -148,6 +188,11 @@ struct Engine::Impl {
   Counts* counters=nullptr;
   Acc* depth=nullptr;
   real* tape=nullptr;
+  QueueState q_state{};
+  QueueSweep fwd_q[4]{},rev_q[4]{};
+  int q_workers_fwd[4]{},q_workers_rev[4]{};
+  int q_workers_fwd_fast[4]{},q_workers_rev_fast[4]{};
+  bool fast_first=false,fast_next=false;
   Epoch native{},end{};
   Footprint plan;
   bool consumed=false,ready=false;
@@ -156,14 +201,10 @@ struct Engine::Impl {
   std::string err;
   Metrics metrics;
 
-  Impl(const std::vector<cpu::Request>& q,Options options)
-      :requests(q),m(q.at(0).model),opt(options),schedule(opt.K?opt.K:m.t.itermx,opt.tape,opt.starts),
-       B(int(q.size())),G(opt.groups),n(m.t.mcgrd),na(size_t(n)*m.t.nbins()),
-       nc(size_t(n)*m.b.base.ncols_dev),stride(product(na+nc,B)),data(B),stops(B,opt.K) {
-    require(B>0&&(G==1||G==B)&&na<=INT32_MAX&&nc<=INT32_MAX,"batch dimensions");
-    auto& b=m.b;
-    auto& t=m.t;
-    require(opt.K<=t.itermx&&b.t.max_sector_dirs>0&&b.t.max_sector_dirs<=t.mdc,"solver dimensions");
+  void check_batch_models(const std::vector<cpu::Request>& q) {
+    auto& m0=q.at(0).model;
+    auto& b=m0.b;
+    auto& t=m0.t;
     for(auto& r:q) {
       auto& u=r.model;
       auto& v=u.t;
@@ -184,21 +225,31 @@ struct Engine::Impl {
         try { node_column(u.b,seed.at.q,f,r.convention); }
         catch(const Nondiff&) { admission=SWG_ADJ_E_NONDIFF; return; }
       }
-      if(&u!=&m) {
-        require(u.b.sched_token==b.sched_token&&b.sched_token&&v.mcgrd==n&&
+      if(&u!=&m0) {
+        require((G==1||(u.b.sched_token==b.sched_token&&b.sched_token))&&v.mcgrd==n&&
                 v.mxc==t.mxc&&v.myc==t.myc&&v.mdc==t.mdc&&v.msc==t.msc&&v.icond==t.icond&&
-                u.a.sig==m.a.sig&&u.b.t.ecos==b.t.ecos&&u.b.t.esin==b.t.esin&&
+                u.a.sig==m0.a.sig&&u.b.t.ecos==b.t.ecos&&u.b.t.esin==b.t.esin&&
                 u.b.ws_reals==b.ws_reals&&u.b.t.max_sector_dirs==b.t.max_sector_dirs&&
-                u.b.precor==b.precor&&projection(u)==projection(m)&&opt.K<=v.itermx&&
+                u.b.precor==b.precor&&projection(u)==projection(m0)&&opt.K<=v.itermx&&
                 !std::memcmp(&b.base,&u.b.base,sizeof(b.base))&&
                 !std::memcmp(&b.t.params,&u.b.t.params,sizeof(b.t.params))&&
                 std::equal(t.kgrpnt,t.kgrpnt+size_t(t.mxc)*t.myc,v.kgrpnt),"incompatible batch");
         if(G==1) require(u.b.dep2==b.dep2&&u.b.frcoef==b.frcoef,"group depth mismatch");
         for(int s=0;s<4;++s)
-          require(u.dag[s].ptr==m.dag[s].ptr&&u.dag[s].boundary==m.dag[s].boundary,"batch schedule mismatch");
+          require(u.dag[s].ptr==m0.dag[s].ptr&&u.dag[s].boundary==m0.dag[s].boundary&&
+                  u.dag[s].order==m0.dag[s].order&&u.dag[s].rev_succ_ptr==m0.dag[s].rev_succ_ptr&&
+                  u.dag[s].rev_succ==m0.dag[s].rev_succ,"batch schedule mismatch");
       }
     }
-    plan=footprint(m,B,seeds,opt);
+  }
+
+  void init_native(const std::vector<const M1PosInput*>& ins,const std::vector<const M1PosTables*>& tabs,bool need_resident) {
+    auto& b=*tabs.at(0);
+    auto& t=ins.at(0)->t;
+    create_b=&b;
+    cur_in=ins.at(0);
+    cur_b=&b;
+    create_zero=projection_tables(*cur_in,b);
     bytes=plan.resident; pinned=plan.pinned;
     ensure((!opt.device_limit||bytes+plan.forward<=opt.device_limit)&&
            (!opt.pinned_limit||pinned<=opt.pinned_limit),Status::oom,"arena exceeds plan");
@@ -218,25 +269,26 @@ struct Engine::Impl {
     o.qtl2_mode=stored(b,G)?M1Qtl2Mode::ForceStored:M1Qtl2Mode::ForceOtf;
     size_t available,total;
     check(cudaMemGetInfo(&available,&total));
-    ensure(available>=plan.forward+bytes,Status::oom,"insufficient free device memory");
+    ensure(available>=plan.forward+(need_resident?bytes:size_t(0)),Status::oom,"insufficient free device memory");
 #ifdef SWG_ADJ_CUDA
     Capture native_arena(plan.forward);
 #endif
     if(!ex->create_m1pos(spec,b,o,&err))
       throw Failure(err.find("out of memory")!=std::string::npos?Status::oom:Status::cuda,err);
     ensure(ex->report().arena_bytes==plan.forward,Status::internal,"forward arena differs from dimension plan");
+    initial.clear();
+    initial.reserve(B);
     for(int j=0;j<B;++j) {
-      auto& u=q[j].model;
-      if(&u!=&m) {
-        if(G>1) require(ex->upload_depth_slot(j,u.b,&err),err);
-        if(t.iwind) require(ex->upload_forcing(j,u.b.forcing,&err),err);
+      if(j>0) {
+        if(G>1) require(ex->upload_depth_slot(j,*tabs[j],&err),err);
+        if(t.iwind) require(ex->upload_forcing(j,tabs[j]->forcing,&err),err);
       }
-      initial.push_back(u.start<real>());
+      initial.push_back(make_start_state(*ins[j],*tabs[j]));
     }
     void* stream=nullptr;
     require(ex->device_state(native.a,native.col,stream,&err)&&stream,err);
     size_t smem=std::min(size_t(caps.sharedMemPerBlock),size_t(caps.sharedMemPerMultiprocessor/(B==1?3:4)));
-    dispatch={static_cast<cudaStream_t>(stream),B,caps.warpSize*4,smem};
+    dispatch={static_cast<cudaStream_t>(stream),B,caps.warpSize*4,smem,smem};
 #ifdef SWG_ADJ_CUDA
     Capture::current=nullptr;
     auto length=B*sizeof(ConvCaseSummary);
@@ -252,19 +304,261 @@ struct Engine::Impl {
     // m1pos_exec_cuda.cu:1490 copies the whole record, including padding.
     check(cudaMemsetAsync(native_arena.base+plan.summary_offset,0,length,dispatch.stream));
 #endif
-    blocks=caps.multiProcessorCount*4;
-    mem.allocate(bytes,pinned);
-    Layout live(mem.device,bytes);
+    sm_count=caps.multiProcessorCount;
+    blocks=sm_count*4;
+  }
+
+  void init_queue_workers() {
+    auto is_fast=[](const M1PosParams& mp) {
+      return !mp.ladds&&mp.ibot<=1&&mp.itriad!=1&&(mp.iwind==0||mp.iwind==5)&&(mp.iwcap==0||mp.iwcap==7);
+    };
+    fast_first=is_fast(data[0].first);
+    fast_next=is_fast(data[0].next);
+    int max_slots=B*cur_b->t.max_width;
+    for(int s=0;s<4;++s) {
+      q_workers_fwd[s]=dispatch.queue_workers(max_slots,fwd_q[s].ntasks,sm_count,false,false);
+      q_workers_rev[s]=dispatch.queue_workers(max_slots,rev_q[s].ntasks,sm_count,true,false);
+      q_workers_fwd_fast[s]=dispatch.queue_workers(max_slots,fwd_q[s].ntasks,sm_count,false,true);
+      q_workers_rev_fast[s]=dispatch.queue_workers(max_slots,rev_q[s].ntasks,sm_count,true,true);
+      require(int64_t(B)*fwd_q[s].ntasks+std::max(q_workers_fwd[s],q_workers_fwd_fast[s])<=INT32_MAX&&
+              int64_t(B)*rev_q[s].ntasks+std::max(q_workers_rev[s],q_workers_rev_fast[s])<=INT32_MAX,"queue ticket overflow");
+    }
+  }
+
+  void init_untaped_meta(const std::vector<cpu::Seed>& loss,Convention conv) {
+    auto& in=*cur_in;
+    auto& b=*cur_b;
+    auto& t=in.t;
+    std::vector<real> sig(t.spcsig,t.spcsig+t.msc);
+    std::vector<Seed> list(seeds);
+    std::vector<int> offsets(n+1);
+    for(auto& u:loss) ++offsets[u.at.p+1];
+    std::partial_sum(offsets.begin(),offsets.end(),offsets.begin());
+    auto next=offsets;
+    int index=0;
+    for(auto& seed:loss) {
+      real factor;
+      int col=node_column(b,seed.at.q,factor,conv);
+      list[next[seed.at.p]++]={seed.at,real(seed.weight),factor,col,index,opt.roi?index%opt.roi:0};
+      ++index;
+    }
+    auto build=[&](Layout& l) {
+      counters=l.take<Counts>(B);
+      const real* d_sig=l.copy(sig);
+      const real* d_spcdir=l.take(3*size_t(t.mdc),t.spcdir);
+      const int* d_offsets=l.copy(offsets);
+      const Seed* d_seeds=l.copy(list);
+      for(int j=0;j<B;++j) {
+        Data d{};
+        d.npoint=t.mcgrd; d.mdc=t.mdc; d.msc=t.msc; d.W=b.t.max_sector_dirs;
+        d.ncols=b.base.ncols_dev; d.icond=t.icond; d.mxc=t.mxc; d.myc=t.myc;
+        d.idrag=in.idrag; d.bnaut=in.bnaut;
+        d.grav=t.grav; d.pi=t.pi; d.ddir=t.ddir; d.frintf=t.frintf; d.frinth=in.frinth;
+        d.tail=t.pwtail[0]; d.convention=conv;
+        d.sig=d_sig; d.spcdir=d_spcdir; d.offsets=d_offsets; d.seeds=d_seeds; d.nseed=index;
+        d.steps=4*stops[j];
+        if(l.base) d.counts=counters+j;
+        data[j]=d;
+      }
+      device=l.take(data.size(),data.data());
+    };
+    Layout dry;
+    build(dry);
+    untaped_bytes=dry.plan.arena;
+    untaped_mem.allocate(untaped_bytes,0);
+    std::vector<char> stage;
+    Layout live(untaped_mem.device,dry.plan.arena,&stage);
+    build(live);
+    live.flush(dispatch.stream);
+    require(live.plan.arena==dry.plan.arena,"untaped meta mismatch");
+  }
+
+  void upload_resident() {
+    std::vector<char> stage;
+    Layout live(mem.device,bytes,&stage);
     layout(live);
+    live.flush(dispatch.stream);
     require(live.plan.arena==bytes,"plan mismatch");
+    init_queue_workers();
     check(cudaStreamSynchronize(dispatch.stream));
   }
 
+  Impl(const std::vector<cpu::Request>& q,Options options)
+      :requests(q),cur_m(&q.at(0).model),cur_in(&q.at(0).model.in),cur_b(&q.at(0).model.b),
+       opt(options),schedule(opt.K?opt.K:cur_m->t.itermx,opt.tape,opt.starts),
+       B(int(q.size())),G(opt.groups),n(cur_m->t.mcgrd),na(size_t(n)*cur_m->t.nbins()),
+       nc(size_t(n)*cur_m->b.base.ncols_dev),stride(product(na+nc,B)),data(B),stops(B,opt.K) {
+    if(opt.group_map) {
+      group_map_owned.assign(opt.group_map,opt.group_map+B);
+      opt.group_map=group_map_owned.data();
+    }
+    require(B>0&&(G==1||G==B)&&na<=INT32_MAX&&nc<=INT32_MAX,"batch dimensions");
+    auto& b=cur_m->b;
+    auto& t=cur_m->t;
+    require(opt.K<=t.itermx&&b.t.max_sector_dirs>0&&b.t.max_sector_dirs<=t.mdc,"solver dimensions");
+    check_batch_models(q);
+    if(admission!=SWG_ADJ_OK) return;
+    plan=footprint(*cur_m,B,seeds,opt);
+    std::vector<const M1PosInput*> ins(B);
+    std::vector<const M1PosTables*> tabs(B);
+    for(int j=0;j<B;++j) { ins[j]=&q[j].model.in; tabs[j]=&q[j].model.b; }
+    init_native(ins,tabs,true);
+    mem.allocate(bytes,pinned);
+    resident_ready=true;
+    upload_resident();
+  }
+
+  Impl(const std::vector<const M1PosInput*>& ins,const std::vector<const M1PosTables*>& tabs,
+       const std::vector<cpu::Seed>& loss,Convention conv,const Footprint& planned,Options options)
+      :cur_in(ins.at(0)),cur_b(tabs.at(0)),opt(options),
+       schedule(opt.K?opt.K:ins.at(0)->t.itermx,opt.tape,opt.starts),
+       B(int(ins.size())),G(opt.groups),n(ins.at(0)->t.mcgrd),na(size_t(n)*ins.at(0)->t.nbins()),
+       nc(size_t(n)*tabs.at(0)->base.ncols_dev),stride(product(na+nc,B)),data(B),stops(B,opt.K),plan(planned) {
+    if(opt.group_map) {
+      group_map_owned.assign(opt.group_map,opt.group_map+B);
+      opt.group_map=group_map_owned.data();
+    }
+    require(B>0&&int(tabs.size())==B&&(G==1||G==B)&&na<=INT32_MAX&&nc<=INT32_MAX,"batch dimensions");
+    auto& b=*tabs[0];
+    auto& t=ins[0]->t;
+    require(opt.K<=t.itermx&&b.t.max_sector_dirs>0&&b.t.max_sector_dirs<=t.mdc,"solver dimensions");
+    Linearization lin; lin.mode=opt.mode;
+    admission=lin.status(t.iquad,t.iwind);
+    if(admission!=SWG_ADJ_OK) return;
+    for(int k:{1,2}) {
+      auto mp=m1pos_iter_params(b,k,0,true);
+      ensure(mp.iwind!=2||!mp.limiter,Status::unsupported,"combined WINDP3 and PHILIM");
+    }
+    require((opt.roi||!loss.empty())&&loss.size()<=INT32_MAX,"missing seeds");
+    seeds=int(loss.size());
+    for(auto seed:loss) {
+      check_node(b,seed.at);
+      require(std::isfinite(seed.weight)&&std::isfinite(real(seed.weight)),"invalid seed");
+      real f;
+      try { node_column(b,seed.at.q,f,conv); }
+      catch(const Nondiff&) { admission=SWG_ADJ_E_NONDIFF; return; }
+    }
+    for(int j=1;j<B;++j) {
+      auto& ub=*tabs[j];
+      auto& vt=ins[j]->t;
+      require((G==1||(ub.sched_token==b.sched_token&&b.sched_token))&&vt.mcgrd==n&&
+              vt.mxc==t.mxc&&vt.myc==t.myc&&vt.mdc==t.mdc&&vt.msc==t.msc&&vt.icond==t.icond&&
+              ub.ws_reals==b.ws_reals&&ub.t.max_sector_dirs==b.t.max_sector_dirs&&
+              ub.precor==b.precor&&projection_tables(*ins[j],ub)==projection_tables(*ins[0],b)&&
+              opt.K<=vt.itermx&&!std::memcmp(&b.base,&ub.base,sizeof(b.base))&&
+              !std::memcmp(&b.t.params,&ub.t.params,sizeof(b.t.params))&&
+              std::equal(t.kgrpnt,t.kgrpnt+size_t(t.mxc)*t.myc,vt.kgrpnt),"incompatible batch");
+      if(G==1) require(ub.dep2==b.dep2&&ub.frcoef==b.frcoef,"group depth mismatch");
+    }
+    init_native(ins,tabs,false);
+    init_untaped_meta(loss,conv);
+    resident_ready=false;
+    check(cudaStreamSynchronize(dispatch.stream));
+  }
+
+  bool try_update_forward(const std::vector<const M1PosInput*>& ins,
+                          const std::vector<const M1PosTables*>& tabs,
+                          bool depth_changed,bool wind_changed,bool ac2_changed,
+                          std::string* why) {
+    if(admission!=SWG_ADJ_OK||int(ins.size())!=B||int(tabs.size())!=B||!create_b) return false;
+    auto& cb=*create_b;
+    for(int j=0;j<B;++j) {
+      auto& ub=*tabs[j];
+      auto& vt=ins[j]->t;
+      if(vt.mcgrd!=n||vt.mdc!=cb.t.mdc||vt.msc!=cb.t.msc||vt.icond!=cur_in->t.icond||
+         ub.ws_reals!=cb.ws_reals||ub.t.max_sector_dirs!=cb.t.max_sector_dirs||
+         ub.precor!=cb.precor||projection_tables(*ins[j],ub)!=create_zero||
+         std::memcmp(&cb.base,&ub.base,sizeof(cb.base))!=0||
+         std::memcmp(&cb.t.params,&ub.t.params,sizeof(cb.t.params))!=0) return false;
+      if(G==1&&j>0&&(ub.dep2!=tabs[0]->dep2||ub.frcoef!=tabs[0]->frcoef)) return false;
+    }
+    if(depth_changed) {
+      if(G==1) {
+        if(!ex->upload_depth_slot(0,*tabs[0],why)) return false;
+      } else {
+        for(int j=0;j<B;++j) if(!ex->upload_depth_slot(j,*tabs[j],why)) return false;
+      }
+    }
+    if(cb.base.iwind&&(wind_changed||depth_changed)) {
+      for(int j=0;j<B;++j) if(!ex->upload_forcing(j,tabs[j]->forcing,why)) return false;
+    }
+    if(ac2_changed||depth_changed||wind_changed) {
+      for(int j=0;j<B;++j) initial[j]=make_start_state(*ins[j],*tabs[j]);
+    }
+    cur_in=ins[0];
+    cur_b=tabs[0];
+    ready=false; consumed=false;
+    return true;
+  }
+
+  bool sync_resident(const std::vector<cpu::Request>& q) {
+    if(admission!=SWG_ADJ_OK||int(q.size())!=B||!create_b) return false;
+    check_batch_models(q);
+    if(admission!=SWG_ADJ_OK) return false;
+    auto& m0=q[0].model;
+    if(m0.b.t.max_width!=create_b->t.max_width||
+       m0.b.ws_reals!=create_b->ws_reals||
+       m0.b.t.max_sector_dirs!=create_b->t.max_sector_dirs||
+       std::memcmp(&m0.b.base,&create_b->base,sizeof(create_b->base))!=0) return false;
+    auto np=footprint(m0,B,seeds,opt);
+    if(np.resident!=bytes||np.pinned!=pinned||np.forward!=plan.forward) return false;
+    std::vector<cpu::Request> copy(q);
+    requests.swap(copy);
+    cur_m=&requests[0].model;
+    cur_in=&cur_m->in;
+    cur_b=&cur_m->b;
+    if(!resident_ready) {
+      // Release tiny untaped metadata buffer FIRST so peak VRAM <= plan.device_bytes.
+      untaped_mem.release();
+      untaped_bytes=0;
+      size_t available,total;
+      check(cudaMemGetInfo(&available,&total));
+      ensure(available>=bytes,Status::oom,"insufficient free device memory");
+      mem.allocate(bytes,pinned);
+      resident_ready=true;
+    }
+    upload_resident();
+    ready=false; consumed=false;
+    return true;
+  }
+
   void layout(Layout& l) {
+    auto& m=*cur_m;
+    // Phase 1: all uninitialized device regions (zero host-staging traffic).
     tape=l.take<real>(product(stride,schedule.device_slots()+1));
     end=read(slot(schedule.device_slots()));
     std::vector<Slot> fields(product(size_t(m.b.t.max_width),B));
     for(auto& z:fields) z=l.scratch(m.b);
+    size_t max_tasks=0;
+    for(int s=0;s<4;++s) max_tasks=std::max(max_tasks,size_t(m.b.t.exec_sched[s].ntasks));
+    q_state.slot=l.take<int32_t>(product(max_tasks,B));
+    q_state.indeg=l.take<int32_t>(product(max_tasks,B));
+    reset=l.plan.arena;
+    q_state.ctl=l.take<int32_t>(8);
+    depth=l.take<Acc>(size_t(G)*n);
+    counters=l.take<Counts>(B);
+    for(int j=0;j<B;++j) {
+      auto& d=data[j];
+      d={};
+      if(l.base) d.counts=counters+j;
+      d.output=l.take<real>(seeds);
+      d.bc=l.take<real>(requests[j].model.boundary.size()*m.t.nbins());
+      d.totals=l.take<Acc>(6);
+      d.previous=l.take<Acc>(n); d.increment=l.take<Acc>(n);
+      auto& v=d.bars;
+      v.x={l.take<real>(na),l.take<real>(nc)};
+      size_t nm=size_t(n)*m.t.msc;
+      int W=m.b.t.max_sector_dirs;
+      v.R=l.take<real>(nm*W);
+      v.P=m.t.icond!=4?l.take<real>(nm*W):nullptr;
+      v.guards=l.take<int>(nm);
+      for(auto ptr:{&v.k,&v.cg,&v.s2,&v.facb,&v.gx,&v.gy}) *ptr=l.take<Acc>(nm);
+      v.lta=m.b.base.itriad==1?l.take<Acc>(nm*2):nullptr;
+      d.lta_k=v.lta?l.take<Acc>(nm):nullptr;
+      v.param=l.take<Param>(n);
+    }
+    reset_bytes=l.plan.arena-reset;
+    // Phase 2: all host-initialized arrays contiguous for single-shot staged async H2D.
     slots=l.take(fields.size(),fields.data());
     for(int j=0;j<B;++j) {
       auto& r=requests[j];
@@ -289,28 +583,12 @@ struct Engine::Impl {
       d.offsets=l.copy(offsets);
       d.seeds=l.copy(list); d.nseed=index;
     }
-    reset=l.plan.arena;
-    depth=l.take<Acc>(size_t(G)*n);
-    counters=l.take<Counts>(B);
-    for(int j=0;j<B;++j) {
-      auto& d=data[j];
-      if(l.base) d.counts=counters+j;
-      d.output=l.take<real>(seeds);
-      d.bc=l.take<real>(size_t(d.nbpt)*m.t.nbins());
-      d.totals=l.take<Acc>(6);
-      d.previous=l.take<Acc>(n); d.increment=l.take<Acc>(n);
-      auto& v=d.bars;
-      v.x={l.take<real>(na),l.take<real>(nc)};
-      size_t nm=size_t(n)*d.msc;
-      v.R=l.take<real>(nm*d.W);
-      v.P=d.icond!=4?l.take<real>(nm*d.W):nullptr;
-      v.guards=l.take<int>(nm);
-      for(auto ptr:{&v.k,&v.cg,&v.s2,&v.facb,&v.gx,&v.gy}) *ptr=l.take<Acc>(nm);
-      v.lta=d.next.itriad==1?l.take<Acc>(nm*2):nullptr;
-      d.lta_k=v.lta?l.take<Acc>(nm):nullptr;
-      v.param=l.take<Param>(n);
+    for(int s=0;s<4;++s) {
+      auto& e=m.b.t.exec_sched[s];
+      auto& r=m.dag[s];
+      fwd_q[s]={l.copy(e.indeg),l.copy(e.roots),l.copy(e.succ_ptr),l.copy(e.succ),e.ntasks,int32_t(e.roots.size())};
+      rev_q[s]={l.copy(r.rev_indeg),l.copy(r.rev_roots),l.copy(r.rev_succ_ptr),l.copy(r.rev_succ),e.ntasks,int32_t(r.rev_roots.size())};
     }
-    reset_bytes=l.plan.arena-reset;
     device=l.take(data.size(),data.data());
   }
 
@@ -335,10 +613,11 @@ struct Engine::Impl {
     check(cudaStreamSynchronize(dispatch.stream));
   }
   void forward(bool untaped) {
+    ensure(untaped||resident_ready,Status::internal,"taped forward without resident arena");
     ready=false; consumed=false; metrics.counts.assign(B,Counts{});
     reset_forward();
     M1PosSolveConfig cfg; cfg.force_iterations=opt.K;
-    M1PosSolver solver(m.in,m.b,ex.get(),cfg,B);
+    M1PosSolver solver(*cur_in,*cur_b,ex.get(),cfg,B);
     auto before=ex->report();
     auto start=Clock::now();
     require(solver.begin(&err),err);
@@ -362,9 +641,11 @@ struct Engine::Impl {
     auto after=ex->report();
     metrics.forward_launches=after.launches+after.aux_launches-before.launches-before.aux_launches;
     metrics.late=after.arena_late_requests;
-    metrics.arena=bytes+after.arena_bytes; metrics.plan=plan.resident+plan.forward;
-    metrics.pinned=pinned;
-    require(metrics.arena==metrics.plan&&!metrics.late,"forward allocation");
+    metrics.plan=plan.resident+plan.forward;
+    metrics.allocated_bytes=(resident_ready?bytes:untaped_bytes)+after.arena_bytes;
+    metrics.arena=resident_ready?(bytes+after.arena_bytes):metrics.allocated_bytes;
+    metrics.pinned=resident_ready?pinned:0;
+    require((resident_ready?metrics.arena==metrics.plan:metrics.arena<=metrics.plan)&&!metrics.late,"forward allocation");
     for(int j=0;j<B;++j) {
       unsigned long long c[kM1NumCounters]{};
       stops[j]=solver.iters_done(j);
@@ -387,17 +668,25 @@ struct Engine::Impl {
     l.pre=l.post=read(dst); l.dest=dst;
     for(int i=first;i<end;++i) {
       l.step=i;
-      auto& dag=m.dag[i%4];
+      int s=i%4;
+      auto& dag=cur_m->dag[s];
       if(!(i%4)) for(int c=0;c<data[0].ncols;++c) if((data[0].zero>>c)&1u) {
         if(opt.K) check(cudaMemset2DAsync(dst.col+c*n,nc*sizeof(real),0,n*sizeof(real),B,dispatch.stream));
         else for(int j=0;j<B;++j) if(i<data[j].steps)
           check(cudaMemsetAsync(dst.col+j*nc+c*n,0,n*sizeof(real),dispatch.stream));
       }
-      for(int h=int(dag.ptr.size())-1;h>0;--h) {
-        l.begin=dag.ptr[h-1]; l.width=dag.ptr[h]-l.begin;
-        if(!l.width) continue;
-        dispatch.level(l,false);
-        ++metrics.reverse_launches;
+      bool fast=i<4?fast_first:fast_next;
+      int w=fast?q_workers_fwd_fast[s]:q_workers_fwd[s];
+      if(!l.permutation&&w>0&&fwd_q[s].ntasks>0) {
+        dispatch.sweep_queue(l,q_state,fwd_q[s],w,false,fast);
+        metrics.reverse_launches+=2;
+      } else {
+        for(int h=int(dag.ptr.size())-1;h>0;--h) {
+          l.begin=dag.ptr[h-1]; l.width=dag.ptr[h]-l.begin;
+          if(!l.width) continue;
+          dispatch.level(l,false);
+          ++metrics.reverse_launches;
+        }
       }
     }
   }
@@ -415,11 +704,30 @@ struct Engine::Impl {
     dispatch.seed(l,n,inputs);
     dispatch.check(l,true,false,blocks);
     metrics.reverse_launches=2; metrics.recomputed=replay.recomputed;
+    // Zero-copy physical slot table for Tape::Binomial: {phys[0..c], spare}
+    // is a permutation of {0..c+1} with phys[0]==0, protecting post_phys
+    // without ever copying B*(na+nc) into slot(c+1).
+    const int nphys=schedule.c+1;
+    std::vector<int> phys(nphys);
+    for(int k=0;k<nphys;++k) phys[k]=k;
+    int spare=schedule.c+1;
+    int post_phys=schedule.device_slots();
     Epoch post=end;
+    auto need_increments=[&](int step) {
+      if(step==0||step==4) return true;
+      for(int j=0;j<B;++j) if(step==data[j].steps-4) return true;
+      return false;
+    };
     for(auto op:replay.actions) {
       if(op.first!=op.last) {
-        auto dst=slot(op.to);
-        copy(dst,read(slot(op.from)));
+        int dst_slot=op.to,src_slot=op.from;
+        if(opt.tape==Tape::Binomial) {
+          if(phys[op.to]==post_phys) std::swap(phys[op.to],spare);
+          dst_slot=phys[op.to];
+          src_slot=phys[op.from];
+        }
+        auto dst=slot(dst_slot);
+        copy(dst,read(slot(src_slot)));
         advance(l,dst,op.first,op.last);
 #ifdef SWG_ADJ_TEST_BAD_SLOT
         check(cudaMemsetAsync(dst.a,0,B*na*sizeof(real),dispatch.stream));
@@ -428,41 +736,52 @@ struct Engine::Impl {
       }
       int i=op.first;
       l.step=i; l.post=post;
+      int pre_phys=op.from;
       if(opt.tape==Tape::Pinned) {
         auto dst=slot(i%2);
         copy(dst,read(slot(op.from,true)),cudaMemcpyHostToDevice);
         l.pre=read(dst);
-      } else l.pre=read(slot(op.from));
-      auto& dag=m.dag[i%4];
-      for(size_t h=1;h<dag.ptr.size();++h) {
-        l.begin=dag.ptr[h-1]; l.width=dag.ptr[h]-l.begin;
-        if(!l.width) continue;
-        dispatch.level(l,true);
-        ++metrics.reverse_launches;
+      } else {
+        if(opt.tape==Tape::Binomial) pre_phys=phys[op.from];
+        l.pre=read(slot(pre_phys));
+      }
+      int s=i%4;
+      auto& dag=cur_m->dag[s];
+      bool fast=i<4?fast_first:fast_next;
+      int w=fast?q_workers_rev_fast[s]:q_workers_rev[s];
+      if(!l.permutation&&w>0&&rev_q[s].ntasks>0) {
+        dispatch.sweep_queue(l,q_state,rev_q[s],w,true,fast);
+        metrics.reverse_launches+=2;
+      } else {
+        for(size_t h=1;h<dag.ptr.size();++h) {
+          l.begin=dag.ptr[h-1]; l.width=dag.ptr[h]-l.begin;
+          if(!l.width) continue;
+          dispatch.level(l,true);
+          ++metrics.reverse_launches;
+        }
       }
       l.width=int(dag.boundary.size());
       dispatch.boundary(l);
       dispatch.check(l,false,!(i%4),blocks);
       metrics.reverse_launches+=1+(l.width>0);
-      if(!(i%4)) {
-        dispatch.increments(device,m.t.mxc*m.t.myc,i);
+      if(!(i%4)&&need_increments(i)) {
+        dispatch.increments(device,cur_m->t.mxc*cur_m->t.myc,i);
         metrics.reverse_launches+=2;
       }
-      if(opt.tape==Tape::Binomial&&i) {
-        auto dst=slot(schedule.c+1);
-        copy(dst,l.pre);
-        post=read(dst);
-      } else post=l.pre;
+      post=l.pre;
+      if(opt.tape==Tape::Binomial) post_phys=pre_phys;
     }
-    dispatch.finish_tables(device,m.t.mxc*m.t.myc,n,G,depth);
+    dispatch.finish_tables(device,cur_m->t.mxc*cur_m->t.myc,n,G,depth);
     metrics.reverse_launches+=3;
     if(opt.roi) {
-      dispatch.publish(device,n,m.t.nbins(),G,outputs);
+      dispatch.publish(device,n,cur_m->t.nbins(),G,outputs);
       metrics.reverse_launches+=2;
     }
     check(cudaGetLastError());
     check(cudaStreamSynchronize(dispatch.stream));
     metrics.backward_ms=elapsed(start);
+    auto ctl=host(q_state.ctl,8);
+    ensure(ctl[4]==0&&rq_final_ok(ctl.data(),ctl[6],ctl[7]),Status::internal,"ready-queue invariant failed");
     metrics.counts=host(counters,B);
   }
 
@@ -484,7 +803,7 @@ struct Engine::Impl {
       }
       auto sums=host(d.totals,4);
       g.cf=sums[0]; g.wlev=sums[1]; g.alpha=sums[2]; g.gamma=sums[3];
-      auto bc=host(d.bc,size_t(d.nbpt)*m.t.nbins());
+      auto bc=host(d.bc,size_t(d.nbpt)*cur_m->t.nbins());
       g.bc_spec.assign(bc.begin(),bc.end());
       if(d.icond==4) {
         auto hot=host(d.bars.x.a,na);
@@ -501,7 +820,19 @@ struct Engine::Impl {
 };
 
 Engine::Engine(const std::vector<cpu::Request>& q,Options opt):impl(std::make_unique<Impl>(q,opt)) {}
+Engine::Engine(const std::vector<const M1PosInput*>& ins,const std::vector<const M1PosTables*>& tabs,
+               const std::vector<cpu::Seed>& loss,Convention conv,const Footprint& planned,Options opt)
+    :impl(std::make_unique<Impl>(ins,tabs,loss,conv,planned,opt)) {}
 Engine::~Engine()=default;
+bool Engine::has_resident() const { return impl->resident_ready; }
+bool Engine::try_update_forward(const std::vector<const M1PosInput*>& ins,
+                                const std::vector<const M1PosTables*>& tabs,
+                                bool depth_changed,bool wind_changed,bool ac2_changed,std::string* why) {
+  return impl->try_update_forward(ins,tabs,depth_changed,wind_changed,ac2_changed,why);
+}
+bool Engine::sync_resident(const std::vector<cpu::Request>& q) {
+  return impl->sync_resident(q);
+}
 Metrics Engine::forward(IO outputs,bool retain,uintptr_t stream) {
   auto& x=*impl;
   if(x.admission!=SWG_ADJ_OK) throw Failure(Status(x.admission),"forward admission");
@@ -551,7 +882,7 @@ Result Engine::run(bool untaped,unsigned permutation) {
 }
 cpu::X Engine::download(int j) const {
   require(impl->admission==SWG_ADJ_OK&&j>=0&&j<impl->B,"invalid download");
-  cpu::X x(impl->m.b);
+  cpu::X x(*impl->cur_b);
   auto& err=impl->err;
   require(impl->ex->download_state(j,x.a.data(),nullptr,nullptr,&err)&&
           impl->ex->download_m1cols(j,x.col.data(),&err),err);
@@ -560,7 +891,7 @@ cpu::X Engine::download(int j) const {
 #ifdef SWG_ADJ_TEST
 Result Engine::local(const cpu::X& start,const cpu::X& end,int step) {
   auto& x=*impl;
-  require(x.admission==SWG_ADJ_OK&&x.B==1&&x.m.dag[0].order.size()==1&&
+  require(x.admission==SWG_ADJ_OK&&x.resident_ready&&x.B==1&&x.cur_m->dag[0].order.size()==1&&
           (step==0||step==4)&&x.opt.tape==Tape::Full,"not a local visit");
   auto stream=x.dispatch.stream;
   auto upload=[&](int i,const cpu::X& y) {
@@ -575,9 +906,9 @@ Result Engine::local(const cpu::X& start,const cpu::X& end,int step) {
   Launch job{x.device,x.slots,pre,post,{},x.na,x.nc,step,0,1,0};
   x.dispatch.seed(job,x.n);
   x.dispatch.level(job,true);
-  job.width=int(x.m.dag[0].boundary.size());
+  job.width=int(x.cur_m->dag[0].boundary.size());
   x.dispatch.boundary(job);
-  x.dispatch.finish_tables(x.device,x.m.t.mxc*x.m.t.myc,x.n,1,x.depth);
+  x.dispatch.finish_tables(x.device,x.cur_m->t.mxc*x.cur_m->t.myc,x.n,1,x.depth);
   check(cudaStreamSynchronize(stream));
   x.metrics.counts=host(x.counters,1);
   return x.collect();

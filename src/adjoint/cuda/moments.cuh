@@ -92,6 +92,7 @@ __device__ inline void pull_bottom(const Slot& z,const Data& a,const M1PosParams
 
 // SINTGRL reverse, swancom1.ftn:5785-6030. Fresh QB overwrites its
 // seed only on ETOT>0. SSURF sees both column carry and own sources.
+template<bool Fast=false>
 __device__ inline void scalars(Slot& z,const Data& a,const M1PosParams& mp,int p) {
   auto& v=a.bars;
   auto col=[&](int c)->real& {return v.x.col[c*a.npoint+p];};
@@ -101,11 +102,11 @@ __device__ inline void scalars(Slot& z,const Data& a,const M1PosParams& mp,int p
 #pragma unroll 4
   for(int i=0;i<z.nf;++i) {
     auto& h=parts[i];
-    bcf+=h.bcf;
+    if constexpr(!Fast) bcf+=h.bcf;
     b1+=h.temp1; b2+=h.temp2;
   }
   w.temp1=b1; w.temp2=b2;
-  if(mp.ibot>=2) pull_bottom(z,a,mp,p,bcf,w,v.param[p],*a.counts);
+  if constexpr(!Fast) if(mp.ibot>=2) pull_bottom(z,a,mp,p,bcf,w,v.param[p],*a.counts);
   if(mp.isurf) pull_ssurf(z,a,mp,w,v.param[p]);
     if(mp.isurf&&z.etot>0) {
       w.qb+=col(kColQB); col(kColQB)=0;
