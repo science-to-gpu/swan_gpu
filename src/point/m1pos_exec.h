@@ -133,6 +133,15 @@ class M1PosExec : public TExec {
     return unsupported(err, "replay_task");
   }
 
+  // ADR-0009 §2. Borrow the contiguous [case][point][bin] and
+  // [case][column][point] arrays on the executor stream. Read-only,
+  // invalidated by destroy. CPU and mock executors have no device view.
+  virtual bool device_state(const real*& ac2, const real*& cols, void*& stream, std::string* err) const {
+    ac2 = cols = nullptr;
+    stream = nullptr;
+    return unsupported(err, "device_state");
+  }
+
  protected:
   static bool unsupported(std::string* err, const char* what) {
     if (err) *err = std::string("m1pos executor: ") + what + " is not supported";

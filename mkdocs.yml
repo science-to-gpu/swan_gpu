@@ -61,6 +61,7 @@ nav:
   - Getting Started: getting-started.md
   - Validation Suite: validation.md
   - Benchmarks & Fidelity: benchmarks.md
+  - Differentiable SWAN: differentiable-swan.md
   - User Manual: user-manual.md
   - Feature Matrix: feature-matrix.md
   - Inverse & Nesting: inverse-and-nesting.md

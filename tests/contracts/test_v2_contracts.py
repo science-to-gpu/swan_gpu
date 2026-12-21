@@ -11,10 +11,12 @@ Modes (pure Python 3 standard library; run as `python3 -I -B -W error tests/cont
       required field, the error-reply envelope is broken, and docker/Dockerfile (+ its build script, ignore file and
       README) is mutated in every pinned invariant (tarball pin, build args, stages, leak tokens, ADD / curl|sh / latest).
       Each probe must be rejected (fail closed); the unmutated fixtures and the repository's own docker/ files must pass.
+      The status-first reading (`classify_dispatch` / `solved_by`) is checked against a fixture table that kills
+      naive consumers (backend-first, gpu_admitted-first, "negative means gate refused").
   --live --build-cpu DIR --build-cuda DIR [--out JSON] [--work DIR] [--gpu-run PATH|none] [--oracle EXE] [--allow-dirty]
       Runs the release `host/swangpu` and `swg-serve` of BOTH builds (CUDA commands through the GPU lock wrapper;
       `--gpu-run none` when the caller already holds the lock):
-      swg_run.jsonl, all three dispatch outcomes (exact types of every pinned key):
+      swg_run.jsonl, all four dispatch outcomes (exact types of every pinned key):
         admitted  haringvliet01, SWG_FALLBACK=none: advance_status 0, gpu_admitted true, backend cuda (cpu build: cpu),
                   admission gpu-validated, binary release, fp_profile strict, error null, solve object; norm_end; every
                   output byte-identical to the serial SWAN 41.51 hashes pinned in tests/cases/haringvliet01/case.json.
@@ -23,6 +25,13 @@ Modes (pure Python 3 standard library; run as `python3 -I -B -W error tests/cont
                   byte-identical to the pinned serial hashes (the embedded Fortran solver ran).
         refused   the same deck, SWG_FALLBACK=none: advance_status -4, gpu_admitted false, non-empty reason, no norm_end,
                   0 pinned outputs written, PRINT carries the ` SWG: solve backend=none ...fallback=none...` line.
+        abandoned v23_obs_refl_ktkr_gt1 (admitted by the gate; SWAN raises an obstacle reflection error inside the
+                  sweep, so the device solve is abandoned at run time, src/abi/abi.cpp swg_advance):
+                  SWG_FALLBACK=cpu: advance_status 1, gpu_admitted TRUE, backend fortran, solve null, error null,
+                  non-empty reason, every gate row gpu-validated; outputs byte-identical to the serial SWAN 41.51
+                  pins of tests/s2/decks/v23_manifest.json. SWG_FALLBACK=none: advance_status -4, gpu_admitted TRUE,
+                  backend fortran (no solver ran: read advance_status first), solve null,
+                  error == "device solve abandoned and fallback=none: " + reason, no norm_end, 0 outputs written.
       swg-serve/1 on a real Stage-21 capsule (a synthetic Haringvliet-physics deck whose 2-D boundary spectrum is
       produced by SWAN itself): hello, stats, load_stage21, run_stage21 (2 hours), unload_stage21, shutdown, plus
       structured error replies (malformed line, unknown key, unknown op, file outside --allow-root, boundary CRC
@@ -55,6 +64,10 @@ PINNED_ORACLE_SHA256 = "bbd80445984023a905c26d6f2c684ad087bd3afe2ff33cab4f0aeef3
 PINNED_SWAN_TARBALL_SHA256 = "325c229f3dde0b812db4ec9ae6fa1cd4086d2109562c389576590ce8f94b26bb"
 ADMIT_CASE = "haringvliet01"
 FALLBACK_CASE = "m4_spec_ice_mud"
+ABANDON_CASE = "v23_obs_refl_ktkr_gt1"               # admitted, then abandoned inside the sweep (obstacle Kt^2+Kr^2 > 1)
+ABANDON_MANIFEST = os.path.join("tests", "s2", "decks", "v23_manifest.json")
+ABANDON_ERROR_PREFIX = "device solve abandoned and fallback=none: "  # src/abi/abi.cpp swg_advance (h->error)
+OUTCOMES = ("admitted", "fallback", "abandoned", "refused")
 VOLATILE = {"PRINT", "swaninit", "norm_end", "Errfile", "INPUT", "swg_run.jsonl"}
 
 # ======================================================================================== pinned contract tables
@@ -189,11 +202,61 @@ def judge_dispatch_schema(d):
     return errs
 
 
+def classify_dispatch(d):
+    """Status-first reading of one dispatch record, the way a downstream consumer must read it.
+
+    `advance_status` is read FIRST; `gpu_admitted` only splits a status into "gate refused" and "admitted, then
+    abandoned at run time"; `backend` is never consulted (a -4 record carries backend "fortran" although no solver
+    ran). Returns one of:
+      admitted   0          the SWAN_GPU core solved the dispatch (backend cuda | cpu)
+      fallback   1, gate refused (gpu_admitted false): the embedded serial Fortran solver ran
+      abandoned  1 or -4, gpu_admitted true: the gate admitted the deck, the device solve was abandoned at run time
+                 (status 1: the Fortran solver then ran; status -4 under SWG_FALLBACK=none: nothing ran, failure)
+      refused    < 0, gpu_admitted false: failure without admission (-4 = gate refused under SWG_FALLBACK=none)
+      error      any other negative status with gpu_admitted true (e.g. -7, -8): failure, nothing ran
+      invalid    advance_status / gpu_admitted missing, of the wrong type, or not a documented code
+    Every negative status is a failed dispatch: outputs of that solve were not produced (see `solved_by`)."""
+    if type(d) is not dict:
+        return "invalid"
+    st, adm = d.get("advance_status"), d.get("gpu_admitted")
+    if type(st) is not int or st not in ADVANCE_STATUS_CODES or type(adm) is not bool:
+        return "invalid"
+    if st == 0:
+        return "admitted"
+    if st == 1:
+        return "abandoned" if adm else "fallback"
+    if not adm:
+        return "refused"
+    return "abandoned" if st == -4 else "error"
+
+
+def solved_by(d):
+    """Which solver produced the outputs of this dispatch, status first: "cuda" | "cpu" (SWAN_GPU core, status 0),
+    "fortran" (status 1, embedded serial SWAN 41.51 solver), None (any negative status: nothing ran, the dispatch
+    failed, whatever `backend` says)."""
+    if classify_dispatch(d) == "invalid":
+        return None
+    st = d["advance_status"]
+    if st == 0:
+        b = d.get("backend")
+        return b if b in ("cuda", "cpu") else None
+    return "fortran" if st == 1 else None
+
+
 def judge_outcome(d, outcome, expect_backend, expect_fallback):
-    """Outcome contract of one dispatch record (outcome: admitted | fallback | refused)."""
+    """Outcome contract of one dispatch record (outcome: admitted | fallback | abandoned | refused).
+
+    `abandoned` (admitted by the gate, device solve abandoned at run time) is judged against `expect_fallback`:
+    "cpu" -> advance_status 1 (Fortran solver ran), "none" -> advance_status -4 (fail closed, nothing ran).
+    `expect_backend` is only used for `admitted`."""
     errs = judge_dispatch_schema(d)
     if errs:
         return errs
+    if outcome not in OUTCOMES:
+        raise ValueError(outcome)
+    if classify_dispatch(d) != outcome:
+        errs.append(f"{outcome}: status-first classification is {classify_dispatch(d)!r} "
+                    f"(advance_status {d['advance_status']}, gpu_admitted {d['gpu_admitted']})")
     if d["fallback"] != expect_fallback:
         errs.append(f"fallback {d['fallback']!r} != {expect_fallback!r}")
     if d["binary"] != "release" or d["admission"] != "gpu-validated" or d["fp_profile"] != "strict":
@@ -238,13 +301,36 @@ def judge_outcome(d, outcome, expect_backend, expect_fallback):
             errs.append("refused: fallback is not 'none'")
         if not d["gate_rows"]:
             errs.append("refused: empty gate_rows")
-    else:
-        raise ValueError(outcome)
+    else:  # abandoned: admitted by the gate, device solve abandoned at run time (src/abi/abi.cpp swg_advance)
+        want_st = {"cpu": 1, "none": -4}[expect_fallback]
+        if d["advance_status"] != want_st:
+            errs.append(f"abandoned: advance_status {d['advance_status']} != {want_st} (fallback {expect_fallback})")
+        if d["gpu_admitted"] is not True:
+            errs.append("abandoned: gpu_admitted is not true (the gate admitted the deck)")
+        if d["backend"] != "fortran":
+            errs.append(f"abandoned: backend {d['backend']!r} != 'fortran'")
+        # a release binary keeps no solve record of an abandoned solve (only validation test hooks write one)
+        if d["solve"] is not None:
+            errs.append(f"abandoned: solve {d['solve']!r} is not null")
+        if d["test_hooks"]:
+            errs.append(f"abandoned: test_hooks {d['test_hooks']} in a release run")
+        if d["blockers"]:
+            errs.append(f"abandoned: blockers {d['blockers']}")
+        if not d["gate_rows"] or any(type(r) is not dict or r.get("status") != "gpu-validated" for r in d["gate_rows"]):
+            errs.append("abandoned: gate_rows empty or not all gpu-validated (the gate admitted the deck)")
+        if want_st == 1:
+            if d["error"] is not None:
+                errs.append(f"abandoned[cpu]: error {d['error']!r} is not null")
+        elif d["error"] != ABANDON_ERROR_PREFIX + d["reason"]:
+            errs.append(f"abandoned[none]: error {d['error']!r} != {ABANDON_ERROR_PREFIX!r} + reason")
+        if solved_by(d) != ("fortran" if want_st == 1 else None):
+            errs.append(f"abandoned: solved_by {solved_by(d)!r}")
     return errs
 
 
-def judge_print(print_text, dispatches, outcome):
-    """` SWG: ` lines of PRINT: exactly one per dispatch, pinned format, refusal marker on a refused run."""
+def judge_print(print_text, dispatches, outcome, fallback=None):
+    """` SWG: ` lines of PRINT: exactly one per dispatch, pinned format, refusal marker on a refused run.
+    `fallback` ("cpu" | "none") is required for outcome `abandoned`."""
     lines = [ln for ln in print_text.splitlines() if ln.startswith(" SWG:")]
     errs = []
     if len(lines) != dispatches:
@@ -256,15 +342,33 @@ def judge_print(print_text, dispatches, outcome):
         errs.append(f"refused: last SWG line lacks backend=none / fallback=none: {lines[-1][:100]!r}")
     if outcome == "admitted" and lines and "backend=none" in lines[-1]:
         errs.append("admitted: SWG line says backend=none")
+    if outcome == "abandoned" and lines:
+        want = {"cpu": " SWG: solve backend=fortran reason=",
+                "none": " SWG: solve backend=none reason=" + ABANDON_ERROR_PREFIX}[fallback]
+        if not lines[-1].startswith(want):
+            errs.append(f"abandoned[{fallback}]: last SWG line does not start with {want!r}: {lines[-1][:100]!r}")
     return errs
 
 
-def judge_run_files(run_dir, outcome, pinned_outputs):
-    """norm_end / Errfile / pinned outputs of a swangpu run directory."""
+def judge_run_files(run_dir, outcome, pinned_outputs, fallback=None):
+    """norm_end / Errfile / pinned outputs of a swangpu run directory. `fallback` ("cpu" | "none") is required for
+    outcome `abandoned`: "cpu" -> every pinned output byte-identical to serial SWAN 41.51 (norm_end / Errfile follow
+    SWAN's own error handling of the deck and are not judged here); "none" -> judged like `refused`."""
     errs = []
     ne = os.path.exists(os.path.join(run_dir, "norm_end"))
     ef = os.path.join(run_dir, "Errfile")
-    if outcome in ("admitted", "fallback"):
+    if outcome == "abandoned" and fallback not in ("cpu", "none"):
+        raise ValueError(f"abandoned needs fallback cpu|none, got {fallback!r}")
+    if outcome == "abandoned" and fallback == "cpu":
+        if not pinned_outputs:
+            errs.append("abandoned[cpu]: no pinned outputs to compare")
+        for name, sha in sorted(pinned_outputs.items()):
+            p = os.path.join(run_dir, name)
+            if not os.path.isfile(p):
+                errs.append(f"abandoned[cpu]: pinned output {name} missing")
+            elif E.sha256_file(p) != sha:
+                errs.append(f"abandoned[cpu]: {name} differs from the pinned serial SWAN 41.51 output")
+    elif outcome in ("admitted", "fallback"):
         if not ne:
             errs.append(f"{outcome}: norm_end missing")
         if os.path.exists(ef) and os.path.getsize(ef) > 0:
@@ -277,10 +381,10 @@ def judge_run_files(run_dir, outcome, pinned_outputs):
                 errs.append(f"{outcome}: {name} differs from the pinned serial SWAN 41.51 output")
     else:
         if ne:
-            errs.append("refused: norm_end exists")
+            errs.append(f"{outcome}: norm_end exists")
         present = sorted(n for n in pinned_outputs if os.path.exists(os.path.join(run_dir, n)))
         if present:
-            errs.append(f"refused: scored outputs written: {present}")
+            errs.append(f"{outcome}: scored outputs written: {present}")
     return errs
 
 
@@ -678,7 +782,73 @@ def _good_dispatch(outcome="admitted", backend="cuda", fallback="none"):
                  reason="1 of 12 reachable feature rows is not gpu-validated: ice.iice=1 is gpu-implemented",
                  gate_rows=[{"id": "ice.iice", "value": "1", "status": "gpu-implemented"}],
                  error="no gpu-validated path and fallback=none")
+    if outcome == "abandoned":  # reason text of the release v23_obs_refl_ktkr_gt1 run (gate receipt, obst_msgerr=22)
+        d.update(backend="fortran", advance_status=1 if fallback == "cpu" else -4, gpu_admitted=True, solve=None,
+                 reason=ABANDON_REASON_SAMPLE,
+                 gate_rows=[{"id": "obstacle.reflect", "value": "1", "status": "gpu-validated"}],
+                 error=None if fallback == "cpu" else ABANDON_ERROR_PREFIX + ABANDON_REASON_SAMPLE)
     return d
+
+
+ABANDON_REASON_SAMPLE = ("s2 executor hit a fail-closed counter (uncovered=0, qcm=0, st6=0, xnl=0, setup=0, drag=0, "
+                         "obst_msgerr=22: SWAN writes MSGERR/PRINT inside the sweep (Kt^2 + Kr^2 > 1, swanser.ftn:3427))")
+
+
+def _classification_table():
+    """(record, kind, solved_by) rows that separate the status-first reading from every naive one."""
+    adm_c, adm_p = _good_dispatch("admitted", "cuda", "none"), _good_dispatch("admitted", "cpu", "none")
+    rows = [(adm_c, "admitted", "cuda"), (adm_p, "admitted", "cpu"),
+            (_good_dispatch("fallback", "cuda", "cpu"), "fallback", "fortran"),
+            (_good_dispatch("refused", "cuda", "none"), "refused", None),
+            (_good_dispatch("abandoned", "cuda", "cpu"), "abandoned", "fortran"),
+            (_good_dispatch("abandoned", "cuda", "none"), "abandoned", None)]
+    for st in (-1, -2, -3, -5, -6, -7, -8):   # every other documented failure: nothing ran, whatever backend says
+        rows.append((dict(adm_c, advance_status=st, backend="fortran", solve=None, error="e"), "error", None))
+        rows.append((dict(_good_dispatch("refused", "cuda", "none"), advance_status=st), "refused", None))
+    rows.append((dict(adm_c, advance_status=-8, backend="cuda", solve=None, error="busy"), "error", None))
+    for bad in ({}, dict(adm_c, advance_status=2), dict(adm_c, advance_status=True), dict(adm_c, gpu_admitted=1),
+                {k: v for k, v in adm_c.items() if k != "advance_status"}, [adm_c]):
+        rows.append((bad, "invalid", None))
+    return rows
+
+
+def check_classifier(classify, solver):
+    """Errors of a (classify, solved_by) pair against the classification table."""
+    errs = []
+    for i, (d, kind, by) in enumerate(_classification_table()):
+        got_k, got_b = classify(d), solver(d)
+        if got_k != kind or got_b != by:
+            errs.append(f"row {i}: classify {got_k!r} / solved_by {got_b!r}, want {kind!r} / {by!r}")
+    return errs
+
+
+def _naive_classifiers():
+    """Readings a downstream consumer must NOT use; each must disagree with the table somewhere."""
+    def backend_first(d):   # counts a -4 record (backend "fortran") as a completed Fortran run
+        b = d.get("backend") if type(d) is dict else None
+        return b if b in ("cuda", "cpu", "fortran") else None
+
+    def admitted_first(d):  # gpu_admitted read as "the GPU solved it"
+        if type(d) is not dict or type(d.get("gpu_admitted")) is not bool:
+            return "invalid"
+        return "admitted" if d["gpu_admitted"] else ("fallback" if d.get("advance_status") == 1 else "refused")
+
+    def negative_is_refused(d):  # every negative status read as a gate refusal
+        k = classify_dispatch(d)
+        return "refused" if k in ("abandoned", "error") and d["advance_status"] < 0 else k
+
+    def status1_is_gate(d):  # every status 1 read as a gate-refused fallback
+        k = classify_dispatch(d)
+        return "fallback" if k == "abandoned" and d["advance_status"] == 1 else k
+
+    def status_only_solver(d):  # status 1 or -4 -> "fortran" (misses that -4 ran nothing)
+        k = classify_dispatch(d)
+        if k == "invalid":
+            return None
+        return {0: d.get("backend")}.get(d["advance_status"], "fortran" if d["advance_status"] in (1, -4) else None)
+    return {"backend_first": (classify_dispatch, backend_first), "admitted_first": (admitted_first, solved_by),
+            "negative_is_refused": (negative_is_refused, solved_by), "status1_is_gate": (status1_is_gate, solved_by),
+            "status_only_solver": (classify_dispatch, status_only_solver)}
 
 
 def _wrong_type(v):
@@ -767,9 +937,10 @@ def run_selftest():
     probe("header.preset", judge_run_header(hdr, "cpu"), True)
     # 3. dispatch schema + every outcome
     for outcome, backend, fb in (("admitted", "cuda", "none"), ("admitted", "cpu", "none"), ("fallback", "fortran", "cpu"),
-                                 ("refused", "fortran", "none")):
+                                 ("refused", "fortran", "none"), ("abandoned", "fortran", "cpu"),
+                                 ("abandoned", "fortran", "none")):
         g = _good_dispatch(outcome, backend if outcome == "admitted" else "cuda", fb)
-        tag = f"{outcome}.{backend}"
+        tag = f"abandoned.{fb}" if outcome == "abandoned" else f"{outcome}.{backend}"
         probe(f"{tag}.good", judge_outcome(g, outcome, backend, fb), False)
         for k in DISPATCH:
             probe(f"{tag}.drop.{k}", judge_outcome({x: v for x, v in g.items() if x != k}, outcome, backend, fb), True)
@@ -811,6 +982,50 @@ def run_selftest():
     probe("refused.as_fallback", judge_outcome(dict(rf, advance_status=1), "refused", "cuda", "none"), True)
     probe("refused.fallback_cpu", judge_outcome(dict(rf, fallback="cpu"), "refused", "cuda", "cpu"), True)
     probe("refused.no_rows", judge_outcome(dict(rf, gate_rows=[]), "refused", "cuda", "none"), True)
+    probe("refused.as_abandoned", judge_outcome(rf, "abandoned", "cuda", "none"), True)
+    # 3b. fourth outcome: admitted by the gate, device solve abandoned at run time (status 1 or -4, gpu_admitted true)
+    for fbk in ("cpu", "none"):
+        ab = _good_dispatch("abandoned", "cuda", fbk)
+        t = f"abandoned.{fbk}"
+        probe(f"{t}.solve_kept", judge_outcome(dict(ab, solve={"slice": "s2", "iterations_before_abandon": 3}),
+                                               "abandoned", "cuda", fbk), True)
+        probe(f"{t}.solve_empty_obj", judge_outcome(dict(ab, solve={}), "abandoned", "cuda", fbk), True)
+        probe(f"{t}.gate_refused", judge_outcome(dict(ab, gpu_admitted=False), "abandoned", "cuda", fbk), True)
+        probe(f"{t}.backend_cuda", judge_outcome(dict(ab, backend="cuda"), "abandoned", "cuda", fbk), True)
+        probe(f"{t}.backend_cpu", judge_outcome(dict(ab, backend="cpu"), "abandoned", "cuda", fbk), True)
+        probe(f"{t}.impl_row", judge_outcome(dict(ab, gate_rows=[dict(ab["gate_rows"][0], status="gpu-implemented")]),
+                                             "abandoned", "cuda", fbk), True)
+        probe(f"{t}.no_rows", judge_outcome(dict(ab, gate_rows=[]), "abandoned", "cuda", fbk), True)
+        probe(f"{t}.blocker", judge_outcome(dict(ab, blockers=["distributed host"]), "abandoned", "cuda", fbk), True)
+        probe(f"{t}.test_hooks", judge_outcome(dict(ab, test_hooks=["seam-x"]), "abandoned", "cuda", fbk), True)
+        probe(f"{t}.status0", judge_outcome(dict(ab, advance_status=0), "abandoned", "cuda", fbk), True)
+        probe(f"{t}.as_admitted", judge_outcome(ab, "admitted", "cuda", fbk), True)
+        probe(f"{t}.as_fallback", judge_outcome(ab, "fallback", "cuda", fbk), True)
+        probe(f"{t}.as_refused", judge_outcome(ab, "refused", "cuda", fbk), True)
+        probe(f"{t}.classify", [] if classify_dispatch(ab) == "abandoned" else ["classify"], False)
+    abc, abn = _good_dispatch("abandoned", "cuda", "cpu"), _good_dispatch("abandoned", "cuda", "none")
+    probe("abandoned.cpu.error_set", judge_outcome(dict(abc, error="x"), "abandoned", "cuda", "cpu"), True)
+    probe("abandoned.cpu.status_m4", judge_outcome(dict(abc, advance_status=-4), "abandoned", "cuda", "cpu"), True)
+    probe("abandoned.none.error_null", judge_outcome(dict(abn, error=None), "abandoned", "cuda", "none"), True)
+    probe("abandoned.none.error_gate_text", judge_outcome(dict(abn, error="no gpu-validated path and fallback=none"),
+                                                          "abandoned", "cuda", "none"), True)
+    probe("abandoned.none.error_other_reason", judge_outcome(dict(abn, error=ABANDON_ERROR_PREFIX + "other"),
+                                                             "abandoned", "cuda", "none"), True)
+    probe("abandoned.none.status1", judge_outcome(dict(abn, advance_status=1), "abandoned", "cuda", "none"), True)
+    # -4 must never be scored as a completed Fortran fallback, whatever backend / gpu_admitted say
+    probe("abandoned.none.as_completed_fallback", judge_outcome(abn, "abandoned", "cuda", "cpu"), True)
+    probe("abandoned.none.as_gate_fallback", judge_outcome(dict(abn, gpu_admitted=False), "fallback", "cuda", "none"),
+          True)
+    probe("refused.as_completed_fallback", judge_outcome(rf, "fallback", "cuda", "none"), True)
+    probe("fallback.as_abandoned", judge_outcome(fb, "abandoned", "cuda", "cpu"), True)
+    probe("admitted.as_abandoned", judge_outcome(adm, "abandoned", "cuda", "cpu"), True)
+    # 3c. status-first precedence: advance_status is read before backend and gpu_admitted
+    probe("status_first.solved_by.abandoned_none", [] if solved_by(abn) is None else [solved_by(abn)], False)
+    probe("status_first.solved_by.refused", [] if solved_by(rf) is None else [solved_by(rf)], False)
+    probe("status_first.solved_by.abandoned_cpu", [] if solved_by(abc) == "fortran" else [solved_by(abc)], False)
+    probe("status_first.table", check_classifier(classify_dispatch, solved_by), False)
+    for name, (cls, slv) in sorted(_naive_classifiers().items()):
+        probe(f"status_first.naive.{name}", check_classifier(cls, slv), True)
     # 4. whole record + PRINT lines
     probe("record.good", judge_record([hdr, adm], "cuda", "admitted", "cuda", "none"), False)
     probe("record.no_dispatch", judge_record([hdr], "cuda", "admitted", "cuda", "none"), True)
@@ -825,6 +1040,14 @@ def run_selftest():
     probe("print.format", judge_print(" SWG: solved on cuda\n", 1, "admitted"), True)
     probe("print.refused_marker", judge_print(good_p, 1, "refused"), True)
     probe("print.admitted_none", judge_print(ref_p, 1, "admitted"), True)
+    ab_cpu_p = " SWG: solve backend=fortran reason=" + ABANDON_REASON_SAMPLE + "\n"
+    ab_none_p = " SWG: solve backend=none reason=" + ABANDON_ERROR_PREFIX + ABANDON_REASON_SAMPLE + "\n"
+    probe("print.abandoned_cpu_good", judge_print(ab_cpu_p, 1, "abandoned", "cpu"), False)
+    probe("print.abandoned_none_good", judge_print(ab_none_p, 1, "abandoned", "none"), False)
+    probe("print.abandoned_cpu_as_none", judge_print(ab_cpu_p, 1, "abandoned", "none"), True)
+    probe("print.abandoned_none_as_cpu", judge_print(ab_none_p, 1, "abandoned", "cpu"), True)
+    probe("print.abandoned_none_gate_text", judge_print(ref_p, 1, "abandoned", "none"), True)
+    probe("print.abandoned_cpu_cuda", judge_print(good_p, 1, "abandoned", "cpu"), True)
     # 5. run files
     with tempfile.TemporaryDirectory(prefix="swg_contract_st_") as td:
         pins = {"a.mat": E.sha256_bytes(b"A"), "b.tab": E.sha256_bytes(b"B")}
@@ -842,6 +1065,45 @@ def run_selftest():
             os.unlink(os.path.join(td, n))
         probe("files.refused_good", judge_run_files(td, "refused", pins), False)
         probe("files.admitted_no_norm_end", judge_run_files(td, "admitted", {}), True)
+        probe("files.abandoned_none_good", judge_run_files(td, "abandoned", pins, "none"), False)
+        probe("files.abandoned_cpu_missing", judge_run_files(td, "abandoned", pins, "cpu"), True)
+        probe("files.abandoned_cpu_no_pins", judge_run_files(td, "abandoned", {}, "cpu"), True)
+        for n, b in (("a.mat", b"A"), ("b.tab", b"B")):
+            with open(os.path.join(td, n), "wb") as f:
+                f.write(b)
+        probe("files.abandoned_cpu_good", judge_run_files(td, "abandoned", pins, "cpu"), False)
+        probe("files.abandoned_cpu_mismatch", judge_run_files(
+            td, "abandoned", dict(pins, **{"a.mat": E.sha256_bytes(b"X")}), "cpu"), True)
+        probe("files.abandoned_none_with_outputs", judge_run_files(td, "abandoned", pins, "none"), True)
+        with open(os.path.join(td, "norm_end"), "wb") as f:
+            f.write(b"")
+        for n in ("a.mat", "b.tab"):
+            os.unlink(os.path.join(td, n))
+        probe("files.abandoned_none_norm_end", judge_run_files(td, "abandoned", pins, "none"), True)
+        os.unlink(os.path.join(td, "norm_end"))
+        try:
+            judge_run_files(td, "abandoned", pins)
+            probe("files.abandoned_needs_fallback", [], True)
+        except ValueError:
+            probe("files.abandoned_needs_fallback", ["ValueError"], True)
+    # 5b. live staging of the outcome-4 deck from the s2 release manifest (sha256-checked, oracle-pinned outputs)
+    with tempfile.TemporaryDirectory(prefix="swg_contract_ab_") as td:
+        meta = stage_manifest_deck(ABANDON_CASE, os.path.join(td, "ab"))
+        staged = sorted(os.listdir(os.path.join(td, "ab")))
+        probe("live.abandon_stage", [] if ("INPUT" in staged and len(staged) >= 2 and meta["reference"]["outputs"]
+                                           and meta["reference"]["exe_sha256"] == PINNED_ORACLE_SHA256)
+              else [f"staged {staged} meta {meta}"], False)
+        admitted_s2 = [x["name"] for x in E.load_strict(os.path.join(REPO_ROOT, ABANDON_MANIFEST))["decks"]
+                       if x.get("refuse") is None][:1]
+        for nm, bad_name, want in (("unknown_deck", "no_such_deck", "0 entries named"),
+                                   ("non_abandon_deck", (admitted_s2 or ["?"])[0], "is not the run-time abandonment kind")):
+            try:
+                stage_manifest_deck(bad_name, os.path.join(td, nm))
+                probe(f"live.abandon_stage_{nm}", [], True)
+            except ContractError as ex:
+                if want not in str(ex):
+                    raise AssertionError(f"selftest probe live.abandon_stage_{nm}: diagnostic {ex}") from ex
+                probe(f"live.abandon_stage_{nm}", [str(ex)], True)
     # 6. swg-serve/1 session: good replies pass; every reply broken in every pinned field fails
     ctx = _selftest_ctx()
     sess = serve_session(ctx)
@@ -1021,6 +1283,36 @@ def stage_case(case, dst):
     return meta
 
 
+def stage_manifest_deck(name, dst):
+    """Stage one deck of the s2 release manifest (sha256-checked deck + inputs); returns a case.json-shaped meta whose
+    reference outputs are the manifest's serial SWAN 41.51 pins (oracle pinned to PINNED_ORACLE_SHA256)."""
+    man = E.load_strict(os.path.join(REPO_ROOT, ABANDON_MANIFEST))
+    if man.get("oracle_exe_sha256") != PINNED_ORACLE_SHA256:
+        raise ContractError(f"{ABANDON_MANIFEST}: oracle is not the pinned serial SWAN 41.51 executable")
+    ents = [e for e in man.get("decks", []) if type(e) is dict and e.get("name") == name]
+    if len(ents) != 1:
+        raise ContractError(f"{ABANDON_MANIFEST}: {len(ents)} entries named {name!r}")
+    e = ents[0]
+    if e.get("refuse") != "obst_msgerr":
+        raise ContractError(f"{name}: manifest refuse {e.get('refuse')!r} is not the run-time abandonment kind obst_msgerr")
+    outs = e.get("outputs")
+    if type(outs) is not dict or not outs or any(type(v) is not str or len(v) != 64 for v in outs.values()):
+        raise ContractError(f"{name}: manifest outputs are not pinned sha256 values")
+    if os.path.lexists(dst):
+        shutil.rmtree(dst)
+    os.makedirs(dst)
+    src = os.path.join(REPO_ROOT, e["deck"])
+    if E.sha256_file(src) != e["deck_sha256"]:
+        raise ContractError(f"{name}: deck sha256 differs from the manifest")
+    shutil.copy2(src, os.path.join(dst, "INPUT"))
+    for inp in e["inputs"]:
+        ip = os.path.join(REPO_ROOT, inp["src"])
+        if E.sha256_file(ip) != inp["sha256"]:
+            raise ContractError(f"{name}/{inp['name']}: input sha256 differs from the manifest")
+        shutil.copy2(ip, os.path.join(dst, inp["name"]))
+    return {"case": name, "reference": {"exe_sha256": man["oracle_exe_sha256"], "outputs": dict(outs)}}
+
+
 def swangpu_run(args, exe, run_dir, env_extra, gpu, label):
     env = clean_env(env_extra)
     env["SWG_RUN_RECORD"] = os.path.join(run_dir, "swg_run.jsonl")
@@ -1151,16 +1443,19 @@ def live_build(args, b, work):
     exe = os.path.join(b["dir"], "host", "swangpu")
     plan = (("admitted", ADMIT_CASE, {"SWG_FALLBACK": "none"}, "none"),
             ("fallback", FALLBACK_CASE, {"SWG_FALLBACK": "cpu"}, "cpu"),
-            ("refused", FALLBACK_CASE, {"SWG_FALLBACK": "none"}, "none"))
+            ("refused", FALLBACK_CASE, {"SWG_FALLBACK": "none"}, "none"),
+            ("abandoned", ABANDON_CASE, {"SWG_FALLBACK": "cpu"}, "cpu"),
+            ("abandoned", ABANDON_CASE, {"SWG_FALLBACK": "none"}, "none"))
     for outcome, case, env, fb in plan:
-        d = os.path.join(work, f"{b['name']}_{outcome}")
-        meta = stage_case(case, d)
-        recs, prt, wall = swangpu_run(args, exe, d, env, gpu, f"{b['name']} {outcome}")
+        key = f"abandoned_{fb}" if outcome == "abandoned" else outcome
+        d = os.path.join(work, f"{b['name']}_{key}")
+        meta = stage_manifest_deck(case, d) if outcome == "abandoned" else stage_case(case, d)
+        recs, prt, wall = swangpu_run(args, exe, d, env, gpu, f"{b['name']} {key}")
         e = judge_record(recs, b["preset"], outcome, b["backend"], fb)
-        e += judge_print(prt, len(recs) - 1, outcome)
-        e += judge_run_files(d, outcome, meta["reference"]["outputs"])
+        e += judge_print(prt, len(recs) - 1, outcome, fb)
+        e += judge_run_files(d, outcome, meta["reference"]["outputs"], fb)
         last = recs[-1] if recs else {}
-        ev["runs"][outcome] = {
+        ev["runs"][key] = {
             "case": case, "wall_s": wall, "errors": e, "libswg": recs[0].get("libswg") if recs else None,
             "dispatch": {k: last.get(k) for k in ("n", "backend", "fallback", "advance_status", "gpu_admitted",
                                                   "admission", "binary", "fp_profile", "error")},
@@ -1168,9 +1463,10 @@ def live_build(args, b, work):
             "non_validated_rows": [r for r in last.get("gate_rows", []) if type(r) is dict
                                    and r.get("status") != "gpu-validated"][:8],
             "pinned_outputs": sorted(meta["reference"]["outputs"]),
-            "pinned_outputs_identical": outcome != "refused" and not [x for x in e if "pinned" in x or "differs" in x],
+            "pinned_outputs_identical": key not in ("refused", "abandoned_none")
+            and not [x for x in e if "pinned" in x or "differs" in x],
             "extra_dispatch_keys": sorted(set(last) - set(DISPATCH)) if type(last) is dict else []}
-        errs += [f"{b['name']} {outcome}: {x}" for x in e]
+        errs += [f"{b['name']} {key}: {x}" for x in e]
         if b["libswg"] is None and recs:
             b["libswg"] = recs[0].get("libswg")
         shutil.rmtree(d)
@@ -1297,7 +1593,7 @@ def cmd_live(args):
             print(f"[v2-contracts] FAIL {x}", file=sys.stderr)
         print(f"[v2-contracts] LIVE FAIL ({len(errs)} errors)", file=sys.stderr, flush=True)
         return 1
-    print(f"[v2-contracts] LIVE PASS (cpu + cuda: 3 swg_run.jsonl outcomes + swg-serve/1 session each, "
+    print(f"[v2-contracts] LIVE PASS (cpu + cuda: 4 swg_run.jsonl outcomes (5 runs) + swg-serve/1 session each, "
           f"docker lint clean, selftest {doc['selftest']['passed']}/{doc['selftest']['probes']}) -> {args.out}", flush=True)
     return 0
 

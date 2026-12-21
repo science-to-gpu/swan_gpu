@@ -1,0 +1,19 @@
+/* libswg_adjoint.so exports ONLY the 13 C ABI symbols of src/adjoint/abi/adj_capi.h (ADR-0009 §2.6). */
+{
+  global:
+    swg_adj_abi_version;
+    swg_adj_strerror;
+    swg_adj_last_error;
+    swg_adj_default_config;
+    swg_adj_plan;
+    swg_adj_create;
+    swg_adj_get_bc_nodes;
+    swg_adj_forward;
+    swg_adj_backward;
+    swg_adj_zero_buffer;
+    swg_adj_wait;
+    swg_adj_release;
+    swg_adj_destroy;
+  local:
+    *;
+};

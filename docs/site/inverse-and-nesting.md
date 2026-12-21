@@ -1,9 +1,10 @@
 # Operational Nesting (`swg-serve`) & Inverse Bathymetry Engine
 
-Beyond drop-in single runs with `swangpu`, SWAN_GPU provides two persistent, zero-restart engines designed for **operational multi-forecast nesting** and **high-throughput video/satellite-driven reverse-terrain optimization**:
+Beyond drop-in single runs with `swangpu`, SWAN_GPU provides three persistent, zero-restart engines designed for **operational multi-forecast nesting**, **high-throughput batched inverse optimization**, and **gradient-based differentiable bathymetry & parameter inversion**:
 
 1. **`swg-serve` (`src/nest/serve.h`) & `tools/swg-batch` (`tools/swg_batch/`):** Persistent warm-context NDJSON worker for `parent → nest` forecast chains (`12×` pairs = `24` bit-exact MAT-5 outputs in **`11.05 s`** on a single GTX 1080 Ti), plus the `v2.3.0` pure-stdlib `tools/swg-batch` CLI (`swanrun`, resumable `run --mode auto|serve|cli`, `compare`, `selftest`) that automatically batches compatible stationary sea states onto `swg-serve`.
 2. **`FullPhysEngine` & `swg_batch` (`src/batch/batch_fullphys.h`, `src/roi/roi_capi.h`, `python/swg_batch/`):** Multi-group (`G ≥ 1`), VRAM-tiled inverse bathymetry & friction optimization engine with `ICOND=4` warm starts and zero-disk-I/O `swanout1`-exact VRAM ROI extraction.
+3. **Differentiable SWAN (`libswg_adjoint.so` & `swg_batch.AdjointEngine`, NEW in `v3.0.0`):** GPU-native reverse-mode adjoint engine (`SWG_ADJ_ABI_VERSION=1`, `mode="discrete"` & `mode="dia_implicit"`) computing exact gradients w.r.t. 2D bathymetry, friction, uniform wind, water level, breaking parameters, and boundary spectra (`2.62×–3.44×` `sm_61` / `3.31×–3.72×` C/Py, up to `4.32×` `s2_cuda` on `sm_120` coastal reefs; `92.3%–96.3%` depth RMSE drop in a **synthetic twin** 16-parameter reef experiment on `sm_61` with noise-free SWAN observations vs `0/3` equal forward-eval FD `[M]`). See [Differentiable SWAN](differentiable-swan.md).
 
 ![SWAN_GPU Batched Throughput](assets/charts/throughput_batched.svg)
 
@@ -204,6 +205,7 @@ import swg_batch
 
 # Components exported by python/swg_batch/__init__.py:
 #   swg_batch.BatchEngine   -> persistent coastal inverse-batch engine (libswg_batch.so)
+#   swg_batch.AdjointEngine -> lazy-loaded reverse-mode differentiable SWAN engine (libswg_adjoint.so, v3.0.0)
 #   swg_batch.RoiPlan       -> swanout1-exact GPU/CPU ROI observable extraction
 #   swg_batch.DeviceArray   -> CUDA buffer + zero-copy DLPack producer
 #   swg_batch.from_dlpack   -> zero-copy consumer for NumPy / PyTorch / JAX / CuPy

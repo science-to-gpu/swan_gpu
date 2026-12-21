@@ -1808,6 +1808,83 @@ def check_v24_dual_arch_measured(errs, files=None, required_files=None, policy_p
             errs.append(f"v23-history: {rel} missing historical v2.3.0 [I]/[U] sm_120 disclosure")
 
 
+# v2.4.0 docs critic Pass-2 regression guards (container scope, contract-test attribution, P3 RSS / RAM-guard units):
+# every forbidden pattern is matched per line on every stale-scan file; every required clause must stay in its files.
+WORDING_FORBIDDEN_PATTERNS = (
+    # the container recipe is verified by a rootless Podman build + CPU-only smoke only; Docker engine and in-container
+    # GPU runs are unmeasured [U]
+    ("container-verified-end-to-end", re.compile(r"(?i)\bverified\s+end[- ]to[- ]end\b")),
+    ("container-docker-podman-verified", re.compile(
+        r"(?i)\bdocker\b[`*]{0,3}\s*(?:&|and|/|\+)\s*[`*]{0,3}podman\b[`*]{0,3}\s+(?:verified|tested|validated)\b")),
+    # tests/contracts/test_v2_contracts.py pins swg_run.jsonl, swg-serve/1 and the Dockerfile lint, never tools/swg-batch
+    ("swg-batch-contract-pinned", re.compile(
+        r"(?i)\b(?:pinned|contract-tested|regression-tested|covered)\s+(?:by|in)\s+\[?`?(?:tests/contracts/)?"
+        r"test_v2_contracts(?:\.py)?`?[^\n;|]{0,400}?\bswg-batch\b")),
+    ("swg-batch-contract-pinned", re.compile(
+        r"(?i)\bswg-batch\b[^\n;|]{0,200}?\b(?:pinned|contract-tested|regression-tested)\s+(?:by|in)\s+\[?`?"
+        r"(?:tests/contracts/)?test_v2_contracts")),
+    ("swg-batch-contract-pinned", re.compile(
+        r"(?i)\btest_v2_contracts(?:\.py)?`?\]?(?:\([^)]*\))?[^\n;|]{0,80}?\b(?:pins|covers|tests)\b[^\n;|]{0,400}?"
+        r"\bswg-batch\b")),
+    # P3 serial RSS is 4,713,528 KiB = 4.83 GB = 4.50 GiB
+    ("p3-serial-rss-4.7gb", re.compile(r"(?<![0-9.])4\.7\s*GB\b")),
+    # scripts/bench_p1_s2_xnl.py: --rss-cap-gb 12 and --ram-margin-gb 4 are multiplied by 2**30 (GiB, not GB)
+    ("p3-ram-guard-gb-unit", re.compile(
+        r"(?i)(?<![0-9.])12`?\s*GB\b[^\n]{0,40}?\b(?:lane|RAM|cap|limit|guard)\b"
+        r"|\b(?:lane|RAM)\s+(?:cap|limit|guard)\b[^\n]{0,20}?(?<![0-9.])12`?\s*GB\b")),
+)
+WORDING_REQUIRED_CLAUSES = (
+    ("container-scope-u", re.compile(r"(?i)docker\s+engine[^\n]{0,80}?in-container\s+GPU[^\n]{0,80}?\[U\]"),
+     ("README", "CHANGELOG.md", "docs/site/getting-started.md", "docs/site/ai-agent-guide.md", "docs/site/llms.txt",
+      "docs/site/llms-full.txt")),
+    ("swg-batch-not-contract", re.compile(r"(?i)swg-batch[^\n]{0,300}?not\s+part\s+of\s+`?test_v2_contracts"),
+     ("docs/site/inverse-and-nesting.md",)),
+    ("p3-serial-rss-4.83gb", re.compile(r"4\.83\s*GB`?\s*/\s*`?4\.50\s*GiB"),
+     ("README", "CHANGELOG.md", "docs/site/benchmarks.md", "docs/site/llms-full.txt")),
+    ("p3-ram-guard-12gib", re.compile(r"(?i)`?12\s*GiB`?[^\n]{0,30}?\blane\s+(?:RAM\s+)?(?:guard|cap)\b"
+                                      r"[^\n]{0,40}?`?4\s*GiB`?\s+free-RAM\s+margin"),
+     ("README", "CHANGELOG.md", "docs/site/benchmarks.md", "docs/site/llms-full.txt")),
+)
+
+
+def _wording_required_paths():
+    out = {}
+    for tag, _rx, rels in WORDING_REQUIRED_CLAUSES:
+        for rel in rels:
+            p = README_DOC if rel == "README" else os.path.join(REPO_ROOT, rel)
+            out.setdefault(p, []).append(tag)
+    return out
+
+
+def check_wording_regressions(errs, files=None, required=None):
+    """Forbidden overclaims / stale numbers (per line) + required honest-scope clauses (per file).
+
+    `required` maps a path to the clause tags it must hold (default: WORDING_REQUIRED_CLAUSES)."""
+    if files is None:
+        files = [p for p in stale_scan_files() if p.endswith((".md", ".txt"))]
+    if required is None:
+        required = _wording_required_paths()
+    for p in files:
+        if not os.path.isfile(p):
+            continue
+        rel = os.path.relpath(p, REPO_ROOT) if p.startswith(REPO_ROOT) else os.path.basename(p)
+        with open(p, encoding="utf-8") as f:
+            for lineno, line in enumerate(f, 1):
+                for tag, rx in WORDING_FORBIDDEN_PATTERNS:
+                    if rx.search(line):
+                        errs.append(f"wording[{tag}] {rel}:{lineno}: {line.strip()[:110]}")
+    rxs = {tag: rx for tag, rx, _rels in WORDING_REQUIRED_CLAUSES}
+    for p, tags in sorted(required.items()):
+        rel = os.path.relpath(p, REPO_ROOT) if p.startswith(REPO_ROOT) else os.path.basename(p)
+        if not os.path.isfile(p):
+            errs.append(f"wording: missing required file {rel}")
+            continue
+        txt = open(p, encoding="utf-8").read()
+        for tag in tags:
+            if not rxs[tag].search(txt):
+                errs.append(f"wording[{tag}] {rel}: required clause missing")
+
+
 def check_internal_refs(errs, files=None):
     """R3 A4: README + CHANGELOG + every published docs/site text file (incl. shipped scripts & SVGs) is internal-ref free"""
     if files is None:
@@ -2845,7 +2922,103 @@ def selftest():
         bad.append(("v24_scope_shipped_ok", ship_se))
     v24_scope_probes.append(("v24_scope_shipped_ok", 0, ""))
 
-    cases = cases + ref_cases + um_cases + gh_cases + arch_cases + real_arch + f2_probes + ver_probes + xnl_probes + v24_scope_probes
+    # v2.4.0 docs critic Pass-2 wording regression guards: synthetic lines + real-file mutants (each with its diagnostic)
+    wording_probes = []
+    wsyn = [
+        ("wording_syn_docker_podman_e2e", "Docker & Podman verified end-to-end.\n", "wording[container-verified-end-to-end]"),
+        ("wording_syn_docker_slash_podman", "Docker/Podman verified recipe.\n", "wording[container-docker-podman-verified]"),
+        ("wording_syn_docker_and_podman_bold", "**Docker** and **Podman** tested.\n", "wording[container-docker-podman-verified]"),
+        ("wording_syn_e2e_docker", "Recipe verified end-to-end with Docker.\n", "wording[container-verified-end-to-end]"),
+        ("wording_syn_swg_batch_pinned_by", "`tools/swg-batch` CLI is pinned by `tests/contracts/test_v2_contracts.py`.\n",
+         "wording[swg-batch-contract-pinned]"),
+        ("wording_syn_contracts_pin_swg_batch", "`test_v2_contracts.py` (`819/819`) pins `swg_run.jsonl` and `tools/swg-batch`.\n",
+         "wording[swg-batch-contract-pinned]"),
+        ("wording_syn_rss_4_7", "serial `652 s` (`4.7 GB` RSS)\n", "wording[p3-serial-rss-4.7gb]"),
+        ("wording_syn_12gb_cap", "host RSS `~16.8 GB` > `12 GB` dev-host lane cap\n", "wording[p3-ram-guard-gb-unit]"),
+        ("wording_syn_lane_limit_12gb", "exceeds the lane RAM limit of 12 GB\n", "wording[p3-ram-guard-gb-unit]"),
+    ]
+    wsyn_ok = [
+        ("wording_syn_ok_scope", "recipe verified `[M]` by a rootless Podman build; Docker engine and in-container GPU runs "
+                                 "are not yet verified `[U]`.\n"),
+        ("wording_syn_ok_not_part", "`tools/swg-batch` (`55/55` unit suite; not part of `test_v2_contracts.py`).\n"),
+        ("wording_syn_ok_separate_clause", "pinned by `test_v2_contracts.py` (`819/819`); recommended `tools/swg-batch` CLI.\n"),
+        ("wording_syn_ok_units", "`4.83 GB` / `4.50 GiB`; `~16.8 GB` / `15.67 GiB` > `12 GiB` lane cap; 112 GB disk; 4.75 GB.\n"),
+    ]
+    with tempfile.TemporaryDirectory(prefix="swg_check_docs_wording_") as td_w:
+        for nm, body, want_sub in wsyn:
+            pth = os.path.join(td_w, nm + ".md")
+            with open(pth, "w", encoding="utf-8") as f:
+                f.write(body)
+            we = []
+            check_wording_regressions(we, files=[pth], required={})
+            if not any(want_sub in e for e in we):
+                bad.append((nm, f"missing expected {want_sub!r} in {we!r}"))
+            wording_probes.append((nm, 1, ""))
+        for nm, body in wsyn_ok:
+            pth = os.path.join(td_w, nm + ".md")
+            with open(pth, "w", encoding="utf-8") as f:
+                f.write(body)
+            we = []
+            check_wording_regressions(we, files=[pth], required={})
+            if we:
+                bad.append((nm, we))
+            wording_probes.append((nm, 0, ""))
+        # the 4 Pass-2 mutants on the real shipped files + the unit typo + deletion of every required clause
+        real_mut = [
+            ("wording_real_readme_docker_podman_e2e", "README",
+             "Docker engine and in-container GPU runs are not yet verified `[U]`):",
+             "Docker engine and in-container GPU runs are not yet verified `[U]`). Docker & Podman verified end-to-end.",
+             "wording[container-verified-end-to-end]"),
+            ("wording_real_getting_started_e2e_docker", "docs/site/getting-started.md",
+             "ships a multi-stage CUDA container recipe", "ships a multi-stage CUDA container recipe, verified end-to-end "
+             "with Docker,", "wording[container-verified-end-to-end]"),
+            ("wording_real_inverse_swg_batch_pinned", "docs/site/inverse-and-nesting.md",
+             "and `docker/Dockerfile` static lint.", "and `tools/swg-batch` CLI.", "wording[swg-batch-contract-pinned]"),
+            ("wording_real_readme_rss_4_7", "README", "`4.83 GB`", "`4.7 GB`", "wording[p3-serial-rss-4.7gb]"),
+            ("wording_real_changelog_rss_4_7", "CHANGELOG.md", "`4.83 GB`", "`4.7 GB`", "wording[p3-serial-rss-4.7gb]"),
+            ("wording_real_benchmarks_rss_4_7", "docs/site/benchmarks.md", "`4.83 GB`", "`4.7 GB`",
+             "wording[p3-serial-rss-4.7gb]"),
+            ("wording_real_benchmarks_12gb", "docs/site/benchmarks.md", "`12 GiB`", "`12 GB`", "wording[p3-ram-guard-gb-unit]"),
+            ("wording_real_readme_12gb", "README", "`12 GiB`", "`12 GB`", "wording[p3-ram-guard-gb-unit]"),
+            ("wording_real_changelog_12gb", "CHANGELOG.md", "`12 GiB`", "`12 GB`", "wording[p3-ram-guard-gb-unit]"),
+            ("wording_real_llms_full_12gb", "docs/site/llms-full.txt", "`12 GiB`", "`12 GB`",
+             "wording[p3-ram-guard-gb-unit]"),
+        ]
+        req_paths = _wording_required_paths()
+        for tag, _rx, rels in WORDING_REQUIRED_CLAUSES:   # deleting the honest clause is caught per file
+            for rel in rels:
+                src = README_DOC if rel == "README" else os.path.join(REPO_ROOT, rel)
+                if os.path.isfile(src):
+                    real_mut.append((f"wording_real_drop_{tag}_{os.path.basename(src)}", rel, None, None,
+                                     f"wording[{tag}]"))
+        for nm, rel, old, new, want_sub in real_mut:
+            src = README_DOC if rel == "README" else os.path.join(REPO_ROOT, rel)
+            txt = open(src, encoding="utf-8").read()
+            if old is None:   # remove every match of the required clause
+                rx = {t: r for t, r, _ in WORDING_REQUIRED_CLAUSES}[want_sub[len("wording["):-1]]
+                mtxt = rx.sub("", txt)
+            else:
+                mtxt = txt.replace(old, new, 1)
+            if mtxt == txt or not mtxt:
+                bad.append((nm, "mutation did not change the file"))
+                wording_probes.append((nm, 1, ""))
+                continue
+            mp = os.path.join(td_w, nm + "_" + os.path.basename(src))
+            with open(mp, "w", encoding="utf-8") as f:
+                f.write(mtxt)
+            we = []
+            check_wording_regressions(we, files=[mp], required={mp: req_paths.get(src, [])})
+            if not any(want_sub in e for e in we):
+                bad.append((nm, f"missing expected {want_sub!r} in {we!r}"))
+            wording_probes.append((nm, 1, ""))
+    ship_we = []
+    check_wording_regressions(ship_we)
+    if ship_we:
+        bad.append(("wording_shipped_ok", ship_we))
+    wording_probes.append(("wording_shipped_ok", 0, ""))
+
+    cases = (cases + ref_cases + um_cases + gh_cases + arch_cases + real_arch + f2_probes + ver_probes + xnl_probes
+             + v24_scope_probes + wording_probes)
     print(f"[check_docs --selftest] {'PASS' if not bad else 'FAIL'} ({len(cases) - len(bad)}/{len(cases)} probes)"
           + ("" if not bad else f" failed: {bad}"))
     return 0 if not bad else 1
@@ -2893,6 +3066,7 @@ def main(argv=None):
     check_admit_examples(errs)
     check_release_arch_and_scope(errs)
     check_v24_dual_arch_measured(errs)
+    check_wording_regressions(errs)
     if errs:
         for e in errs:
             print(f"FAIL: {e}", file=sys.stderr)

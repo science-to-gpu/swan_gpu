@@ -8,6 +8,7 @@ set(SWG_CUDA_ARCH "$ENV{SWG_CUDA_ARCH}" CACHE STRING "compute capability of the 
 option(SWG_SANITIZE "AddressSanitizer + UndefinedBehaviorSanitizer (cpu backend only)" OFF)
 option(SWG_DEBUG_CHECKS "debug mode: NaN-filled slots, canaries, forced sync after each launch" OFF)
 option(SWG_BUILD_HOST "build the hosted SWAN binary swangpu from external/ + host/patches" ON)
+option(SWG_BUILD_ADJOINT "build GPU-native differentiable SWAN libswg_adjoint.so (ADR-0009, Release FP32)" ON)
 set(SWG_PRESET_NAME "custom" CACHE STRING "preset name recorded in artifacts")
 
 set(CMAKE_CXX_STANDARD 17)
@@ -334,4 +335,22 @@ if(SWG_BUILD_HOST AND NOT SWG_SANITIZE)
     COMMENT "building hosted SWAN, validation variant (val/host/swangpu)"
     VERBATIM)
   add_custom_target(swangpu_val ALL DEPENDS ${CMAKE_BINARY_DIR}/val/host/swangpu)
+endif()
+
+# GPU-native differentiable SWAN (ADR-0009, libswg_adjoint.so): built by default in Release FP32 as a separate library.
+# Guarded after all forward targets so SWG_CUDA_FLAGS, SWG_DEFS, swgcore, and forward cubins are untouched.
+if(SWG_BUILD_ADJOINT)
+  if(CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT SWG_REAL64 AND NOT SWG_SANITIZE)
+    if(NOT COMMAND swg_adj_library)
+      include(${CMAKE_SOURCE_DIR}/src/adjoint/adjoint.cmake)
+    endif()
+    function(_swg_enable_adjoint_default)
+      if(TARGET swg_adjoint)
+        set_target_properties(swg_adjoint PROPERTIES EXCLUDE_FROM_ALL FALSE)
+      endif()
+    endfunction()
+    cmake_language(DEFER CALL _swg_enable_adjoint_default)
+  else()
+    message(STATUS "SWG_BUILD_ADJOINT=ON skipped: requires CMAKE_BUILD_TYPE=Release, FP32 (NOT SWG_REAL64), and NOT SWG_SANITIZE (got CMAKE_BUILD_TYPE='${CMAKE_BUILD_TYPE}', SWG_REAL64='${SWG_REAL64}', SWG_SANITIZE='${SWG_SANITIZE}')")
+  endif()
 endif()

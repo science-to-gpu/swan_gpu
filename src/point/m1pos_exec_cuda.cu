@@ -1636,6 +1636,17 @@ class CudaM1PosExec final : public M1PosExec {
     resident_sched_token_ = 0;
   }
 
+  bool device_state(const real*& ac2, const real*& cols, void*& stream, std::string* err) const override {
+    ac2 = cols = nullptr;
+    stream = nullptr;
+    if (!check_case(0, err)) return false;
+    if (exec_is_fatal()) return fail(err, exec_fatal_error().c_str());
+    ac2 = static_cast<const real*>(arena_.ptr(r_ac2_));
+    cols = static_cast<const real*>(arena_.ptr(r_cols_));
+    stream = static_cast<void*>(stream_);
+    return true;
+  }
+
  private:
   int32_t exec_nactive() const { return xnl_active_ ? xnl_exec_->nactive() : (komen_active_ ? komen_exec_->nactive() : exec_.nactive()); }
   const int32_t* exec_case_list_dev() const {

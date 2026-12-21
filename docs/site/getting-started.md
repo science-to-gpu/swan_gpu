@@ -60,10 +60,12 @@ export SWG_CUDA_ARCH=61        # Examples: 61 (GTX 1080 Ti), 86 (RTX 3090), 89 (
 export SWG_CPUS="0-3"          # Optional CPU core pinning for build/test jobs
 ```
 
-Build the complete CUDA preset (produces `libswg_host.so`, `swg-serve`, `swg-replay`, `host/swangpu`, and CTest unit suites):
+Build the complete CUDA preset (produces `libswg_host.so`, `libswg_adjoint.so`, `swg-serve`, `swg-replay`, `host/swangpu`, and CTest unit suites):
 
 ```bash
 scripts/build.sh cuda
+# Or omit libswg_adjoint.so directly via CMake (scripts/build.sh does not forward custom -D flags):
+# cmake --preset cuda -DSWG_BUILD_ADJOINT=OFF && cmake --build --preset cuda
 ```
 
 Available CMake presets (`CMakePresets.json`):
@@ -153,4 +155,4 @@ PYTHONPATH=tools python3 -m swgcmp compare \
 When strict parity holds, `swgcmp` exits `0` with `verdict: "PASS"`, `fields_failed: 0`, and `nonfinite: 0`.
 
 !!! note "Running on Other GPUs (e.g. `sm_80`/`sm_89`/`sm_90`) Before Architectural Sealing"
-    In `v2.4.0`, release binaries compile with `SWG_VALIDATED_CUDA_ARCHS="61;120"` so only formally sealed architectures admit release GPU solves by default (fail-closed policy). If you compile for another compute capability (such as `sm_89`), see [User Manual — Architecture & Validation Builds](user-manual.md#release-vs-validation-builds) for running validation binaries with `SWG_ADMIT=implemented` or configuring `SWG_VALIDATED_CUDA_ARCHS` after verifying parity on your own oracle.
+    In `v3.0.0`, release binaries compile with `SWG_VALIDATED_CUDA_ARCHS="61;120"` so only formally sealed architectures admit release GPU solves by default (fail-closed policy). If you compile for another compute capability (such as `sm_89`), see [User Manual — Architecture & Validation Builds](user-manual.md#release-vs-validation-builds) for running validation binaries with `SWG_ADMIT=implemented` or configuring `SWG_VALIDATED_CUDA_ARCHS` after verifying parity on your own oracle.
